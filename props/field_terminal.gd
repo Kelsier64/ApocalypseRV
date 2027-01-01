@@ -1,6 +1,6 @@
 extends Item
 class_name FieldTerminal
-## The physical display reads the equipped player. Item state stays generic.
+## A handheld map back to the RV. PlayerNavigation keeps what it knows, so item state stays generic.
 const SCENE := "res://props/field_terminal.tscn"
 
 @onready var display: SubViewport = $Display
@@ -22,27 +22,14 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	var holder := _holder()
 	if holder == null or not enabled or condition <= 0.0 or not is_visible_in_tree():
-		screen.show_reading("", "", PackedInt32Array(), PackedFloat32Array())
+		screen.standby()
 		return
-
-	var clock := WorldClock.find(holder)
-	var day := ""
 	var time := ""
+	var clock := WorldClock.find(holder)
 	if clock != null:
 		var minutes := floori(fposmod(clock.elapsed_seconds, WorldClock.DAY_SECONDS) / 60.0)
-		day = "DAY %d" % clock.day_number()
 		time = "%02d:%02d" % [floori(minutes / 60.0), minutes % 60]
-
-	var health: float = holder.current_player_health
-	var stamina: float = holder.current_stamina
-	var hunger: float = holder.survival.hunger
-	var san: float = holder.survival.san
-	screen.show_reading(day, time, PackedInt32Array([
-		ceili(health), ceili(stamina), ceili(hunger), floori(san) if san < 0.0 else ceili(san),
-	]), PackedFloat32Array([
-		health / holder.max_player_health, stamina / holder.MAX_STAMINA,
-		hunger / PlayerSurvival.MAX_HUNGER, san / PlayerSurvival.MAX_SAN,
-	]))
+	screen.show_map(time, holder.navigation, holder.navigation.record(persistent_id))
 
 func _holder() -> CharacterBody3D:
 	var node := get_parent()

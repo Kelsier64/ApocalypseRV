@@ -9,6 +9,9 @@ const SCAN_SECONDS := 2.0
 enum Job { SOURCES, PASSIVE, ACTIVE }
 var _job := Job.SOURCES
 var _atlas := {}
+## Observed ground, kept without power. Each update is a new dictionary.
+var terrain: Dictionary:
+	get: return _atlas
 var _last_ground := Vector2.INF
 var _sweep: Terrain.Sweep
 var _rings_scanned := 0

@@ -116,8 +116,9 @@ func _opening(checkpoint: Node) -> bool:
 	var cab := rv.get_node("DispatchSpeaker") as DispatchSpeaker
 	check(rv.current_fuel == 0 and not rv.has_working_engine() and not rv.set_engine_running(true), "A dry, broken van")
 	check(rv.stored_items.size() == 7 and rv.stored_items[0].state.flashlight.charge == Flashlight.FULL_CHARGE / 2, "The driver's box")
-	check(rv.get_equipment().any(func(item): return item is FieldTerminal), "Mounted manual")
-	check(player.health_bar.feed.order.text == OpeningRun.PARTS, "Order visible from wake")
+	var terminals := rv.get_equipment().filter(func(item): return item is FieldTerminal)
+	check(terminals.size() == 1, "Mounted terminal")
+	check(player.health_bar.feed.order.text == OpeningRun.TERMINAL, "The first order is to take the terminal")
 	check(await WAIT.until(self, func(): return cab.speaking() and cab.speaker.stream == OpeningBriefing.CLIP), "The original tape plays")
 	var before := clock.capture()
 	var weather := clock.weather.capture()
@@ -143,6 +144,7 @@ func _opening(checkpoint: Node) -> bool:
 	var manager := world.get_node("PoiInstances") as PoiInstanceManager
 	await manager.enter(player, doors[0], home.id, doors[0].get_meta("poi_seed"))
 	if not check(manager.interior != null and manager.active_id == home.id, "The opening ground floor is accessible"): return false
+	check(await WAIT.until(self, func(): return player.health_bar.feed.order.text == OpeningRun.PARTS, 5000), "Leaving without the terminal moves on to the parts")
 	check(manager.interior.monster_spawn_chance(1.0) == 0.0 and get_nodes_in_group(Groups.MONSTERS).all(
 		func(actor): return not manager.interior.is_ancestor_of(actor)), "Even guaranteed enemies cannot spawn on the opening floor")
 	var room := manager.interior.station.room

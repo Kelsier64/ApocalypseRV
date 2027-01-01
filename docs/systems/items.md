@@ -21,7 +21,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 | Disposable lights | Road Flare and Chemical Lightstick illuminate from the hand or where they land | [DisposableLight](../../props/disposable_light.gd) | [loot expansion](../../tests/playgrounds/loot_expansion_playground.tscn) |
 | Radar | Preinstalled beside the tachometer in both RV prefabs. Paired portable display and map for the [roof receiver](rv.md#survey-antenna) | [SurveyTablet](../../props/survey_tablet.gd) | [Open](../../tests/playgrounds/grid_streaming_playground.tscn) |
 | Electronic compass | Points toward the nearest Megashelter | [electronic_compass.gd](../../props/electronic_compass.gd), [BuildingLocator](../../core/building_locator.gd) | |
-| Field terminal | Handheld readout of player status and time | [field_terminal.gd](../../props/field_terminal.gd) | |
+| Field terminal | Handheld map back to the RV, with the time and the manual | [field_terminal.gd](../../props/field_terminal.gd) | |
 | Pistol and ammunition | Single shots, aiming, and reloading | [player_weapon.gd](../../player/player_weapon.gd), [PistolRules](../../core/pistol_rules.gd) | [pistol](../../tests/playgrounds/pistol_playground.tscn) |
 
 [test_item_player.gd](../../tests/test_item_player.gd) covers pickup, placement, support, and held items. [test_item_persistence.gd](../../tests/test_item_persistence.gd) covers item persistence, [test_pistol.gd](../../tests/test_pistol.gd) covers the pistol, and [test_plant_pot.gd](../../tests/test_plant_pot.gd) covers the plant pot.
@@ -141,7 +141,14 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 
 ### Field terminal
 
-Press RMB with the Field Terminal in hand to search the [manual](opening.md). Its screen displays health, stamina, hunger, SAN, and the in-game day and time. It uses the outdoor world's clock in indoor instances. Find one on the RV's right rear wall at the start, craft it at the workbench, or look in a megashelter or deep bunker.
+Hold it to see the on-foot map. Find one on the RV's right rear wall at the start, craft it at the workbench, or look in a megashelter or deep bunker. It uses no power. Press RMB to search the [manual](opening.md).
+
+- The player stays in the middle of the glass, facing up. `VIEW_M` in the [screen](../../props/field_terminal_screen.gd) is the width it covers, and N marks north. The header shows the outdoor world's time and the distance to the RV.
+- Within `PlayerNavigation.LINK` of the RV, the terminal takes its position, heading and the ground its [roof receiver](rv.md#survey-antenna) has observed. The position needs neither the receiver nor power. Farther out, the marker turns hollow, the header reads LAST RV, and both stay at the last report even if the RV moves. Off the map, the marker becomes an arrow at the edge.
+- Walking leaves a trail but reveals no ground. The trail grows while the terminal is stowed. Boarding keeps it, and driving away clears it.
+- Indoors the header reads NO SIGNAL and the map waits at the entrance. On the ground or a wall the display is on standby.
+
+[PlayerNavigation](../../player/player_navigation.gd) keeps one record per terminal identity on the player, for the session only. Loading a checkpoint clears the records, and item state does not hold them.
 
 ### Pistol
 

@@ -117,9 +117,23 @@ func check_field_terminal() -> void:
 	clock.running = false
 	world.add_child(clock)
 	clock.set_time(3, 23.75)
+	var home := actor.global_transform
+	var navigation: PlayerNavigation = actor.navigation
+	var rv := (load("res://rv/starter_rv.tscn") as PackedScene).instantiate()
+	rv.position = Vector3(300, 0, 300)
+	world.add_child(rv)
+	var chassis := rv.get_node("Chassis") as Chassis
+	chassis.freeze = true
+	await steps()
+	var parked := PlayerNavigation.flat(chassis.global_position)
+	var walk := func(offset: Vector3) -> void:
+		actor.global_position = chassis.global_position + offset
+		navigation.refresh()
+		navigation.advance(actor, 0.0)
+
 	var terminal := make_item(FieldTerminal.SCENE, Vector3(25, 1, 20)) as FieldTerminal
 	var state := terminal.capture_item_state()
-	check(terminal.screen.values.is_empty(), "An unheld terminal displays standby")
+	check(not terminal.screen.active, "An unheld terminal displays standby")
 	check(actor.add_prop_item(terminal, FieldTerminal.SCENE), "The terminal fits a normal handheld slot")
 	terminal.queue_free()
 	var held := actor.held_item_node as FieldTerminal
@@ -128,39 +142,82 @@ func check_field_terminal() -> void:
 		var reader: Node = actor.read_held_terminal()
 		check(reader != null and reader.ui_instance.current_page == "manual", "Field Terminal opens the searchable manual without training")
 		if reader != null: reader._close_ui()
-		actor.current_player_health = 72.0
-		actor.current_stamina = 48.0
-		actor.survival.hunger = 31.0
-		actor.survival.san = -4.5
+		var known := navigation.record(state.id)
+		actor.global_position = chassis.global_position + Vector3(PlayerNavigation.LINK + 50.0, 0, 0)
+		navigation.refresh()
+		navigation.advance(actor, 0.0)
 		await steps()
-		check(held.screen.values == PackedInt32Array([72, 48, 31, -5]), "The screen reflects four live values, including negative SAN")
-		check(held.screen.day == "DAY 3" and held.screen.time == "23:45", "The terminal displays the owning world's day and time")
+		check(held.screen.active and not known.rv.is_finite() and not known.live, "A terminal that never met an RV shows no marker")
+		check(held.screen.time == "23:45", "The terminal displays the owning world's time")
 		var hud = actor.health_bar
 		hud._process(hud.LINK_SAMPLE)
 		check(hud.day_text() == "day %d" % clock.day_number(), "The HUD shows the owning world's day")
+
+		# Ground the receiver has observed reaches the map with the RV's position.
+		var antenna := chassis.get_equipment().filter(func(item: Node) -> bool: return item is SurveyAntenna)[0] as SurveyAntenna
+		antenna._atlas = {Vector2i.ZERO: {Vector2i.ZERO: Vector2(3, 0)}}
+		actor.global_rotation = Vector3.ZERO
+		walk.call(Vector3(0, 0, 60))
+		await steps()
+		check(known.live and known.rv.distance_to(parked) < 0.5, "In range the terminal takes the RV's position without being asked")
+		check(is_same(known.terrain, antenna.terrain), "It carries the surveyed ground")
+		check(held.screen.rv_in_view() and held.screen.rv_mark().y < held.screen.centre().y, "An RV ahead is drawn above the player")
+		actor.global_rotation.y = PI
+		await steps()
+		navigation.advance(actor, 0.0)
+		held._process(0.0)
+		check(held.screen.rv_mark().y > held.screen.centre().y, "Turning around turns the map")
+		actor.global_rotation = Vector3.ZERO
+
+		# The trail grows while another item is in hand.
+		actor.inventory.active_slot = 1
+		actor.refresh_inventory()
+		for z in range(60, int(PlayerNavigation.LINK) + 60, 10): walk.call(Vector3(0, 0, z))
+		check(known.trail.size() > 10, "A stowed terminal keeps the trail")
+		actor.inventory.active_slot = 0
+		actor.refresh_inventory()
+		held = actor.held_item_node as FieldTerminal
+		await steps()
+		check(navigation.record(held.persistent_id) == known and not known.live, "Out of range the same record turns stale")
+		check(not held.screen.rv_in_view() and held.screen._frame().grow(0.5).has_point(held.screen.rv_mark()), "A distant RV stays marked at the map's edge")
+		chassis.global_position.x += 10.0
+		navigation.refresh()
+		navigation.advance(actor, 0.0)
+		check(known.rv.distance_to(parked) < 0.5, "An RV moved out of range leaves its last report on the map")
+
+		var outside := navigation.at
 		var interior := SubViewport.new()
 		interior.own_world_3d = true
 		world.add_child(interior)
-		var room := Node3D.new()
+		var room := PoiInterior.new()
 		interior.add_child(room)
 		actor.reparent(room)
+		actor.global_position = Vector3(5, 0, 5)
 		clock.advance_game_seconds(1200.0, 0.0)
-		actor.current_stamina = 21.0
+		navigation.refresh()
+		navigation.advance(actor, 0.0)
 		await steps()
-		check(held.screen.day == "DAY 4" and held.screen.time == "00:05", "Indoor time keeps updating across midnight")
+		check(not navigation.outdoors and navigation.at == outside, "Indoors the map waits at the entrance")
+		check(held.screen.active and held.screen.time == "00:05", "Indoor time keeps updating across midnight")
 		hud._process(hud.LINK_SAMPLE)
-		check(hud.day_text() == "day %d" % clock.day_number(), "The HUD's day turns over indoors")
-		check(held.screen.values[1] == 21, "Equipped values keep updating inside the interior viewport")
+		check(clock.day_number() == 4 and hud.day_text() == "day 4", "The HUD's day turns over indoors")
 		actor.reparent(world)
 		interior.queue_free()
+
+		# Coming back keeps the trail; driving off ends it.
+		walk.call(Vector3(0, 0, 60))
+		known.ride(known._parked)
+		check(not known.trail.is_empty(), "Boarding the parked RV keeps the trail")
+		known.ride(known._parked + Vector2(PlayerNavigation.DEPARTED + 1.0, 0))
+		check(known.trail.is_empty(), "Driving away starts a new trail")
+
 		actor.drop_item()
 		var dropped := find_item(state.id) as FieldTerminal
-		check(dropped != null and dropped.capture_item_state() == state and dropped.screen.values.is_empty(), "Dropping preserves saved item state and returns the display to standby")
+		check(dropped != null and dropped.capture_item_state() == state and not dropped.screen.active, "Dropping preserves saved item state and returns the display to standby")
 		if dropped != null: dropped.queue_free()
 	check(InventoryItemIcons.texture_for(FieldTerminal.SCENE) != InventoryItemIcons.FALLBACK, "The terminal has an inventory icon")
-	actor.current_player_health = actor.max_player_health
-	actor.current_stamina = actor.MAX_STAMINA
-	actor.survival.reset()
+	actor.global_transform = home
+	rv.queue_free()
 	clock.queue_free()
 	clear_bag()
 	await steps()
@@ -236,7 +293,7 @@ func check_driving_carry() -> void:
 		var rim := wheel.to_global(Vector3(-.211, .018, -.07))
 		check(carry._palm_position("L").distance_to(rim) < .06, "Left hand follows the turning rim")
 		check(terminal.is_visible_in_tree() and carry._palm_position("R").distance_to(terminal.get_node("GripRight").global_position) < .01, "Right hand retains the visible terminal on the turn")
-		check(not terminal.screen.values.is_empty(), "The held display continues to update in the seat")
+		check(terminal.screen.active, "The held display continues to update in the seat")
 
 	var hotbar := InputEventAction.new()
 	hotbar.action = &"hotbar_2"

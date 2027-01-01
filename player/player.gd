@@ -58,6 +58,7 @@ var survival := PlayerSurvival.new()
 var sleep := PlayerSleep.new()
 var sitting := PlayerSitting.new()
 var sanity := PlayerSanity.new()
+var navigation := PlayerNavigation.new()
 var consumables := PlayerConsumables.new()
 var body_state := PlayerBodyState.new()
 var standing_collision_shape: Shape3D
@@ -561,6 +562,7 @@ func exit_ui_mode(keep_held_input := false) -> void:
 func complete_world_transition(at: Transform3D) -> void:
 	if sleep.active() or sitting.active(): exit_ui_mode()
 	sanity.refresh()
+	navigation.refresh()
 	recovery.reset()
 	drowning.reset()
 	san_effects.reset()
@@ -1482,6 +1484,7 @@ func _physics_process(delta):
 	_advance_disposable_lights(delta)
 	if is_player_dead:
 		return
+	navigation.advance(self, delta)
 	crawl_transition_remaining = maxf(0.0, crawl_transition_remaining - delta)
 	var freeze_ui_movement := sitting.active() or in_ui_mode and (_ui_freezes_movement or sleep.active() or is_grabbed() or is_cheat_flying())
 	if is_instance_valid(seated_in) or freeze_ui_movement or locomotion_state in [LocomotionState.CLIMBING, LocomotionState.FLYING]:

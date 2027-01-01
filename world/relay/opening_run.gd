@@ -2,6 +2,9 @@ class_name OpeningRun
 extends Node3D
 ## Production only. The demo supplies its own vehicle, walk, survey and orders.
 const PARTS := "Replacement parts at the station. Follow the red lights."
+const TERMINAL := "Take the field terminal from the rear wall. It tracks the vehicle."
+## Farther from the RV than this, the player has left without it.
+const TERMINAL_RANGE := 15.0
 const EXTRAS := ["lighting/chemical_lightstick", "lighting/road_flare", "repair/duct_tape", "medical/painkillers"]
 var rv: Chassis:
 	get: return get_parent().get_node("NewRv/Chassis") as Chassis
@@ -18,6 +21,7 @@ var _nearest := INF
 var _idle := 0.0
 var _repeated := false
 var _marked := false
+var _terminal_told := false ## The terminal was taken or passed over, so the next order is up.
 var _released := false ## The player has supplied a station after the opening, so the order is over.
 var _display: MeshInstance3D
 
@@ -76,6 +80,7 @@ func _ready_for_play(fresh: bool) -> void:
 	_scuff.call_deferred()
 	if not fresh:
 		_awake = true
+		_terminal_told = true
 		_order()
 
 
@@ -138,14 +143,23 @@ func _phase(value: String) -> void:
 
 func _order() -> void:
 	var feed: Control = player.health_bar.feed
-	if run.phase == "preparing": feed.show_order(PARTS)
+	if run.phase == "preparing": feed.show_order(PARTS if _terminal_told else TERMINAL)
 	elif run.order_pending: feed.show_order("Station %s requires power. Locate the station." % _code())
+
+
+func _terminal_settled() -> bool:
+	if run.phase != "preparing": return true
+	if player.inventory.items.any(func(item: Dictionary) -> bool: return item.get("scene_path", "") == FieldTerminal.SCENE): return true
+	return not WorldEntities.same_world(player, rv) or player.global_position.distance_to(rv.global_position) > TERMINAL_RANGE
 
 
 func _process(delta: float) -> void:
 	if not _awake or not is_instance_valid(player): return
 	var cab := _speaker()
 	_light_display()
+	if not _terminal_told and _terminal_settled():
+		_terminal_told = true
+		_order()
 	if _briefing:
 		_elapsed += delta
 		if cab != null and cab.powered:
