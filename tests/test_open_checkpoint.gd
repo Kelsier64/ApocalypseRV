@@ -269,9 +269,10 @@ func _repair(rv: Chassis, player: Node) -> bool:
 				await WAIT.until(self, hatch.stable, 5000, true)
 			"gas_can": rv.get_node("FuelPort").interact(player)
 	var antenna := rv.get_node("SurveyAntenna") as SurveyAntenna
-	check(await WAIT.until(self, func(): return antenna.frame.get("log_count") == 2, 15000), "Battery brings back the two bearings")
+	var home_id: String = world.get_node("WorldGenerator").field.opening.id
+	check(await WAIT.until(self, func(): return antenna.survey.fixes.has(home_id), 15000), "Battery brings back the opening station's position")
 	check(await WAIT.until(self, func(): return rv.get_equipment().any(func(item):
-		return item is SurveyTablet and item.live and item.record.frame.get("log_count") == 2), 5000), "Restored dashboard shows the example")
+		return item is SurveyTablet and item.live and item.record.frame.get("fixes", []).size() == 1), 5000), "Restored dashboard shows the station")
 	return check(events == ["battery", "engine", "fuel"] and rv.has_working_engine() and rv.current_fuel == rv.fuel_per_gas_can, "Real service actions commit in order")
 
 func _forest(checkpoint: Node) -> void:

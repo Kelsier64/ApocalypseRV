@@ -17,7 +17,7 @@ var _queued := false
 var _nearest := INF
 var _idle := 0.0
 var _repeated := false
-var _logged := false
+var _marked := false
 var _display: MeshInstance3D
 
 ## The last charge lasts only for this playback. Removing or saving it always
@@ -148,17 +148,17 @@ func _process(delta: float) -> void:
 		# Muting or removing the speaker must not extend the last charge.
 		if _elapsed >= OpeningBriefing.CLIP.get_length(): _blackout()
 		return
-	if not _logged and rv.has_usable_power():
+	if not _marked and rv.has_usable_power():
 		for device in rv.get_equipment():
 			if device is SurveyAntenna and device.powered and not device.frame.is_empty():
-				log_example(device.survey, field, device.frame.stamp)
+				mark_station(device.survey, field, device.frame.stamp)
 				device.retune()
 				# Restored mounts have no scene-authored preset_antenna path.
 				for tablet in rv.get_equipment():
 					if tablet is SurveyTablet and tablet.mount_support == rv.get_node("DriverSeat") \
 							and tablet.record.vehicle.is_empty() and tablet.pair(device):
 						device.listener = tablet.persistent_id
-				_logged = true
+				_marked = true
 				break
 	if run.phase == "preparing":
 		_remind(delta, cab)
@@ -187,34 +187,8 @@ func _remind(delta: float, cab: DispatchSpeaker) -> void:
 	if cab != null and cab.ready_for_reminder(): cab.remind(PackedStringArray([OpeningBriefing.ORDER]))
 
 
-## Approach from the flank, then turn onto the final straight. Put both
-## readings on bin centres so that even the centre lines cross at the tower.
-static func log_example(survey: SignalSurvey, world: WorldField, stamp: String) -> void:
-	var site: SitePlan = world.opening.plan
-	var station := RelayDirectory.station(world, site.id)
-	station.range = SignalSurvey.BROADCAST_RANGE
-	var at: Vector2 = station.point
-	var distance := at.distance_to(site.parking)
-	var axis := snappedf(rad_to_deg(Vector2.UP.angle_to(at - site.parking)), 4.0)
-	var start := at - Vector2.UP.rotated(deg_to_rad(axis + 40.0)) * (distance + 170.0)
-	var turn := at - Vector2.UP.rotated(deg_to_rad(axis)) * (distance + 85.0)
-	survey.chart.trail.clear()
-	survey.chart.surface.clear()
+## The previous driver filed only the opening station. Its dot is as tight as the receiver's best fix.
+static func mark_station(survey: SignalSurvey, world: WorldField, stamp: String) -> void:
+	var station := RelayDirectory.station(world, world.opening.id)
 	survey.frequency = station.frequency
-	var last := start
-	for point: Vector2 in [start, turn, site.parking]:
-		var steps := maxi(1, roundi(last.distance_to(point) / 12.0))
-		for i in range(1, steps + 1):
-			var sample := point if i == steps else last.lerp(point, float(i) / steps)
-			var road := world.road_query(sample.x, sample.y)
-			survey.chart.record_position(sample, road.distance < road.width)
-		last = point
-		if point == site.parking: break
-		survey.azimuth = wrapf(snappedf(rad_to_deg(Vector2.UP.angle_to(at - point)), SignalSurvey.BEARING_STEP), 0, 360)
-		var reading := survey.sample([station], point, 0.0, stamp)
-		if not survey.log_bearing():
-			push_error("Unable to log the opening station")
-			return
-		var ray: Dictionary = reading.rays[0]
-		survey.chart.bearings.append({"frequency": survey.frequency, "count": 1,
-			"area": SignalSurvey.wedge(point, ray.angle, ray.spread, ray.range)})
+	survey.fixes[station.id] = {"point": station.point, "radius": SignalSurvey.FINAL_RADIUS, "stamp": stamp, "visited": false}

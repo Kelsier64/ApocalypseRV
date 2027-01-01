@@ -345,14 +345,11 @@ func _openings() -> void:
 		check(is_finite(drive) and drive >= home.parking.distance_to(field.locations.relay(field.regions.plan(
 			RelayDirectory.region_key(other.id))).connection) - 0.1, label + "connected road length")
 		var logbook := SignalSurvey.new()
-		OpeningRun.log_example(logbook, field, "D1")
-		var example := logbook.sample([], park, 0.0, "")
-		check(example.log_count == 2 and example.regions.size() == 2 and logbook.fixes.has(home.id)
-			and logbook.frequency == SurveyAntenna.frequency_of(home) and example.trail[-1].distance_to(park) < 0.01,
-			label + "two previous bearings and a track to the van")
-		for sector in example.regions:
-			check(example.trail.has(sector.area[0]) and Geometry2D.is_point_in_polygon(dispatch.origin, sector.area),
-				label + "logged from the track across the opening station")
+		OpeningRun.mark_station(logbook, field, "D1")
+		var record := logbook.sample([], park, 0.0, "")
+		check(record.fixes.size() == 1 and record.fixes[0].point.distance_to(dispatch.origin) < 0.01 and not record.fixes[0].visited
+			and logbook.fixes.has(home.id) and logbook.frequency == SurveyAntenna.frequency_of(home), label + "the survey record marks the opening station")
+		check(record.trail.is_empty() and record.regions.is_empty() and record.entries.is_empty(), label + "the survey record holds no track or bearings")
 		var spots := OpeningWalk.positions(home)
 		for spot in [spots.body, spots.cargo, spots.crater]:
 			check(spot.distance_to(home.door_court) < RelayGrounds.COURT - StrikeCrater.REACH and spot.distance_to(park) > RelayGrounds.COURT,
