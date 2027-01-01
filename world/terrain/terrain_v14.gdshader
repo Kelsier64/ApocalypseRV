@@ -78,8 +78,11 @@ void fragment() {
 		float grit = clamp(0.66 + 0.98 * grain + 0.42 * stain, 0.68, 1.30);
 		// On abandoned tracks the crown grows over before the wheel marks.
 		float trace = smoothstep(0.0, 1.0, COLOR.a + (stain - 0.27) * 3.2 * COLOR.a * (1.0 - COLOR.a));
-		float shoulder = trace * trace * (1.0 - smoothstep(0.1, 2.5, near_edge + broken));
-		ground = mix(ground, vec3(0.29, 0.246, 0.176) * grit, shoulder);
+		// Trampled earth keeps the colour of the soil around it, in an uneven width.
+		vec3 native = ground;
+		float ragged = near_edge + broken + 2.2 * (ink_noise(p.xz * 0.31 + 50.0) - 0.5) + 0.9 * (ink_noise(p.xz * 1.3 + 12.0) - 0.5);
+		float shoulder = trace * trace * (1.0 - smoothstep(-0.3, 2.6, ragged));
+		ground = mix(ground, mix(native * 0.76, vec3(0.29, 0.246, 0.176), 0.3) * grit, shoulder);
 		float wheel = 1.0 - smoothstep(0.22, 0.76, abs(abs(lateral) - 1.55 + broken * 0.19));
 		float dirt = mix(trace * trace, sqrt(trace), wheel);
 		RoadSpot spot;
@@ -92,7 +95,7 @@ void fragment() {
 		spot.decay = clamp(decay, 0.0, 1.0);
 		spot.sand = clamp(sand, 0.0, 1.0);
 		spot.wet = clamp(UV2.y, 0.0, 1.0);
-		spot.dust = mix(vec3(0.235, 0.204, 0.152), vec3(0.42, 0.365, 0.265), spot.sand) * grit;
+		spot.dust = mix(mix(vec3(0.235, 0.204, 0.152), vec3(0.42, 0.365, 0.265), spot.sand), native * 0.78, 0.55) * grit;
 		spot.gloss = 0.0;
 		float cover = 0.0;
 		if (road.z < 1.2) {

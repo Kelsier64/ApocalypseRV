@@ -268,6 +268,9 @@ func ground_tint(p: Vector2, sample: Dictionary, slope: float, ground: Environme
 	var dirt := Color("927558").lerp(Color("74754e"), smoothstep(0.0, 0.51, wet))
 	dirt = dirt.lerp(Color("3f5544"), smoothstep(0.44, 1.0, wet))
 	var exposed := smoothstep(0.17, 0.53, slope + grain * 0.055)
+	# Cuts and banks along a road are heaped soil. Bare rock there would leave the
+	# level verge as a strip of another colour.
+	if sample.has("road"): exposed *= lerpf(0.3, 1.0, smoothstep(14.0, 30.0, sample.road.distance))
 	var rock := Color("8e7964").lerp(Color("676f66"), wet)
 	var base := dirt.lerp(mix.tint(), 0.22)
 	var biome: BiomeMap.BiomeBlend = sample.get("biome")

@@ -238,7 +238,7 @@ vec3 road_dirt(inout RoadSpot s, out float cover) {
 	float fine = road_near(0.031, s.pixel);
 	float lane = side - 1.55 + 0.3 * (ink_noise(vec2(s.at.y * 0.16, s.at.x > 0.0 ? 6.0 : 23.0)) - 0.5);
 	float track = (1.0 - smoothstep(0.22, 0.52, abs(lane))) * s.apart;
-	vec3 earth = mix(mix(vec3(0.218, 0.164, 0.112), vec3(0.262, 0.212, 0.150), blotch), s.dust * 0.92, 0.25 + 0.35 * s.sand);
+	vec3 earth = mix(mix(vec3(0.218, 0.164, 0.112), vec3(0.262, 0.212, 0.150), blotch), s.dust * 0.92, 0.42 + 0.25 * s.sand);
 	earth *= (0.84 + 0.32 * drag) * (1.0 + 0.5 * fine * (grit - 0.5));
 	// Wheels press the soil dark and leave a low ridge on either side.
 	earth *= 1.0 - 0.34 * track;

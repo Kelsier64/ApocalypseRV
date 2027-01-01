@@ -4,7 +4,7 @@ class_name ScatterLayer
 ## ScatterCatalog into placements; adding detail means adding a layer, not code.
 enum Pattern {
 	GRID, ## Jittered world grid across the whole collision strip.
-	VERGE, ## Rows along both road edges; road_min/road_max are metres past the edge.
+	VERGE, ## Both road edges, thinning out from road_min to road_max metres past the edge.
 	CARRIAGEWAY, ## Rows on the road surface itself; visual litter without colliders only.
 }
 
