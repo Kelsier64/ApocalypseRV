@@ -9,8 +9,14 @@ const STOP := 1.5
 const RATE := 0.5
 const POWER := 0.8
 const MAX_FORCE := 24000.0
-## Seconds of E that separate a retract tap from reeling.
-const HOLD := 0.3
+## The cable pays out this far past REACH before it slips out of the hand.
+const SLIP := 3.0
+## The motor runs on while its operator stays this close to the winch.
+const LEASH := 8.0
+## Seconds a cable may graze something before the motor stops.
+const GRAZE := 0.5
+## Closing slower than this, in m/s, reads as stalled.
+const STALL := 0.05
 const STIFFNESS := 32000.0
 ## A frame resting on the ground grips far harder than the cable can pull.
 ## Let it skid while the motor runs; it grips again once the motor stops.
@@ -35,10 +41,14 @@ var _hook := Vector3.ZERO
 var carrier: CharacterBody3D
 var length := 0.0
 var tension := 0.0
-## Set by the player each tick E is held at the winch; the motor consumes it.
-var _operator: Node3D
+## Who started the motor, null while it is switched off.
+var _operator: CharacterBody3D
 ## The vehicle whose brake the running motor holds off, null while stopped.
 var _hauled: Chassis
+var _grazed := 0.0
+## Smoothed closing speed and the distance it was last measured from.
+var _pace := 0.0
+var _gap := 0.0
 var _notice := ""
 var _notice_until := 0
 
@@ -53,7 +63,7 @@ static func serve(vehicle: Chassis, delta: float) -> void:
 			if item is RecoveryWinch and item.can_operate():
 				vehicle.winch = item
 				break
-	if not vehicle.winch.can_operate() or not vehicle.has_usable_power() or vehicle.rollover_state() != Chassis.Rollover.UPRIGHT:
+	if not vehicle.winch.can_operate() or vehicle.rollover_state() != Chassis.Rollover.UPRIGHT:
 		if vehicle.winch.busy(): vehicle.winch.release("Winch unavailable")
 		return
 	vehicle.winch.run_motor(delta)
@@ -70,8 +80,23 @@ func linked() -> bool:
 func reeling() -> bool:
 	return is_instance_valid(_hauled)
 
-func reel_in(player: Node3D) -> void:
-	if linked(): _operator = player
+## E at the winch with the hook attached.
+func toggle_motor(player: CharacterBody3D) -> void:
+	if not linked(): return
+	if is_instance_valid(_operator):
+		_halt()
+		return
+	_notice_until = 0
+	_grazed = 0.0
+	var fault := "Fully reeled in" if length <= STOP else _fault(anchor, _point(), REACH + SLIP)
+	if fault.is_empty(): _operator = player
+	else: _message(fault)
+
+## Switches the motor off and leaves the hook on.
+func _halt(reason := "") -> void:
+	_operator = null
+	_stop_motor()
+	_message(reason)
 
 func _stop_motor() -> void:
 	if reeling():
@@ -92,8 +117,8 @@ func release(reason := "") -> void:
 	_message(reason)
 
 func take(player: CharacterBody3D) -> void:
-	if not can_operate(): return
-	if linked() or carrier == player:
+	if not can_operate() or linked(): return
+	if carrier == player:
 		release()
 	elif rv.winch != null and rv.winch != self and rv.winch.busy():
 		_message("Retract the other winch first")
@@ -112,21 +137,39 @@ func _message(text: String) -> void:
 	_notice_until = Time.get_ticks_msec() + 2500
 
 func driver_hint() -> String:
-	if not _notice.is_empty() and Time.get_ticks_msec() < _notice_until: return _notice
-	return "Winch attached    Reel in or retract at the winch" if linked() else ""
+	if _notified(): return _notice
+	return "Hook still on    Retract at the winch" if linked() else ""
 
-func foot_hint(target: Node) -> String:
-	if not _notice.is_empty() and Time.get_ticks_msec() < _notice_until: return _notice
-	if target == self:
-		if not can_operate(): return "Winch offline    Mount on RV and enable it"
-		if rv.winch != null and rv.winch != self and rv.winch.busy(): return "Retract the other winch first"
-		return _readout() if linked() else ""
-	if is_instance_valid(carrier): return "Hook something solid    %.1f / %.0f m    Return to winch to cancel" % [global_position.distance_to(carrier.global_position), REACH]
-	if linked(): return _readout() if reeling() else "Winch attached    Return to the winch"
-	return ""
+func _notified() -> bool:
+	return not _notice.is_empty() and Time.get_ticks_msec() < _notice_until
+
+## The winch line on foot. It names the key and says what will happen before the player presses it.
+func foot_hint(target: Node, index := -1, aim := Vector3.ZERO, normal := Vector3.ZERO) -> String:
+	if target == self: return _notice if _notified() else _panel()
+	if is_instance_valid(carrier):
+		if target is GroundAnchor and target.waiting(carrier): return "[Hold E] Drive in"
+		# Open ground is under every glance, so it only answers when E is pressed.
+		if takes_hook(target) and (target_shape(target, index) != null or normal.y < 0.7):
+			var fault := aim_fault(target, index, aim)
+			return fault if not fault.is_empty() else "[E] Hook on    %.1f m" % global_position.distance_to(hook_point(target_shape(target, index), aim))
+		if _notified(): return _notice
+		return "Hook in hand    %.1f / %.0f m" % [global_position.distance_to(carrier.global_position), REACH]
+	if _notified(): return _notice
+	if not linked(): return ""
+	if reeling(): return _readout()
+	return "Hooked    %.1f m    Reel in at the winch" % length
+
+## What the keys do at the winch itself.
+func _panel() -> String:
+	if not can_operate(): return "Winch offline    Mount on RV and enable it"
+	if rv.winch != null and rv.winch != self and rv.winch.busy(): return "Retract the other winch first"
+	if is_instance_valid(carrier): return "[E] Put hook back"
+	if not linked(): return "[E] Take hook"
+	if is_instance_valid(_operator): return "[E] Stop    " + _readout()
+	return "[E] Reel in    [Hold F] Retract    %.1f m" % length
 
 func _readout() -> String:
-	return "WINCH   %.1f m   %.1f kN" % [length, tension / 1000.0]
+	return ("Stalled    %.1f m" if _pace < STALL else "Reeling    %.1f m") % length
 
 ## Whether E offers the carried hook to a body. target_shape() decides if it holds.
 static func takes_hook(body: Object) -> bool:
@@ -151,19 +194,32 @@ static func hook_point(shape: CollisionShape3D, aim: Vector3) -> Vector3:
 func _point() -> Vector3:
 	return anchor.to_global(_hook)
 
-func _clear(shape: CollisionShape3D, end: Vector3) -> bool:
+## Why the carried hook cannot go where the player aims, or nothing when it can.
+func aim_fault(body: Object, index: int, aim: Vector3) -> String:
+	var shape := target_shape(body, index)
+	return "Won't hold" if shape == null else _fault(shape, hook_point(shape, aim))
+
+static func _solid(shape: CollisionShape3D) -> bool:
 	if not is_instance_valid(shape) or not shape.is_inside_tree() or shape.disabled or shape.is_queued_for_deletion(): return false
 	var body := shape.get_parent()
-	if body.is_queued_for_deletion() or (body is ForestTrunks and body.broken.has(shape)): return false
+	return not body.is_queued_for_deletion() and not (body is ForestTrunks and body.broken.has(shape))
+
+func _clear(shape: CollisionShape3D, end: Vector3) -> bool:
+	return _fault(shape, end).is_empty()
+
+func _fault(shape: CollisionShape3D, end: Vector3, reach := REACH) -> String:
+	if not _solid(shape): return "Won't hold"
+	var body := shape.get_parent()
 	var offset := end - global_position
 	var distance := offset.length()
-	if distance > REACH or distance <= STOP: return false
-	if -global_basis.z.dot(offset.normalized()) < 0.3: return false
+	if distance > reach: return "Too far    %.0f m" % ceilf(distance)
+	if distance <= STOP: return "Too close"
+	if -global_basis.z.dot(offset.normalized()) < 0.3: return "Bad angle"
 	# The hook may sit right on a surface; reach just past it to hit.
 	var hit := _trace(end + offset.normalized() * 0.1)
-	if hit.is_empty() or hit.collider != body: return false
 	# A dragged wreck turns, and the line may then touch another part of it.
-	return body is RoadWreck or target_shape(body, hit.shape) == shape
+	if hit.is_empty() or hit.collider != body or not (body is RoadWreck or target_shape(body, hit.shape) == shape): return "Cable blocked"
+	return ""
 
 func _trace(end: Vector3) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(global_position, end, 1, [get_rid()])
@@ -176,12 +232,10 @@ func _trace(end: Vector3) -> Dictionary:
 
 func attach(shape: CollisionShape3D, aim: Vector3) -> void:
 	if not is_instance_valid(carrier): return
-	if shape == null:
-		_message("That will not hold the RV")
-		return
-	var end := hook_point(shape, aim)
-	if not _clear(shape, end):
-		_message("Face the hook toward a clear anchor within %.0f m" % REACH)
+	var end := Vector3.ZERO if shape == null else hook_point(shape, aim)
+	var fault := _fault(shape, end)
+	if not fault.is_empty():
+		_message(fault)
 		return
 	length = global_position.distance_to(end)
 	anchor = shape
@@ -190,32 +244,37 @@ func attach(shape: CollisionShape3D, aim: Vector3) -> void:
 	_notice_until = 0
 
 func run_motor(delta: float) -> void:
-	var operated := is_instance_valid(_operator)
-	_operator = null
 	tension = 0.0
 	if is_instance_valid(carrier):
 		var end := carrier.global_position + Vector3.UP * 1.05
-		if not carrier.can_use_hands() or carrier.seated_in != null or carrier.is_player_dead or not rv.handbrake or end.distance_to(global_position) > REACH + 0.5:
-			release("Winch retracted")
-		elif not _trace(end).is_empty():
-			release("Winch retracted    Cable obstructed")
+		if not carrier.can_use_hands() or carrier.seated_in != null or carrier.is_player_dead or not rv.handbrake: release("Hook retracted")
+		elif end.distance_to(global_position) > REACH + SLIP: release("Cable ran out    Hook retracted")
 		else: _draw_line(end)
 	elif length > 0:
-		if not _clear(anchor, _point()):
-			release("Winch released    Check clearance and anchor")
+		if not _solid(anchor): release("Hook came off")
+		elif _point().distance_to(global_position) > REACH + SLIP: release("Cable ran out    Hook retracted")
 		else:
-			var end := _point()
-			_draw_line(end)
-			_pull(delta, end - global_position, operated)
+			_draw_line(_point())
+			_run(delta)
 	elif $Line.visible: release()
 
-func _pull(delta: float, offset: Vector3, operated: bool) -> void:
-	if operated and rv.drive_blocked():
-		_message("Secure the rear ramp first")
-		operated = false
-	if not operated or rv.freeze:
+## Whatever stops the motor leaves the hook on, so the player can fix it and press E again.
+func _run(delta: float) -> void:
+	if not is_instance_valid(_operator):
+		_operator = null
 		_stop_motor()
 		return
+	var fault := _fault(anchor, _point(), REACH + SLIP)
+	_grazed = 0.0 if fault.is_empty() else _grazed + delta
+	if length <= STOP: _halt("Fully reeled in")
+	elif _operator.is_player_dead or _operator.seated_in != null or _operator.global_position.distance_to(global_position) > LEASH: _halt("Motor stopped    Stay near the winch")
+	elif rv.drive_blocked(): _halt("Secure the rear ramp first")
+	elif not rv.has_usable_power(): _halt("Battery empty")
+	elif _grazed > GRAZE: _halt("Motor stopped    " + fault)
+	elif rv.freeze: _stop_motor()
+	else: _pull(delta, _point() - global_position)
+
+func _pull(delta: float, offset: Vector3) -> void:
 	# A wreck slides before a parked RV does, so the brake stays on and the wreck comes to the winch.
 	var wreck := anchor.get_parent() as RoadWreck
 	if wreck != null and wreck.freeze: wreck = null # Dug in: it holds like a rock.
@@ -223,13 +282,17 @@ func _pull(delta: float, offset: Vector3, operated: bool) -> void:
 		# Take up slack left by driving; keep the stretch of a paused pull.
 		length = clampf(length, offset.length() - MAX_FORCE / STIFFNESS, offset.length())
 		_hauled = rv
+		_pace = RATE
+		_gap = offset.length()
 		if wreck == null:
 			rv.set_handbrake(false)
 			rv.physics_material_override = PhysicsMaterial.new()
 			rv.physics_material_override.friction = SKID_FRICTION
 	if not consume_rv_power(POWER * delta):
-		release("Winch battery empty")
+		_halt("Battery empty")
 		return
+	_pace = lerpf(_pace, (_gap - offset.length()) / delta, minf(delta * 2.0, 1.0))
+	_gap = offset.length()
 	# A line at full tension stalls the drum instead of storing up more pull.
 	length = maxf(maxf(STOP, length - RATE * delta), offset.length() - MAX_FORCE / STIFFNESS)
 	var stretch := offset.length() - length

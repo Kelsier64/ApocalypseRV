@@ -362,14 +362,14 @@ func _haul() -> void:
 		await physics_frame
 	check(winch.linked(), "E hooks the winch to a wreck")
 	if winch.linked():
-		player.global_position = Vector3(0, 1.2, 12)
+		player.global_position = Vector3(-3.2, 1.2, -3.5)
 		await _seconds(0.2)
 		var start := wreck.global_position
 		var place := rv.global_position
 		var charge := rv.current_power
 		var peak := 0.0
+		winch.toggle_motor(player)
 		for i in 8 * Engine.physics_ticks_per_second:
-			winch.reel_in(player)
 			await physics_frame
 			peak = maxf(peak, winch.tension)
 		var moved := wreck.global_position.distance_to(start)
