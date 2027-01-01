@@ -51,6 +51,8 @@
 | 盆栽 | 種子找不找得到、種一次值不值得佔 RV 的位置；約一天半收成和一天澆一次水的節奏；從植物的樣子看不看得懂缺水；拿著搪瓷水壺澆水不會用完會不會怪；捧著盆栽走路擋不擋視線。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Plant pot 場景 |
 | RV 終端五頁改版 | Crafting 用滾輪、方向鍵、Enter 與雙擊找東西和排佇列順不順；雙擊會不會誤觸；Overview 的警告跳頁好不好懂；燈光開關與輪胎換了頁面後找不找得到 |
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |
+| 路面材質與雜物 | 正式遊戲裡開過柏油、碎石、泥土三種路。開快時路面細節會不會閃爍；夜裡開頭燈看不看得清標線和路緣；爛路和好路的比例對不對；路上的草和碎塊沒有碰撞，輾過去會不會覺得假。路況分段在 `world/terrain/road_wear.gd` |
+
 | 點陣終端字的 HUD | 左上角讀數（第一行是天數與連線狀態）、右側按鍵提示（按 J 打開）在你的螢幕解析度下字夠不夠大、會不會太搶眼；HUD 不顯示時間後，陰天、起霧和在室內時抓不抓得到天黑，會不會太煩；亮天空和雪地前讀不讀得清；跟還是平滑字型的訊息列、道具欄放在一起會不會突兀。在主世界直接看 |
 | HUD 連線狀態 | 開車離開開局中繼站約 1.5 公里，左上角從 LINK OK 變成琥珀底黑字的 NO CARRIER，往回開約 25 公尺後恢復，在邊緣來回不閃爍；進出涵蓋範圍內外的建築時狀態不變。不想開遠路時用 [dispatch_speaker_playground](../../tests/playgrounds/dispatch_speaker_playground.tscn) 的 Signal 滑桿 |
 | 中繼站的五種外觀 | 開車抵達時一眼分不分得出是哪一種、像不像同一個網路蓋的；房車在雙塔之間和懸空的大樓底下掉頭會不會卡；站代號加了深色底後在陰影裡夠不夠清楚；抬頭看懸挑底面、走到筒倉的出料口和檢修門旁邊，細節夠不夠、會不會卡。用 [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn)，F5 依序換家族 |

@@ -14,7 +14,7 @@ static func build(chunk: ChunkGenerator, road: OpenRoad, span: Dictionary) -> vo
 	chunk.add_child(root)
 	var half: float = OpenRoad.WIDTH[road.kind] * 0.5 + 1.15
 	var depth := 0.68 if bridge else 0.36
-	_wearing_surface(chunk, root, road, span, half - 0.30)
+	_wearing_surface(chunk, root, road, span, half)
 	var surface := _strip(road, span, -half, half, LIP, -depth)
 	var slab := BridgeBuilder._mesh(root, "Deck", surface, "concrete", true)
 	# Unlike Ground, this collider is nested inside the span assembly.
@@ -59,26 +59,32 @@ static func build(chunk: ChunkGenerator, road: OpenRoad, span: Dictionary) -> vo
 		body.set_meta("bridge_deck", true)
 		if body.get_parent() != slab: body.add_to_group(RecoveryWinch.ANCHORS)
 
-## Carry the same signed edge, paint and rut channels as the ground.
+## Carry the same signed edge, paint and wear channels as the ground.
 static func _wearing_surface(chunk: ChunkGenerator, parent: Node3D, road: OpenRoad, span: Dictionary, width: float) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
-	st.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
+	st.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	var count: int = span.last - span.first + 1
+	var add := func(at: Vector3, x: float, along: float) -> void:
+		var edges := Color(12, 12, 12, x)
+		edges[road.kind] = absf(x) - OpenRoad.WIDTH[road.kind] * 0.5
+		st.set_custom(0, edges)
+		st.set_custom(1, Color(x, 0, 0.0 if road.kind == OpenRoad.Kind.DIRT else RoadWear.decay(chunk.field.world_seed, road, along), along))
+		st.set_color(Color("827766"))
+		st.set_normal(Vector3.UP)
+		st.add_vertex(at)
 	for i in range(span.first, span.last+1):
-		var pose := road.frame(i)
-		for x: float in [-width, 0.0, width]:
-			var edges := Color(12,12,12,x)
-			edges[road.kind] = absf(x) - OpenRoad.WIDTH[road.kind] * 0.5
-			st.set_custom(0, edges)
-			st.set_custom(1, Color(x,0,0))
-			st.set_color(Color("827766"))
-			st.set_normal(Vector3.UP)
-			st.add_vertex(pose * Vector3(x, LIP + 0.014, 0))
-		if i == span.first: continue
-		for side in 2:
-			var a: int = (i - span.first - 1) * 3 + side
-			for index in [a, a+3, a+4, a, a+4, a+1]: st.add_index(index)
+		for x: float in [-width, 0.0, width]: add.call(road.frame(i) * Vector3(x, LIP + 0.014, 0), x, road.along[i])
+	# Fan each bay around the middle of the deck's own diagonal. On a banked bend any
+	# other split of the same corners lets the concrete through.
+	for i in range(span.first + 1, span.last+1):
+		var middle := (road.frame(i-1) * Vector3(-width, LIP + 0.014, 0) + road.frame(i) * Vector3(width, LIP + 0.014, 0)) * 0.5
+		add.call(middle, 0.0, (road.along[i-1] + road.along[i]) * 0.5)
+		var bay: int = (i - span.first - 1) * 3
+		var ring := [bay, bay+3, bay+4, bay+5, bay+2, bay+1]
+		for k in 6:
+			for index: int in [count * 3 + i - span.first - 1, ring[k], ring[(k+1) % 6]]: st.add_index(index)
 	var node := MeshInstance3D.new()
 	node.name = "WearingSurface"
 	node.mesh = st.commit()

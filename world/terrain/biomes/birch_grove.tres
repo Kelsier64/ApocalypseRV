@@ -31,7 +31,6 @@ scatter = {
 &"fern": 0.72,
 &"grass": 1.1,
 &"log": 0.76,
-&"roadside_grass": 0.42,
 &"sapling": 0.48,
 &"shore_reed": 0.85,
 &"stump": 0.75,

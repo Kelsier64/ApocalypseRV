@@ -1,13 +1,16 @@
 shader_type spatial;
 render_mode cull_back;
 #include "ground_ink.gdshaderinc"
+#include "road_ground.gdshaderinc"
 uniform sampler2D ground_texture : repeat_enable, filter_linear_mipmap;
 uniform bool open_roads = false;
 uniform bool sand_drift = false;
 // Signed edge distance for asphalt, gravel and dirt, then centre paint offset.
 varying vec4 road;
-varying float lateral;
+varying float lateral; // signed offset from the centreline of a loose road
 varying float softness;
+varying float decay; // of a paved road, or depth of a dirt road's hollows
+varying float along; // metres along the road
 varying vec4 minerals; // sand, gravel, peat, ash
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -16,6 +19,8 @@ void vertex() {
 	road = CUSTOM0;
 	lateral = CUSTOM1.r;
 	softness = CUSTOM1.g;
+	decay = CUSTOM1.b;
+	along = CUSTOM1.a;
 	minerals = sand_drift ? vec4(1.0, 0.0, 0.0, 0.0) : CUSTOM2;
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
@@ -66,6 +71,7 @@ void fragment() {
 	float paved = 0.0;
 	float worn = mud;
 	float loose = minerals.g;
+	float gloss = 0.0;
 	if (open_roads) {
 		float near_edge = min(road.x, min(road.y, road.z));
 		float broken = (grain - 0.22) * 1.4 + (stain - 0.23) * 1.5;
@@ -75,28 +81,55 @@ void fragment() {
 		float shoulder = trace * trace * (1.0 - smoothstep(0.1, 2.5, near_edge + broken));
 		ground = mix(ground, vec3(0.29, 0.246, 0.176) * grit, shoulder);
 		float wheel = 1.0 - smoothstep(0.22, 0.76, abs(abs(lateral) - 1.55 + broken * 0.19));
-		vec3 earth = vec3(0.215, 0.155, 0.103) * grit * (1.0 - wheel * 0.31);
 		float dirt = mix(trace * trace, sqrt(trace), wheel);
-		ground = mix(ground, earth, dirt * (1.0 - smoothstep(-0.8, 0.65, road.z + broken)));
+		RoadSpot spot;
+		spot.at = vec2(lateral, along);
+		spot.span = fwidth(spot.at);
+		spot.p = p.xz;
+		// Between the two sides: the long one alone erases detail a few metres ahead.
+		vec2 sides = vec2(length(dFdx(p.xz)), length(dFdy(p.xz)));
+		spot.pixel = pow(max(sides.x, sides.y), 0.6) * pow(max(min(sides.x, sides.y), 0.0001), 0.4);
+		spot.decay = clamp(decay, 0.0, 1.0);
+		spot.sand = clamp(sand, 0.0, 1.0);
+		spot.wet = clamp(UV2.y, 0.0, 1.0);
+		spot.dust = mix(vec3(0.235, 0.204, 0.152), vec3(0.42, 0.365, 0.265), spot.sand) * grit;
+		spot.gloss = 0.0;
+		float cover = 0.0;
+		if (road.z < 1.2) {
+			spot.edge = road.z;
+			spot.rim = fwidth(road.z);
+			spot.apart = smoothstep(0.5, 3.5, min(road.x, road.y));
+			vec3 earth = road_dirt(spot, cover);
+			ground = mix(ground, earth, dirt * cover);
+			spot.gloss *= dirt * cover;
+		}
 		// Broken edges on loose soil darken into continuous wet hollows.
 		float soft = smoothstep(0.16, 0.88, softness - broken * 0.35);
 		// Dry sand masks light staining while deep wheel-sinking mud stays visible.
 		soft *= 1.0 - sand * (1.0 - smoothstep(0.48, 0.85, softness));
 		vec3 clay = mix(vec3(0.185, 0.119, 0.073), vec3(0.071, 0.052, 0.039), soft);
 		ground = mix(ground, clay * grit * (1.0 - wheel * dirt * 0.21), soft * 0.88);
-		vec3 gravel = vec3(0.265, 0.251, 0.213) * grit;
-		float gravelled = trace * (1.0 - smoothstep(-0.4, 0.45, road.y + 0.55 * broken));
-		ground = mix(ground, gravel, gravelled);
-		loose = max(loose, gravelled);
-		vec3 asphalt = vec3(0.084, 0.083, 0.078) * grit;
-		float aa = max(fwidth(road.w), 0.02);
-		float stripe = 1.0 - smoothstep(0.065 - aa * 0.5, 0.065 + aa * 0.5, abs(road.w));
-		float line = 1.0 - smoothstep(0.025, 0.12 + aa * 0.38, abs(road.x + 0.44));
-		float paint = smoothstep(0.09, 0.34, grain) * smoothstep(0.2, 2.3, min(road.y, road.z));
-		asphalt = mix(asphalt, vec3(0.70, 0.53, 0.23), stripe * paint * (1.0 - smoothstep(-2.6, -1.0, road.x)));
-		asphalt = mix(asphalt, vec3(0.68, 0.63, 0.48), line * 0.66 * paint);
-		paved = trace * (1.0 - smoothstep(-0.18, 0.16, road.x + 0.19 * broken));
-		ground = mix(ground, asphalt, paved);
+		if (road.y < 2.2) {
+			spot.edge = road.y;
+			spot.rim = fwidth(road.y);
+			spot.apart = smoothstep(0.5, 3.5, min(road.x, road.z));
+			vec3 gravel = road_gravel(spot, cover);
+			float gravelled = trace * cover;
+			ground = mix(ground, gravel, gravelled);
+			spot.gloss *= 1.0 - gravelled;
+			loose = max(loose, 0.5 * gravelled);
+		}
+		if (road.x < 0.6) {
+			spot.at.x = road.w;
+			spot.span.x = fwidth(road.w);
+			spot.edge = road.x;
+			spot.rim = fwidth(road.x);
+			spot.apart = smoothstep(0.5, 3.5, min(road.y, road.z));
+			vec3 asphalt = road_asphalt(spot, cover);
+			paved = trace * cover;
+			ground = mix(ground, asphalt, paved);
+		}
+		gloss = spot.gloss;
 		worn = max(worn, trace * (1.0 - smoothstep(-0.4, 0.45, near_edge + 0.55 * broken)));
 	}
 	if (ground_ink > 0.0) {
@@ -107,13 +140,13 @@ void fragment() {
 		float patch_share = smoothstep(0.3, 0.62, ink_noise(p.xz * 0.21));
 		float soft_soil = (loam + minerals.r - sand) + minerals.b;
 		float open_soil = (1.0 - rock) * (1.0 - worn);
-		float hard = max(rock, max(paved, minerals.a * (1.0 - worn)));
+		float hard = max(rock, minerals.a * (1.0 - worn)) * (1.0 - paved);
 		// Damp peat never cracks, and loam only where it has dried out.
 		float dried = smoothstep(0.5, 0.68, ink_noise(p.xz * 0.13 + 30.0)) * (soft_soil - minerals.b) * open_soil;
 		// Skip every kind of mark that this soil does not have.
 		float cracked = max(hard * mix(0.4, 1.0, patch_share), dried * 0.8) * flat_share;
 		float straw = soft_soil * open_soil * flat_share;
-		float stony = (1.0 - paved) * (1.0 - 0.7 * sand) * flat_share;
+		float stony = (1.0 - worn) * (1.0 - 0.7 * sand) * flat_share;
 		float rippled = sand * open_soil * flat_share * 0.7;
 		float bedded = rock * (1.0 - flat_share);
 		float marks = 0.0;
@@ -138,5 +171,7 @@ void fragment() {
 		float wet = smoothstep(0.58, 0.95, softness);
 		ROUGHNESS = mix(ROUGHNESS, 0.48, wet);
 		SPECULAR += wet * 0.18;
+		ROUGHNESS = mix(ROUGHNESS, 0.12, gloss);
+		SPECULAR = mix(SPECULAR, 0.5, gloss);
 	}
 }

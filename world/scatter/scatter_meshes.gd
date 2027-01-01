@@ -58,6 +58,9 @@ static func mesh(id: StringName) -> Mesh:
 		"sapling": result = _sapling(variant)
 		"deadfall": result = _deadfall(variant)
 		"litter": result = _litter(variant)
+		"asphalt": result = _pieces(variant, 6100, Color("77756e"), Color("5b5954"), 0.34)
+		"stones": result = _pieces(variant, 6200, STONE, STONE_DARK, 0.62)
+		"tuft": result = _tuft(variant)
 		"flora": result = FloraMeshes.ground(variant)
 		"marker": result = _marker(variant)
 		"sign": result = _sign(variant)
@@ -337,6 +340,29 @@ static func _deadfall(variant: int) -> ArrayMesh:
 			var start := root + direction * length * rng.randf_range(0.35, 0.85)
 			var end := start + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.1, 0.45), rng.randf_range(-0.5, 0.5))
 			ForestMeshes._tube(st, start, end, 0.02, 0.006, TWIG, 3)
+	return _commit_foliage(st)
+
+## A few broken pieces lying together; `flat` is their thickness against their width.
+static func _pieces(variant: int, base: int, light: Color, dark: Color, flat: float) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = base + variant
+	var shape := PropMesh.new()
+	for piece in range(5 + 2 * variant):
+		var size := lerpf(0.05, 0.21 if piece == 0 else 0.13, rng.randf())
+		var pose := Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, rng.randf_range(-0.16, 0.16))
+		shape.jagged(Vector3(size, minf(size * flat, 0.07), size * rng.randf_range(0.8, 1.4)), Transform3D(pose, Vector3(rng.randf_range(-0.4, 0.4), size * flat * 0.25, rng.randf_range(-0.4, 0.4))), light.lerp(dark, rng.randf()), rng, 0.2)
+	return shape.commit()
+
+## Short grass for cracks and for the strip a car straddles.
+static func _tuft(variant: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6300 + variant
+	for blade in range(11 + variant * 4):
+		var angle := blade * 2.399 + variant
+		var direction := Vector3(cos(angle), 0, sin(angle))
+		_blade(st, direction * rng.randf_range(0.0, 0.16), direction, rng.randf_range(0.10, 0.27), 0.013, rng.randf_range(0.05, 0.2), SAGE.lightened(0.05).lerp(STRAW.lightened(0.12), rng.randf()))
 	return _commit_foliage(st)
 
 ## Flat debris for the carriageway: nothing here is tall enough to matter to a wheel.

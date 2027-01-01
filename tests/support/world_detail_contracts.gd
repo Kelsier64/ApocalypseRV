@@ -23,6 +23,7 @@ static func _check_catalog(check: Callable) -> void:
 		ids[layer.id] = true
 		bounded = bounded and layer.spacing > 0.5 and not layer.variants.is_empty() and layer.scale_min <= layer.scale_max
 		# A solid footprint keeps props off the shoulder that road encounters use.
+		if layer.pattern == ScatterLayer.Pattern.CARRIAGEWAY: bounded = bounded and not layer.solid and layer.across.x >= 0.0 and layer.across.y < 1.5
 		if layer.solid: bounded = bounded and layer.radius > 0.0 and layer.road_min >= 4.5 and layer.pattern == ScatterLayer.Pattern.GRID
 		for variant in layer.variants:
 			var mesh := ScatterMeshes.mesh(variant)

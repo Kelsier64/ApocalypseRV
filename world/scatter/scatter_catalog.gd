@@ -51,13 +51,19 @@ static func layers() -> Array[ScatterLayer]:
 		"road_min": 4.5, "normal_min": 0.55, "variants": [&"flora_2"], "scale_min": 0.7, "scale_max": 1.5, "align": 1.0})
 	_add(&"fern", {"spacing": 4.5, "density": 0.6, "cluster": 0.9,
 		"road_min": 4.5, "variants": [&"flora_3"], "scale_min": 0.7, "scale_max": 1.5})
-	# Density where the player actually looks: the first tens of metres off the road.
-	_add(&"roadside_grass", {"pattern": ScatterLayer.Pattern.VERGE, "spacing": 2.0, "per_row": 6, "density": 0.55,
-		"road_min": 3.5, "road_max": 45.0, "variants": [&"flora_0", &"tall_grass_0"], "scale_min": 0.7, "scale_max": 1.4, "align": 0.5})
+	# What the driver looks at: weeds on the verge, then debris on the road itself.
 	_add(&"verge_weeds", {"pattern": ScatterLayer.Pattern.VERGE, "spacing": 1.6, "per_row": 2, "density": 0.6,
 		"road_min": 0.5, "road_max": 4.0, "variants": [&"weeds_0", &"weeds_1"], "scale_min": 0.7, "scale_max": 1.3})
 	_add(&"road_litter", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "spacing": 9.0, "density": 0.3, "start": 60.0,
 		"variants": [&"litter_0", &"litter_1", &"litter_2", &"litter_3", &"litter_4"], "scale_min": 0.8, "scale_max": 1.3, "align": 1.0})
+	_add(&"slab_chunks", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "tiers": [OpenRoad.Kind.TRUNK], "spacing": 1.5, "density": 0.55, "across": Vector2(0.86, 1.1), "decay_gain": Vector2(0.06, 1.0),
+		"everywhere": true, "variants": [&"asphalt_0", &"asphalt_1", &"asphalt_2"], "scale_min": 0.6, "scale_max": 1.25, "align": 1.0})
+	_add(&"crack_weeds", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "tiers": [OpenRoad.Kind.TRUNK], "spacing": 1.3, "density": 0.42, "cluster": 0.6, "decay_gain": Vector2(0.03, 1.0), "across": Vector2(0.02, 1.0),
+		"everywhere": true, "variants": [&"tuft_0", &"tuft_1"], "scale_min": 0.45, "scale_max": 1.0, "align": 1.0})
+	_add(&"crown_grass", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "tiers": [OpenRoad.Kind.COUNTY, OpenRoad.Kind.DIRT], "spacing": 0.6, "density": 0.5, "cluster": 0.9, "cluster_offset": Vector2(70, 130), "across": Vector2(0.0, 0.15),
+		"everywhere": true, "variants": [&"tuft_0", &"tuft_1"], "scale_min": 0.6, "scale_max": 1.25, "align": 1.0})
+	_add(&"loose_stones", {"pattern": ScatterLayer.Pattern.CARRIAGEWAY, "tiers": [OpenRoad.Kind.COUNTY, OpenRoad.Kind.DIRT], "spacing": 1.6, "density": 0.42, "across": Vector2(0.78, 1.25),
+		"everywhere": true, "variants": [&"stones_0", &"stones_1"], "scale_min": 0.6, "scale_max": 1.2, "align": 1.0})
 	return _layers
 
 static func _add(id: StringName, values: Dictionary) -> void:

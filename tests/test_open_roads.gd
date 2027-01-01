@@ -31,6 +31,7 @@ func run() -> void:
 		check(snapshot[key] == _snapshot(rebuilt.locations.roads(key)), "Reverse planning order")
 		check(snapshot[key] == _snapshot(world.locations.roads(key)), "Rebuild after eviction")
 	_contacts(world)
+	_curves(world)
 	_walks()
 	_connections(world)
 	_fallback()
@@ -46,6 +47,31 @@ func _snapshot(roads: Array[OpenRoad]) -> Dictionary:
 	var result := {}
 	for road in roads: result[road.id] = [road.kind, road.use, road.points, road.levels, road.crossings]
 	return result
+
+## Roads bend between their centreline points, and the surface on top keeps its own
+## metres where another road joins it.
+func _curves(world: WorldField) -> void:
+	var bends := 0
+	var joins := 0
+	for road in world.locations.roads_in(Rect2(-1500, -1500, 3000, 3000)):
+		for i in range(2, road.points.size() - 2):
+			var at := road.points[i]
+			var before := road.points[i-1].direction_to(at)
+			var kink := absf(before.angle_to(at.direction_to(road.points[i+1])))
+			if kink > deg_to_rad(4.0):
+				var a := world.locations.nearest(at - before * 0.05)
+				var b := world.locations.nearest(at + before * 0.05)
+				if a.id == road.id and b.id == road.id:
+					bends += 1
+					check(absf(a.direction.angle_to(b.direction)) < 0.15 * kink, "A bend turns gradually instead of at each centreline point")
+					check(a.distance < 0.1 and b.distance < 0.1, "The curve still passes through every centreline point")
+			if road.kind != OpenRoad.Kind.TRUNK: continue
+			for side: float in [-4.0, 4.0]:
+				var near := world.locations.nearest(at + before.orthogonal() * side)
+				if near.edges.r > 0.0 or near.other_distance > 12.0: continue
+				joins += 1
+				check(near.paint.kind == OpenRoad.Kind.TRUNK, "Asphalt keeps its own markings at a junction")
+	check(bends > 20 and joins > 0, "Bends and junctions sampled")
 
 func _walks() -> void:
 	const SEEDS := 1024

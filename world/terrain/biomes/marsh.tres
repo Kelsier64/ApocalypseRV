@@ -33,7 +33,6 @@ scatter = {
 &"log": 0.15,
 &"reed": 1.0,
 &"road_litter": 1.0,
-&"roadside_grass": 0.8,
 &"sapling": 0.12,
 &"shore_reed": 1.0,
 &"stump": 0.1,
