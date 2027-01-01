@@ -1,6 +1,6 @@
 extends Node3D
 
-const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage", "Recycler intake", "Plant pot"]
+const SCENARIOS := ["Treatment", "Food", "Lighting", "Field repair", "Salvage", "Recycler intake", "Plant pot", "Charging dock"]
 const APPARITION := preload("res://enemies/black_apparition/black_apparition.tscn")
 const LIGHTS := ["Road Flare", "Chemical Lightstick", "Flashlight"]
 const MEDICINE := [
@@ -46,6 +46,9 @@ func _ready() -> void:
 		return
 	if scenario == "Plant pot":
 		await _setup_plant_pot()
+		return
+	if scenario == "Charging dock":
+		await _setup_charging_dock()
 		return
 	player = PlaygroundStage.player(self, Vector3(0.0, 0.27, 0.0))
 	if scenario == "Lighting":
@@ -213,6 +216,59 @@ func _capture_plant_pot(pot: PlantPot, rv: Chassis) -> void:
 		for frame in 40: await get_tree().physics_frame
 		for frame in 2: await RenderingServer.frame_post_draw
 		var path := folder.path_join("plant-pot-%s.png" % state[0])
+		get_viewport().get_texture().get_image().save_png(path)
+		print("CAPTURE: " + ProjectSettings.globalize_path(path))
+	get_tree().quit()
+
+func _setup_charging_dock() -> void:
+	var rv := PlaygroundStage.parked_rv(self)
+	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
+	var dock := (load("res://equipment/charging_dock.tscn") as PackedScene).instantiate() as ChargingDock
+	rv.add_child(dock)
+	dock.confirm_placement(rv.global_transform * Transform3D(Basis(Vector3.UP, -PI / 2.0), PLANT_POT), rv, rv)
+	player = PlaygroundStage.player(self, rv.to_global(PLANT_POT + Vector3(-1.1, 0.05, 0.1)))
+	# Aim once the player stands on the cabin floor; the dock is a small target.
+	for frame in 30: await get_tree().physics_frame
+	var aim := dock.to_global(Vector3(0.03, 0.03, 0))
+	player.camera.look_at(aim)
+	player.rotation.y = player.camera.global_rotation.y
+	player.camera.look_at(aim)
+	for share: float in [0.2, 0.0]:
+		player.add_item(ItemNames.FLASHLIGHT, false, "res://props/flashlight.tscn", {"flashlight": {"charge": Flashlight.FULL_CHARGE * share, "on": false}})
+	controls.note("Aim at the dock. E lays the held flashlight in it and takes it back. Hold F to lift the dock and mount it elsewhere.")
+	controls.readout("Dock", func(): return dock.readout() if is_instance_valid(dock) else "Carried")
+	controls.readout("RV battery", func(): return "%.1f / %.0f" % [rv.current_power, rv.max_power])
+	controls.buttons([
+		["Charge 30 s", func():
+			if is_instance_valid(dock): dock.step_work(30.0)],
+		["Empty RV battery", func(): rv.energy.battery.charge = 0.0],
+		["Fill RV battery", func(): rv.energy.battery.charge = rv.energy.battery.capacity],
+	])
+	print("PLAYGROUND charging dock ready")
+	if "--capture" in OS.get_cmdline_user_args(): await _capture_charging_dock(dock)
+
+## Saves the empty and the charging dock as the player sees them, a close view and the dock in hand, then quits.
+func _capture_charging_dock(dock: ChargingDock) -> void:
+	var folder := "res://.godot/loot-expansion-captures"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var close := Camera3D.new()
+	close.fov = 45.0
+	add_child(close)
+	close.global_position = dock.to_global(Vector3(0.05, 0.42, 0.42))
+	close.look_at(dock.to_global(Vector3(0.0, 0.03, 0.0)))
+	for shot: String in ["empty", "charging", "close", "in-hand"]:
+		match shot:
+			"charging": dock.interact(player)
+			"close": close.make_current()
+			"in-hand":
+				player.add_item("Charging Dock", false, dock.scene_file_path)
+				player.inventory.active_slot = player.inventory.item_count() - 1
+				player._equip_active_slot()
+				player.camera.rotation.x = -0.1
+				player.camera.make_current()
+		for frame in 40: await get_tree().physics_frame
+		for frame in 2: await RenderingServer.frame_post_draw
+		var path := folder.path_join("charging-dock-%s.png" % shot)
 		get_viewport().get_texture().get_image().save_png(path)
 		print("CAPTURE: " + ProjectSettings.globalize_path(path))
 	get_tree().quit()

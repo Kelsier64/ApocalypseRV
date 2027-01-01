@@ -27,6 +27,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 
 | Core tests | Main purpose |
 |---|---|
+| [charging_dock](test_charging_dock.gd) | What the dock accepts, charging time and cost, pausing without power, lamp and HUD line, taking the item back, any rechargeable item, and dropping it when the dock goes |
 | [plant_pot](test_plant_pot.gd) | Planting, growth by game time with light and water, window, lamp and rain sources, pause and recovery, harvest, carrying a planted pot, and seed loot tables |
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
 | [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs, ownership, persistence and compass LCD clearance at distant coordinates. With a renderer, `test_item_player` also checks the first frame after equipping the compass |

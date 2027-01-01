@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://equipment/charging_dock.gd" id="script"]
+[ext_resource type="Resource" path="res://equipment/charging_dock_definition.tres" id="definition"]
+[ext_resource type="PackedScene" path="res://assets/models/charging_dock/charging_dock.glb" id="model"]
+
+[sub_resource type="BoxShape3D" id="tray"]
+size = Vector3(0.28, 0.036, 0.15)
+
+[sub_resource type="BoxShape3D" id="supply"]
+size = Vector3(0.07, 0.076, 0.15)
+
+[node name="ChargingDock" type="RigidBody3D"]
+collision_layer = 3
+script = ExtResource("script")
+definition = ExtResource("definition")
+hold_rotation = Vector3(0, 90, 0)
+
+[node name="Model" parent="." instance=ExtResource("model")]
+
+[node name="Seat" type="Marker3D" parent="."]
+position = Vector3(0.032, 0.0365, 0)
+
+[node name="Tray" type="CollisionShape3D" parent="."]
+position = Vector3(0.035, 0.018, 0)
+shape = SubResource("tray")
+
+[node name="Supply" type="CollisionShape3D" parent="."]
+position = Vector3(-0.14, 0.038, 0)
+shape = SubResource("supply")

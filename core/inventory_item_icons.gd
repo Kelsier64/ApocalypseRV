@@ -22,6 +22,7 @@ const ICONS := {
 	"res://props/food/tomatoes.tscn": preload("res://assets/inventory/tomatoes.png"),
 	"res://props/tomato_seeds.tscn": preload("res://assets/inventory/tomato_seeds.png"),
 	"res://equipment/plant_pot.tscn": preload("res://assets/inventory/plant_pot.png"),
+	"res://equipment/charging_dock.tscn": preload("res://assets/inventory/charging_dock.png"),
 	"res://props/pistol.tscn": preload("res://assets/inventory/pistol.png"),
 	"res://props/pistol_ammo.tscn": preload("res://assets/inventory/pistol_ammo.png"),
 	"res://props/scrap.tscn": preload("res://assets/inventory/scrap.png"),

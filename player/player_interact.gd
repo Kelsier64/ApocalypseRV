@@ -209,9 +209,9 @@ func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void
 		bindings["E"] = "Key handset" if obj.aims_at_handset(get_collision_point()) else "Change volume"
 	elif obj is DispatchScreen:
 		bindings["E"] = "Repeat message" if obj.aims_at_key(get_collision_point()) else "Open list"
-	elif obj is PlantPot:
-		var pot_hint: String = obj.interaction_hint(player)
-		if not pot_hint.is_empty(): bindings["E"] = pot_hint
+	elif obj is PlantPot or obj is ChargingDock:
+		var device_hint: String = obj.interaction_hint(player)
+		if not device_hint.is_empty(): bindings["E"] = device_hint
 	elif _held_delivery(obj):
 		bindings["E"] = "Hold to feed item"
 	elif _uses_hold(obj):
@@ -253,7 +253,7 @@ func _physics_process(delta: float) -> void:
 		return
 	aim_marker.show()
 	target_position = Vector3(0, 0, -3.0)
-	var obj: Node = get_collider() if is_colliding() else null
+	var obj: Node = ChargingDock.control_for(get_collider()) if is_colliding() else null
 	if is_instance_valid(obj) and obj.is_queued_for_deletion(): obj = null
 	action_progress.hide()
 	repair.step(player, obj, repair_pressed and not _repair_release_required, delta)
@@ -270,6 +270,7 @@ func _physics_process(delta: float) -> void:
 	if repair_label.text.is_empty(): repair_label.text = _recovery_prompt(obj)
 	var terminal_name := _aimed_terminal_name(obj)
 	if repair_label.text.is_empty(): repair_label.text = terminal_name
+	if repair_label.text.is_empty() and obj is ChargingDock and obj.is_fixed: repair_label.text = obj.readout()
 	var bottom := TERMINAL_PROMPT_BOTTOM if repair_label.text == terminal_name and not terminal_name.is_empty() else ACTION_PROMPT_BOTTOM
 	if not is_equal_approx(action_panel.offset_bottom, bottom):
 		action_panel.offset_top = bottom - action_panel.size.y
@@ -286,7 +287,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var key := "e" if event.is_action("interact") else ("f" if event.is_action("place_equipment") else "")
 	if key.is_empty(): return
 	force_raycast_update()
-	var target: Node = get_collider() if is_colliding() else null
+	var target: Node = ChargingDock.control_for(get_collider()) if is_colliding() else null
 	_input_edges.append({"key": key, "pressed": event.is_pressed(), "target": weakref(target) if is_instance_valid(target) else null})
 
 ## The drop key puts the held item into a port the player aims at. False leaves it to fall.
@@ -436,7 +437,7 @@ func _invoke(obj: Node, method: String) -> void:
 	if obj is DispatchSpeaker and method == "interact":
 		_show_recovery_result(obj.use_panel(get_collision_point()))
 		return
-	if obj is PlantPot and method == "interact":
+	if (obj is PlantPot or obj is ChargingDock) and method == "interact":
 		_show_recovery_result(obj.interact(player))
 		return
 	if obj is DispatchScreen and method == "interact":

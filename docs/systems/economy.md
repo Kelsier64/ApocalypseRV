@@ -42,6 +42,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 - Batteries come in regular and large capacity types (capacity see `props/battery.gd`'s `initial_capacity` and `props/battery_large.tscn`). Each battery retains its own charge in inventory, onboard item storage, and checkpoints.
 - **Standby power**. An operational battery socket and usable battery supply the standby draw (`power_parked_drain_per_second`) even with the RV parked and the engine off.
 - **Operation power**. The recycler and powered crafting jobs draw electricity as work progresses and pause when the next step cannot be paid.
+- **Charging dock**. A [charging dock](items.md#charging-dock) draws electricity while it refills a handheld item.
 - **Vehicle Lights**: Headlights, brake lights, reverse lights, interior light strips, and engine compartment work lights consume electricity when on.
 - The Energy page shows actual generation and load rates, the load of each consumer, and how long the battery takes to fill or empty at the current net rate. See the settlement order below.
 
@@ -101,7 +102,7 @@ Automated testing: [test_rv_resource_cycle.gd](../../tests/test_rv_resource_cycl
 Recipes are registered in `RecipeCatalog.all()`, and the materials, time, and electricity cost for each recipe are in their respective `equipment/*_recipe.tres`:
 
 - Fuel and Electricity: Gas canister, battery, large capacity battery
-- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed, [plant pot](items.md#plant-pot)
+- Vehicles: Tire, standard engine, reinforced engine, engine repair kit, rescue jack, [Winch](rv.md#winch-recovery), bed, [plant pot](items.md#plant-pot), [charging dock](items.md#charging-dock)
 - Tools: Flashlight, [Road Flare](../../equipment/road_flare_recipe.tres), electronic compass, wilderness terminal, in-car dispatch speaker
 - Weapons: Handgun, handgun ammunition
 - Medical: [Bandage](../../equipment/bandage_recipe.tres)
