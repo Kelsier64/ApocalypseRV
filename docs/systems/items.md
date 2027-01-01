@@ -35,7 +35,8 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 - Dropping with G leaves the same slot selected and the player empty-handed. Other items keep their slots, and pickups fill the first free slot.
 - Items are small or large. Large items take both hands, and the inventory can hold at most one. Picking it up selects it automatically and locks slot changes until it is thrown, used, or stored.
 - Holding a large item prevents climbing and driving. Receiving one during a climb safely detaches the player and returns them to normal movement.
-- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the Training Terminal are small.
+- Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, Strike Duds, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the Training Terminal are small.
+- [Strike Duds](dispatch.md#overdue-strike) take two usable hands and a free large-item slot. Hold E for `PlantedStrikeDud.PULL_TIME` to equip the rocket. Its recovered size is about 1.9 m by 0.75 m across the fins and stays the same in inventory or in the world. The recycler takes the rocket lengthwise through its normal large-item feed and yields 4–6 Chemicals and 6–10 Metal Parts.
 - The inventory bar is hidden while driving.
 
 ### Pickup and throwing
@@ -94,7 +95,7 @@ Each piece of named salvage yields materials based on what it is. Wire and radio
 
 ### Charging dock
 
-- Craft it and mount it in the RV, on a wall or lying on a floor or table. It cannot hang upside down. On a wall it lies flat with the supply at the bottom, and the item stands on the supply. E with a rechargeable item in hand lays that item in the dock, and E again takes it back at any charge, which needs a free slot. It holds one item. Only the flashlight is rechargeable so far.
+- Both [preset RVs](opening.md#repair-and-departure) carry an empty one on the right rear wall beside the item box. More can be crafted and mounted in the RV, on a wall or lying on a floor or table. It cannot hang upside down. On a wall it lies flat with the supply at the bottom, and the item stands on the supply. E with a rechargeable item in hand lays that item in the dock, and E again takes it back at any charge, which needs a free slot. It holds one item. Only the flashlight is rechargeable so far.
 - It draws `output_per_second` from the RV battery, with the engine running or not. The item's `recharge_cost()` is the RV charge for a full refill, so cost over output is the full charging time. Charging pauses without vehicle power and stops when full.
 - The amber lamp is lit only while charging. Aiming at the dock shows the item, its charge and `CHARGING`, `FULL` or `NO POWER` in the HUD. The tablet's Energy page lists the draw.
 - Detaching, destroying or losing the support of the dock drops the item with its charge. Nothing else can be placed on the dock.
@@ -163,7 +164,7 @@ Hold it to see the on-foot map. Find one in the RV's item box at the start, craf
 - Craft a Pistol, take one from the single-room garage starting supplies, or look for a rare drop at a roadside checkpoint or in a deep bunker. The checkpoint, mid-bunker, and deep-bunker loot tables also include ammunition.
 - Left-click fires a single shot, holding right-click aims, and R reloads. During placement preview, R still switches the placement mode.
 - `PistolRules` defines magazine capacity, rounds per box, damage, shot interval, range, and reload time. Shots have no penetration or headshot bonus.
-- A direct hit detonates a loose or placed Oil Barrel or Propane Tank.
+- A direct hit detonates a loose or placed Oil Barrel, Propane Tank, or Strike Dud. Planted Strike Duds can also detonate.
 - Each ammo box takes one slot. When reloading finishes, it fills the magazine from boxes in inventory order and removes any empty boxes automatically.
 - Firing takes at least one usable arm. Reloading takes two.
 - Firing is blocked while sprinting, climbing, moving prone, seated, using an interface, in placement preview, or grabbed. These states also interrupt a reload without spending ammunition. The player can fire while prone and stationary.
@@ -189,6 +190,7 @@ Six slots at the bottom of the screen show the inventory. The selected icon has 
 - For a flat packet with its front along local +Y, explicitly set PINCH to grip one end between thumb and fingertips. The on-foot pose turns the long dimension upward and samples both visible faces for the active hand. The painkiller blister and tomato seeds use it.
 - For a box, packet, pouch or roll that the fingers can reach around, explicitly set GRASP to hold it upright from its side without clipping. The front faces the player: local +Z for an item thinnest along Z, otherwise local +Y. An item whose local X is longer than its Z and shorter than the hand stands with local X upward.
 - For a loose group or a case too thick to reach around, explicitly set CRADLE to lay it on the open palm without clipping. An item up to hand length points its long side along the fingers. A longer case lies across the hand with local +Z toward the player. An upright pouch thinnest along local Z is laid on its back. The fit uses the bounding box, so the item needs a mostly flat underside. AUTO never selects CRADLE or GRASP, and an explicit PALM keeps the ordinary small-item pose.
+- On a large item, CRADLE carries a long load across the body on both open palms, elbows down. Place `GripRight` and `GripLeft` on its underside: each palm turns toward the load's long axis. Other large items keep the grip from both sides. The Strike Dud uses it.
 - For a two-finger pinch, place a `PinchContact` marker on a clear sealing margin. It locates both pads in the plane of the packet, mirrored across its long axis for the left hand. The visible front and back surfaces determine their depth.
 - `hold_rotation` sets the shaft's tilt and which end points up or away. WRAP uses the longest mesh axis and fits the hand around the shaft. `GripRight` and `GripLeft` Marker3D positions take priority over the computed palm contact.
 - The flashlight's barrel follows the view instead of `hold_rotation`. It needs both markers, mirrored across the barrel, and reuses the WRAP fingers on the bounds of `Model/Barrel`: fingers under the barrel, thumb on top toward the switch.

@@ -3,6 +3,12 @@ class_name OilBarrel
 ## Explosive cargo shares the same ignition and safe handling rules.
 const OIL_BARREL_SCENE := "res://props/oil_barrel.tscn"
 const PROPANE_TANK_SCENE := "res://props/scavenge_loot/propane_tank.tscn"
+const STRIKE_DUD_SCENE := "res://props/strike_dud.tscn"
+## Where a cradled load may be let go: degrees between tries around the player,
+## metres from the held height, and metres of air left between it and the player.
+const RELEASE_TURN := 15.0
+const RELEASE_LIFTS: Array[float] = [-0.3, 0.0, -0.6, 0.3]
+const RELEASE_GAP := 0.05
 
 @export var vehicle_explosion_speed: float = 6.0
 @export var fall_explosion_height: float = 2.0
@@ -10,7 +16,6 @@ const PROPANE_TANK_SCENE := "res://props/scavenge_loot/propane_tank.tscn"
 @export var blast_fragment_color := Color.TRANSPARENT
 var _explosion_queued := false
 var _incoming_velocity := Vector3.ZERO
-var _incoming_angular_velocity := Vector3.ZERO
 var _sample_position := Vector3.INF
 var _fall_peak_y := 0.0
 var _fall_sampled := false
@@ -39,7 +44,6 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_restored_fall_height = 0.0
 		_fall_sampled = true
 		_incoming_velocity = state.linear_velocity
-		_incoming_angular_velocity = state.angular_velocity
 	_fall_peak_y = maxf(_fall_peak_y, position.y)
 	var supported := false
 	for contact in state.get_contact_count():
@@ -57,7 +61,6 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		_fall_peak_y = position.y
 	_sample_position = position
 	_incoming_velocity = state.linear_velocity
-	_incoming_angular_velocity = state.angular_velocity
 
 func _physics_process(_delta: float) -> void:
 	if not _can_ignite() or freeze or is_fixed: _reset_fall()
@@ -103,6 +106,45 @@ func _receive_body_contact(body: Node, normal: Vector3, point: Vector3) -> bool:
 ## The held preview can clip through a wall. Sweep from the player's side
 ## so the released physical barrel never starts inside or across that wall.
 func find_release_pose(player: CharacterBody3D, desired: Transform3D) -> Dictionary:
+	if grip_style == GripStyle.CRADLE: return _find_cradle_release(player, desired)
+	return _clear_release(player, desired, [get_rid(), player.get_rid()])
+
+## A long load rests against the chest, so it has to clear the body, and it often
+## does not fit as held. Look for room around the player: ahead first, then to the
+## sides and behind, each time across, then end on, then upright.
+func _find_cradle_release(player: CharacterBody3D, desired: Transform3D) -> Dictionary:
+	var size := get_placement_bounds().size
+	var chest: Vector3 = player.body_collision_shape.global_position
+	var body_radius: float = player.body_collision_shape.shape.radius
+	var beside := body_radius + size.x * 0.5 + RELEASE_GAP
+	# Level, so neither end swings down onto the floor hard enough to set it off.
+	var held := Basis(Vector3.UP, -player.global_rotation.y) * desired.basis
+	held = Basis(Quaternion(held.y.normalized(), (held.y * Vector3(1, 0, 1)).normalized())) * held
+	for step in int(360.0 / RELEASE_TURN):
+		# 0, 15, -15, 30, -30 and on to straight behind.
+		var turn := ceilf(step * 0.5) * RELEASE_TURN * (1.0 if step % 2 else -1.0)
+		var facing := Basis(Vector3.UP, player.global_rotation.y + deg_to_rad(turn))
+		for pose: Array in [
+			[facing * held, beside],
+			[facing * Basis(Vector3.UP, -PI / 2.0) * held, body_radius + size.y * 0.5 + RELEASE_GAP],
+			[facing, beside],
+		]:
+			for lift: float in RELEASE_LIFTS:
+				var origin := Vector3(player.global_position.x, desired.origin.y + lift, player.global_position.z) - facing.z * float(pose[1])
+				var release := Transform3D(pose[0], origin)
+				if _release_pose_clear(player.get_world_3d().direct_space_state, release, [get_rid()]) and _release_reachable(player, chest, release, size.y * 0.5):
+					return {"transform": release, "direction": -facing.z}
+	return {}
+
+## Nothing may stand between the chest and the load, or it would pass through a wall.
+func _release_reachable(player: CharacterBody3D, chest: Vector3, pose: Transform3D, half_length: float) -> bool:
+	var space := player.get_world_3d().direct_space_state
+	for along: float in [0.0, -half_length, half_length]:
+		var query := PhysicsRayQueryParameters3D.create(chest, pose * Vector3(0, along, 0), collision_mask, [get_rid(), player.get_rid()])
+		if not space.intersect_ray(query).is_empty(): return false
+	return true
+
+func _clear_release(player: CharacterBody3D, desired: Transform3D, final_exclusions: Array[RID]) -> Dictionary:
 	var anchor := desired
 	anchor.origin.x = player.global_position.x
 	anchor.origin.z = player.global_position.z
@@ -120,7 +162,7 @@ func find_release_pose(player: CharacterBody3D, desired: Transform3D) -> Diction
 		fraction = maxf(0.0, fraction - .01 / motion.length())
 	var pose := desired
 	pose.origin = anchor.origin + motion * fraction
-	return {"transform": pose} if _release_pose_clear(space, pose, exclusions) else {}
+	return {"transform": pose} if _release_pose_clear(space, pose, final_exclusions) else {}
 
 func _release_query(child: CollisionShape3D, pose: Transform3D, exclusions: Array[RID]) -> PhysicsShapeQueryParameters3D:
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -150,11 +192,11 @@ func receive_vehicle_body_contact(rv: Node3D, normal: Vector3, point: Vector3) -
 	if not _can_ignite() or not normal.is_finite() or normal.is_zero_approx() or not point.is_finite(): return false
 	var direction := normal.normalized()
 	var mounted_rv := get_connected_rv() as Chassis
-	var velocity := mounted_rv.vehicle_impact_point_velocity(point) if mounted_rv != null else ClimbMath.point_velocity(self, point)
+	# A loose load counts as a whole. The far end of a long one whips down far faster than it was dropped.
+	var velocity := mounted_rv.vehicle_impact_point_velocity(point) if mounted_rv != null else linear_velocity
 	if not freeze and _sample_position.is_finite():
-		var incoming := _incoming_velocity + _incoming_angular_velocity.cross(point - global_transform * center_of_mass)
 		# Either callback can arrive after Jolt has already resolved the impact.
-		if incoming.dot(direction) < velocity.dot(direction): velocity = incoming
+		if _incoming_velocity.dot(direction) < velocity.dot(direction): velocity = _incoming_velocity
 	var approach := maxf(0.0, (rv.vehicle_impact_point_velocity(point) - velocity).dot(direction))
 	if approach < vehicle_explosion_speed: return false
 	_queue_explosion(rv)
@@ -177,7 +219,6 @@ func _reset_fall() -> void:
 	_restored_fall_height = 0.0
 	_sample_position = Vector3.INF
 	_incoming_velocity = Vector3.ZERO
-	_incoming_angular_velocity = Vector3.ZERO
 
 func begin_world_transfer() -> void:
 	var height := _fall_height()

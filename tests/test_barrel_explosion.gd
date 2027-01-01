@@ -394,9 +394,9 @@ func checkpoint_fall_transfer() -> void:
 	PhysicsServer3D.space_set_active(staging.find_world_3d().space, false)
 	var container := Node3D.new()
 	staging.add_child(container)
-	for path in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE]:
+	for path in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE, OilBarrel.STRIKE_DUD_SCENE]:
 		var original := load(path).instantiate() as OilBarrel
-		original.position = Vector3(40, original.fall_explosion_height + 1.0, 0)
+		original.position = Vector3(40, original.fall_explosion_height - original.get_placement_bounds().position.y + 0.7, 0)
 		arena.add_child(original)
 		for sample in Engine.physics_ticks_per_second:
 			if original.global_position.y <= original.fall_explosion_height * 0.5: break
@@ -412,6 +412,76 @@ func checkpoint_fall_transfer() -> void:
 		await clear_effects()
 	staging.free()
 	floor.free()
+
+func dud_vehicle_contacts() -> void:
+	var baseline := load(OilBarrel.OIL_BARREL_SCENE).instantiate() as OilBarrel
+	var blast_settings := BarrelManSettings.new() if baseline.blast_settings == null else baseline.blast_settings
+	fresh(Vector3(150, 0, 0))
+	for planted: bool in [true, false]:
+		for fast: bool in [false, true]:
+			var shell := RV.instantiate() as Node3D
+			shell.position = Vector3(100, 0.6, 0)
+			arena.add_child(shell)
+			var rv := shell.get_node("Chassis") as Chassis
+			rv.freeze = true
+			rv.gravity_scale = 0.0
+			rv.set_physics_process(false)
+			await steps()
+			var hatch: CollisionShape3D = rv.engine_bay.get_node("Hatch/Collision")
+			var at := hatch.global_position + Vector3.FORWARD * 1.05
+			var dud_round: StrikeImpact
+			var dud: OilBarrel
+			if planted:
+				dud_round = StrikeImpact.new()
+				arena.add_child(dud_round)
+				dud_round.setup(42, Vector2(at.x, at.z), true, true, func(_x, _z): return [at.y - 0.6, Vector3.UP])
+				dud_round.finish()
+				dud = dud_round.get_node("PlantedDud")
+			else:
+				dud = load(OilBarrel.STRIKE_DUD_SCENE).instantiate()
+				dud.position = at
+				dud.gravity_scale = 0.0
+				arena.add_child(dud)
+			check(dud.vehicle_explosion_speed == baseline.vehicle_explosion_speed and dud.fall_explosion_height == baseline.fall_explosion_height
+				and dud.blast_settings == baseline.blast_settings, "Both dud forms use Oil Barrel blast settings and thresholds")
+			await steps()
+			var engine_before := rv.get_engine().health
+			var contact: Array[bool] = []
+			rv.body_entered.connect(func(body: Node) -> void:
+				if is_instance_valid(dud) and body == dud: contact.append(true))
+			rv.freeze = false
+			rv.linear_velocity = Vector3.FORWARD * baseline.vehicle_explosion_speed * (1.6 if fast else 0.4)
+			await steps(Engine.physics_ticks_per_second)
+			if fast:
+				check(not is_instance_valid(dud) and is_equal_approx(rv.get_engine().health, engine_before - blast_settings.engine_damage),
+					"Fast RV contact detonates the %s dud and applies Oil Barrel engine damage" % ("planted" if planted else "loose"))
+				if planted:
+					check(dud_round.crater.visible and not dud_round._round.visible, "Ramming a dud clears the rocket and leaves its crater")
+			else:
+				# A moving hatch can make first contact through its own body.
+				var pushed := is_instance_valid(dud) and dud.global_position.distance_to(at) > 0.05 and not planted
+				check((not contact.is_empty() or pushed) and is_instance_valid(dud) and rv.get_engine().health == engine_before,
+					"Slow RV contact leaves the %s dud and the engine intact" % ("planted" if planted else "loose"))
+			if is_instance_valid(dud): dud.queue_free()
+			if planted: dud_round.queue_free()
+			shell.queue_free()
+			await clear_effects()
+	var shell := RV.instantiate() as Node3D
+	shell.position = Vector3(100, 0.6, 0)
+	arena.add_child(shell)
+	var rv := shell.get_node("Chassis") as Chassis
+	rv.freeze = true
+	var mounted := load(OilBarrel.STRIKE_DUD_SCENE).instantiate() as OilBarrel
+	arena.add_child(mounted)
+	var installation := Transform3D(Basis.IDENTITY, rv.to_global(Vector3(3, 1, 0)))
+	mounted.confirm_placement(installation, rv, rv)
+	await steps()
+	rv.linear_velocity = Vector3.RIGHT * baseline.vehicle_explosion_speed * 1.6
+	check(mounted.is_fixed and not mounted.receive_vehicle_body_contact(rv, Vector3.RIGHT, mounted.global_position)
+		and not mounted._explosion_queued, "Normal placement and contact with a dud's own RV leave it intact")
+	shell.queue_free()
+	await clear_effects()
+	baseline.free()
 
 func cosmetic_lifecycle() -> void:
 	# A translated entity container must be placed before the effect's ready-time
@@ -668,6 +738,7 @@ func run() -> void:
 	await production_rv_and_item()
 	await front_impact_breaks_one_panel()
 	await propane_cargo()
+	await dud_vehicle_contacts()
 	await checkpoint_fall_transfer()
 	await cosmetic_lifecycle()
 	await barrel_man_sounds()

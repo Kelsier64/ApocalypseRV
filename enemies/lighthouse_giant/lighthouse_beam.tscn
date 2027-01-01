@@ -44,7 +44,7 @@ distance_fade_length = 40.0
 cast_shadow = 0
 
 [node name="Flare" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0, -0.35)
+position = Vector3(0, 0, -0.05)
 cast_shadow = 0
 extra_cull_margin = 60.0
 material_override = SubResource("flare")

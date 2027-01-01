@@ -45,6 +45,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Saved a minidump, all native stacks and the log while it was frozen, in `.godot/hang-20270101/` on that machine. Windows logged no display driver reset, and other Godot processes kept rendering on the same GPU. The main thread's engine frames are godot.exe+0x15c89f4, +0x36dd22, +0x36c690, +0xe9cf97 and +0x175828 in build 4.7.2-double-1, which has no debug symbols.
 - **Unknown.** Why the fence was never signalled. An agent's hidden Godot run had started on the same GPU about 20 seconds before the last log line, and the OBS and AMD capture hooks were loaded in the game. Neither is shown to matter.
 
+## Forward+ Shaders Get a Negated Camera Position
+
+- **Symptom.** In the double-precision engine build, `CAMERA_POSITION_WORLD` and `INV_VIEW_MATRIX[3]` hold the camera position with its sign flipped. Effects that depend on the distance or direction to the camera go wrong. The lighthouse giant's beam vanished from most angles and was fixed in its own shaders.
+- **Reproduction.** On Windows with the engine build in use since 67b0242b, draw `CAMERA_POSITION_WORLD` as a colour from a spatial shader with the camera at (45, 6, -35). Forward+ shows about (-45, -6, 35), Compatibility the right value.
+- **Tried.** `inverse(MODELVIEW_MATRIX) * vec4(0, 0, 0, 1)` gives the right eye in model space in both renderers. These still read the wrong value and were not checked on screen: [crater](assets/models/dispatch_network/crater.gdshader), [strike_streak](assets/models/dispatch_network/strike_streak.gdshader), [tall_grass](world/scatter/tall_grass.gdshader), [dust_motes](world/instances/dust_motes.gdshader) and [dust_field](world/dust_field.gdshader). The [flood](world/poi_kit/materials/bunker/flood_water.gdshader) and [leak](world/poi_kit/materials/bunker/leak_water.gdshader) water pass the whole matrix to their reflections.
+- **Unknown.** Whether an engine patch can correct it for every shader at once, and how visible the error is in each effect.
+
 ## RV Body Panels Share Planes
 
 - **Symptom.** Faces in the RV shell lie in the same plane, so they can swap from frame to frame when the camera moves. The battery bay, wall terminal and item box had the same fault and are fixed. Nobody has reported the shell joints in play.
@@ -180,3 +187,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On top of 4ed21e79, equip Tomato Seeds in [player_carry_playground](tests/playgrounds/player_carry_playground.tscn) with the Hands camera. To measure it, call `check_cradle` on the packet in [test_item_player.gd](tests/test_item_player.gd). Its regular check, `check_packet_contacts`, only covers the fingertips.
 - **Tried.** Nothing on the seeds. The painkiller blister, the other pinched item, passed the same measurement.
 - **Unknown.** Whether items that keep the ordinary small-item pose clip by a visible amount.
+
+## Oil Barrels Often Refuse to Drop Inside the RV
+
+- **Symptom.** G does nothing while the player carries an Oil Barrel in a tight spot.
+- **Reproduction.** Stand in the starter RV's cabin with an Oil Barrel and press G facing different ways. On top of 4f6860b0, a scripted run over 98 standable spots had 35 drops refused. `OilBarrel._clear_release` only tries the held pose, and the barrel must first fit at the player's own position.
+- **Attempts.** None on the barrel. The Strike Dud had the same problem and now searches around the player in `_find_cradle_release`.
+- **Unknown.** Whether the same search suits barrels, and how often the Propane Tank refuses. It uses the same path.

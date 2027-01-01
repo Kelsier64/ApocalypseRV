@@ -8,6 +8,7 @@
 
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
+| [合作模式](coop.md) | 規則已定案，要進第一個發售版本。尚未動工 | 先做兩人的連線原型，通過後寫完整計畫並分片改造，最後由使用者驗收一次 |
 | [中繼站樓層](relay-floors.md) | 整棟大樓都在真實世界，每座站都能上樓。高射砲塔與階梯塊體已確認，雙塔連橋、筒倉群與頭重腳輕已完成、待試玩 | 依試玩結果調整，再做開局的站 |
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與[地形掃描](vehicle-radar.md#地形掃描與地圖下載)，已通過試玩 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [頻段節目與音樂](signal-programmes.md) | 雜訊、調準聲、收聽跟著訊號、節目表與主管的提醒已實作待試玩。音樂由另一個 agent 製作 | [開車時換台](signal-programmes.md#開車時換台)、[分段的命令與紀錄](signal-programmes.md#分段的命令與紀錄)、[娛樂節目](signal-programmes.md#娛樂節目)與[歌曲](signal-programmes.md#歌曲)的提案待使用者確認、接上音樂、試玩調整、真人錄音 |
@@ -50,7 +51,7 @@
 | 絞盤新操作 | 同下一列的測試場。按一下 E 開始、再按一下停，F 收回，順不順；邊收線邊看四周時 8 m 的範圍夠不夠；畫面中央那行字看不看得懂、會不會太吵；鋼索擦到地形時停機會不會太頻繁 |
 | 地錨與 20 m 絞盤 | 用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 加 `--scenario=Gully` 把車開進溝裡，地錨在快捷欄第二格。打五下的時間和敲打聲對不對；用 F 放下再對著它按住 E 順不順；20 m 夠不夠、會不會常被地形擋線；開局就有絞盤會不會讓越野變得沒風險；手上的地錨擋不擋視線 |
 | 停車操作自動拉手煞車 | 停穩後直接用後坡板、換引擎、修引擎、絞盤、掃描與駕駛座平板，拉煞車的聲音和時機自不自然；開走前要記得放手煞車會不會困擾 |
-| 充電座 | 30 秒充滿的節奏、耗電有沒有感覺；裝在牆上好不好放、好不好對準；會不會寧可重做一支手電筒；放在車上哪裡順手；拿在手上擋不擋視線；小燈看不看得出正在充電。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Charging dock 場景 |
+| 充電座 | 30 秒充滿的節奏、耗電有沒有感覺；預裝在道具箱旁的牆上，開局看不看得到、順不順手；自己裝到牆上好不好放、好不好對準；手電筒的電量還有沒有壓力；拿在手上擋不擋視線；小燈看不看得出正在充電。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Charging dock 場景 |
 | 盆栽 | 種子找不找得到、種一次值不值得佔 RV 的位置；約一天半收成和一天澆一次水的節奏；從植物的樣子看不看得懂缺水；拿著搪瓷水壺澆水不會用完會不會怪；捧著盆栽走路擋不擋視線。用 [loot_expansion_playground](../../tests/playgrounds/loot_expansion_playground.tscn) 的 Plant pot 場景 |
 | RV 終端五頁改版 | Crafting 用滾輪、方向鍵、Enter 與雙擊找東西和排佇列順不順；雙擊會不會誤觸；Overview 的警告跳頁好不好懂；燈光開關與輪胎換了頁面後找不找得到 |
 | 棚屋、檢查哨、貨運點重做 | 九種格局從路上看不看得出是什麼地方；進屋、上貨櫃坡道、上瞭望台、鑽進翻覆的貨櫃會不會卡；物資找得到但不會太顯眼；拖車倒進去好不好停。用 [production_minor_poi_playground](../../tests/playgrounds/production_minor_poi_playground.tscn) 的 `--site=roadside_shed_0` 等參數指定格局 |
@@ -80,6 +81,7 @@
 | Raker 追丟後回房 | 逃出地堡再進來，門口是不是空的、有沒有喘息空間；躲過一次後牠慢慢走回去，來不來得及趁機離開或搜刮，會不會太安全；走回去的路上又撞見牠公不公平。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Encounter behavior`，回訪要在正式遊戲裡試 |
 | RV 換檔 | 平地和斜坡上按住 W 或 S 從煞車轉為換向是否順手、兩鍵同時按住時是否容易停穩，以及在駕駛座聽到的打齒聲音量是否合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
 | 路上的油桶 | 大多改到路肩後，開車時看不看得到、會不會想停下來撿；路中間的少數夠不夠閃；油桶人變多後，簡單 15%、普通 30%、困難 40% 的真假比例會不會太煩或太安全；斜坡上真油桶會順著地面微傾、油桶人站得筆直，看不看得出破綻。在正式遊戲開車試 |
+| 打擊啞彈 | 按住 E 拔出前提早放手、再拔一次，確認進度會重來。搬運時看前方順不順，靠牆或在 RV 內用 G 放下會不會卡住。從後坡板搬上車，送進回收機，看看回收材料值不值得冒險。重開後試手槍與不同速度的車撞。用 [dispatch_network_playground](../../tests/playgrounds/dispatch_network_playground.tscn) 的 `Strike` |
 | 油桶人的追逐與倒數 | 在室內繞櫃子、繞轉角時牠會不會還是卡住或太容易跟丟；5 公尺開始倒數加上桶身抖動，看不看得出要爆了、來不來得及跑；追到最後看到的位置再縮回油桶夠不夠可怕。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Esc → Playground 的 `Barrel Man` |
 | Demo 的起點 | RV 停在第一座中繼站的路斷掉的地方，離大門 180 公尺，霧裡只看得到樹林後面塔頂三盞紅燈。聽完歡迎詞和主管接話，會不會把「車輛需要修理」誤當成 Demo 的任務（車仍完好），能不能跟著畫面指令往紅燈走；會用走的還是硬開過去；拿完物資再走回 RV 會不會太遠。距離是 [dispatch_demo_profile.gd](../../tests/playgrounds/support/dispatch_demo_profile.gd) 的 `HOME_WALK`。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 地堡的遭遇 | Raker 睡在淹水房西側通道後的死路，拿物資時沒有動靜，帶著物資走回淹水房時牠才從通道走出來、盯著看、再追：回程遇到牠夠不夠意外、會不會太晚或太像安排好的；進淹水房時有沒有一眼看到牠；衝刺穿過的人只瞥見牠、聽牠從後面追來，夠不夠清楚；沒拿物資就先撞見牠、把牠吵醒，會不會打亂節奏；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 自然生成的位置（離樓梯約 39 公尺的大房間）：在 B2 怎麼跑都吵不醒牠，只有搬大獎、啟動發電機或下到 B3 才會，牠還有沒有存在感，偶爾和 Raker 一起追會不會太亂；一隻油桶人在 B3 最深處，走到底值不值得；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
@@ -94,7 +96,7 @@
 | Demo 結尾的隔天 | 主控台等製造台的三行和跳一天的時間戳，看不看得出過了一天；房車被炸後，飛出來的身體看不看得出是自己，接失敗畫面時知不知道為什麼結束。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Station supplied` |
 | 打擊期間的重印 | REPRINT DENIED 停的那一拍像不像遊戲結束；後面三行看不看得懂主管想關製造台卻連不上；醒來後知不知道打擊還沒解除。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn) 的 `RV that can reprint`，Esc → Playground 按 `Strike` 再按 `Send a round now` |
 | 打擊期間進出建築 | 進門時警報斷掉像不像失去訊號，會不會以為打擊解除了；室內的安靜夠不夠喘息；出門警報恢復時有沒有壓迫感。用 [relay_run_playground](../../tests/playgrounds/relay_run_playground.tscn)，Esc → Playground 按 `Strike` 再進出中繼站 |
-| 燈塔巨人 | 夜裡遠處的光柱是否醒目，光柱常掃到玩家附近時能否及時避開，開燈 0.7 秒和關燈 1.5 秒的鎖定是否太快，跑出光柱後持續被追能否靠掩護脫身。車頂只破一格時能否看懂牠在瞄準自己、及時閃避或跳車，換位置後牠猜的藏身處是否合理，踩垮車頂的力道、聲音與近處電流聲和腳步聲夠不夠。數值在 [lighthouse_giant_settings.gd](../../enemies/lighthouse_giant/lighthouse_giant_settings.gd)，出現機率在 [lighthouse_giant_spawns.gd](../../world/terrain/lighthouse_giant_spawns.gd)。用 [lighthouse_giant_playground](../../tests/playgrounds/lighthouse_giant_playground.tscn)，Esc → Playground 換場景、距離、燈光與時間 |
+| 燈塔巨人 | 夜裡遠處的光柱是否醒目，巡邏的光是否像隨意到處照、碰巧才照到人，光柱掃到附近時能否及時避開，光柱掃到人後停頓、轉回來找的過程是否自然不黏人，背後開燈不被發現是否合理，開燈 1 秒和關燈 2 秒的鎖定是否太快，跑出光柱後持續被追能否靠掩護脫身。車頂只破一格時能否看懂牠在瞄準自己、及時閃避或跳車，換位置後牠猜的藏身處是否合理，踩垮車頂的力道、聲音與近處電流聲和腳步聲夠不夠。數值在 [lighthouse_giant_settings.gd](../../enemies/lighthouse_giant/lighthouse_giant_settings.gd)，出現機率在 [lighthouse_giant_spawns.gd](../../world/terrain/lighthouse_giant_spawns.gd)。用 [lighthouse_giant_playground](../../tests/playgrounds/lighthouse_giant_playground.tscn)，Esc → Playground 換場景、距離、燈光與時間 |
 | 受傷減速、倒退與墜落傷害 | 挨打後和低血量時走路、轉視角會不會太黏或太不明顯，血少時還逃不逃得掉；倒退速度順不順；從屋頂、梯子、土丘跳下和不同車速跳車的扣血合不合理；房車劇烈顛簸時站在車內不應扣血 |
 | 平板雜訊與調準聲 | 收起平板後沒有節目的地方完全安靜，會不會讓人以為壞了，重新展開有沒有立刻聽到沙沙聲；對準時穩定音停一下再淡掉聽不聽得出已經調到；駕駛座平板一開始就開著聲音會不會嫌吵 |
 | 收聽跟著訊號 | 鎖定中繼站後開車經過、把扇區轉去測別的方向，聲音會不會照播；中繼站 300 公尺內只調頻率就聽到合不合理；離開範圍時突然斷掉會不會突兀 |

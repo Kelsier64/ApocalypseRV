@@ -62,6 +62,9 @@ func _run() -> void:
 	await _build()
 	await _final_protected()
 	await _tear_down()
+	await _build()
+	await _salvage_dud()
+	await _tear_down()
 	for message in failures: push_error(message)
 	if failures.is_empty(): print("PASS: strike siren, rounds, protections, sleep and endings")
 	quit(0 if failures.is_empty() else 1)
@@ -106,6 +109,163 @@ func _tear_down() -> void:
 	current_scene = null
 	world.free()
 	await process_frame
+
+
+func _salvage_dud() -> void:
+	player.set_physics_process(false)
+	player.global_position = Vector3(60, 0, 0)
+	var ray: RayCast3D = player.interaction
+	ray.set_physics_process(false)
+	var round := strikes._prepare(Vector2(60, -2), true, 0.0)
+	round.finish()
+	var planted := round.get_node("PlantedDud") as PlantedStrikeDud
+	var id := planted.persistent_id
+	player.camera.look_at(planted.global_position + planted.global_basis.y * 0.45)
+	await frames(2)
+	ray.force_raycast_update()
+	check(ray.get_collider() == planted, "Aimed interaction ray hits the planted rocket")
+	var duration := PlantedStrikeDud.PULL_TIME
+	ray._step_buttons(planted, true, false, duration * 0.75)
+	check(ray.action_progress.visible and player.inventory.active_item().is_empty(), "Partial pull shows progress and leaves the dud planted")
+	ray._step_buttons(planted, false, false, 0.0)
+	ray._step_buttons(planted, true, false, duration * 0.75)
+	check(not planted.is_queued_for_deletion(), "Releasing E cancels and the next pull starts from zero")
+	ray._step_buttons(planted, false, false, 0.0)
+	player.add_item("Oil Barrel", true, OilBarrel.OIL_BARREL_SCENE)
+	ray._step_buttons(planted, true, false, duration)
+	check(player.inventory.active_item().scene_path == OilBarrel.OIL_BARREL_SCENE and not planted.is_queued_for_deletion(), "A second large item cannot be pulled")
+	ray._step_buttons(planted, false, false, 0.0)
+	player.consume_active_item()
+	var body: Dictionary = player.body_state.capture()
+	player.sever_part(&"left_arm")
+	ray._step_buttons(planted, true, false, duration)
+	check(player.inventory.active_item().is_empty() and not planted.is_queued_for_deletion(), "One arm cannot pull the dud")
+	ray._step_buttons(planted, false, false, 0.0)
+	player.body_state.restore(body)
+	ray._step_buttons(planted, true, false, duration + 0.01)
+	var held := player.held_item_node as OilBarrel
+	check(held != null and held.scene_file_path == OilBarrel.STRIKE_DUD_SCENE and held.is_large, "Completing the pull equips the whole dud")
+	if held == null: return
+	var expected_length := StrikeImpact.ROUND_LENGTH * 0.8
+	check(is_equal_approx(held.get_placement_bounds().size.y, expected_length)
+		and held.get_node("Rocket").scale.is_equal_approx(Vector3.ONE * 0.8), "Dud mesh and collision shrink to 80 percent")
+	check(planted.is_queued_for_deletion() and not round._round.visible and round._plume.is_queued_for_deletion()
+		and round.crater.visible, "Pull clears the body, mesh and smoke, leaving the crater")
+	player.camera.rotation = Vector3.ZERO
+	await frames(4)
+	await _dud_carry(held)
+	var container := WorldEntities.get_container(world)
+	player.drop_item()
+	var dropped := container.get_children().filter(func(node: Node) -> bool: return node is OilBarrel and node.persistent_id == id)
+	check(dropped.size() == 1 and player.inventory.active_item().is_empty(), "A normal G toss puts the same dud in WorldEntities")
+	if dropped.is_empty(): return
+	var salvage := dropped[0] as OilBarrel
+	await frames(Engine.physics_ticks_per_second * 2)
+	check(is_instance_valid(salvage), "Normal toss and landing do not ignite the dud")
+	if not is_instance_valid(salvage): return
+	check(salvage.get_node("Rocket").scale.is_equal_approx(Vector3.ONE * 0.8)
+		and is_equal_approx(salvage.get_placement_bounds().size.y, expected_length), "The dropped dud keeps its carry size")
+	player.global_position.x += StrikeControl.KEEP + 10.0
+	strikes._prepare(Vector2(player.global_position.x, 0), false, 1.0)
+	await frames(2)
+	check(not is_instance_valid(round) and is_instance_valid(salvage), "StrikeControl forgetting the crater leaves the recovered dud alone")
+	check(player.add_prop_item(salvage, salvage.scene_file_path), "Recovered dud can be picked up again")
+	salvage.queue_free()
+	var recycler: Item = rv.get_node("Scrapper")
+	rv.current_power = 10.0
+	var metals := rv.get_item_count(ItemNames.METAL_PARTS)
+	var chemicals := rv.get_item_count(ItemNames.CHEMICALS)
+	var yields: Dictionary = player.inventory.active_item().get("state", {}).get("scrap_yields", {})
+	ray._step_buttons(null, false, false, 0.0)
+	ray._step_buttons(recycler, true, false, 1.1)
+	check(recycler.props_being_crushed.size() == 1 and player.inventory.active_item().is_empty(), "Hold E feeds the dud lengthwise into the recycler")
+	if recycler.props_being_crushed.is_empty(): return
+	var input: OilBarrel = recycler.props_being_crushed[0].prop
+	check(recycler.FEED.fits(input, recycler), "An upright dud fits the production recycler opening")
+	input.receive_projectile_hit()
+	check(not input._explosion_queued, "A dud claimed by the recycler cannot ignite")
+	recycler.step_work(recycler.crush_time + 0.1)
+	var metal_yield: Vector2 = yields[ItemNames.METAL_PARTS]
+	var chemical_yield: Vector2 = yields[ItemNames.CHEMICALS]
+	var metal_gain := rv.get_item_count(ItemNames.METAL_PARTS) - metals
+	var chemical_gain := rv.get_item_count(ItemNames.CHEMICALS) - chemicals
+	check(metal_gain >= metal_yield.x and metal_gain <= metal_yield.y
+		and chemical_gain >= chemical_yield.x and chemical_gain <= chemical_yield.y, "Recycling deposits both materials inside the scene's ranges")
+
+
+## Both palms lie under the rocket, and it turns to leave where its length does not fit.
+func _dud_carry(held: OilBarrel) -> void:
+	var carry: Node = player.get_node("Visuals/Carry")
+	for side: String in ["R", "L"]:
+		var grip: Vector3 = held.get_node("GripRight" if side == "R" else "GripLeft").global_position
+		var inward: Vector3 = (held.global_position - grip).slide(held.global_basis.y.normalized()).normalized()
+		var palm: Basis = carry.skeleton.global_basis * carry.skeleton.get_bone_global_pose(carry.skeleton.find_bone("hand_" + side)).basis \
+			* carry.skeleton.get_bone_global_rest(carry.skeleton.find_bone("hand_" + side)).basis.inverse() * carry._palm_axes(side)
+		check(carry._palm_position(side).distance_to(grip) < 0.01 and inward.y > 0.7 and palm.z.normalized().dot(inward) > 0.95,
+			"The %s palm supports the dud from below" % side)
+	var cargo := load(OilBarrel.STRIKE_DUD_SCENE).instantiate() as OilBarrel
+	var pose := held.global_transform
+	var open: Dictionary = cargo.find_release_pose(player, pose)
+	check(not open.is_empty() and open.direction.dot(-player.global_basis.z) > 0.99 and absf(open.transform.basis.y.normalized().dot(player.global_basis.x)) > 0.99,
+		"In the open the dud leaves level, across the front")
+	# Wall distances from the player: front, back, left, right.
+	for room: Array in [
+		[[0.5, 9.0, 9.0, 9.0], "facing a wall", true],
+		[[9.0, 0.5, 9.0, 9.0], "with a wall behind", true],
+		[[9.0, 9.0, 0.5, 0.5], "in a narrow corridor", true],
+		[[1.3, 0.5, 0.5, 0.5], "in a closet", true],
+		[[0.5, 0.5, 0.5, 0.5], "in a shaft as narrow as the player", false],
+	]:
+		var walls: Array[StaticBody3D] = []
+		for i in 4:
+			var body := StaticBody3D.new()
+			var shape := CollisionShape3D.new()
+			shape.shape = BoxShape3D.new()
+			shape.shape.size = Vector3(0.2, 4, 20) if i > 1 else Vector3(20, 4, 0.2)
+			body.add_child(shape)
+			world.add_child(body)
+			body.global_position = player.global_position + Vector3.UP * 2.0 + [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT][i] * (room[0][i] + 0.1)
+			walls.append(body)
+		await frames(2)
+		for yaw: float in [0.0, 0.4, 1.1, 1.9, 2.7]:
+			player.global_rotation.y = yaw
+			await frames(1)
+			var release: Dictionary = cargo.find_release_pose(player, Transform3D(Basis(Vector3.UP, yaw), player.global_position) * (Transform3D(Basis.IDENTITY, -player.global_position) * pose))
+			check(release.is_empty() != room[2], "The dud %s %s" % ["can be let go" if room[2] else "stays in hand", room[1]])
+			if release.is_empty(): continue
+			var from: Vector3 = release.transform.origin - player.global_position
+			check(-from.z < room[0][0] and from.z < room[0][1] and -from.x < room[0][2] and from.x < room[0][3], "The dud stays on the player's side of the walls " + room[1])
+		for body in walls: body.free()
+	player.global_rotation.y = 0.0
+	cargo.free()
+	await _dud_in_cabin()
+	await frames(2)
+
+
+## Setting the dud down inside the RV always works and never sets it off.
+func _dud_in_cabin() -> void:
+	var outside := player.global_transform
+	var item: Dictionary = player.inventory.active_item().duplicate(true)
+	var container := WorldEntities.get_container(world)
+	for i in 8:
+		player.global_transform = Transform3D(Basis(Vector3.UP, i * 1.3), rv.to_global(Vector3(0, Chassis.CABIN.position.y + 0.1, 1.0 + 0.25 * i)))
+		player.camera.rotation.x = -0.9 if i % 2 else 0.0
+		await frames(3)
+		player.drop_item()
+		var loads := container.get_children().filter(func(node: Node) -> bool: return node is OilBarrel)
+		check(loads.size() == 1 and player.inventory.active_item().is_empty(), "G lets the dud go inside the RV")
+		if loads.is_empty(): break
+		await frames(Engine.physics_ticks_per_second * 3 / 2)
+		var safe := is_instance_valid(loads[0])
+		check(safe, "A dud set down in the RV does not explode")
+		if not safe: break
+		check(Chassis.CABIN.grow(0.1).has_point(rv.to_local(loads[0].global_position)), "The dud stays inside the RV")
+		loads[0].free()
+		player.add_item(item.name, true, item.scene_path)
+		player.inventory.items[player.inventory.active_slot].state = item.state.duplicate(true)
+	player.camera.rotation.x = 0.0
+	player.global_transform = outside
+	await frames(4)
 
 
 ## Sets the countdown to this many real seconds before the final strike.

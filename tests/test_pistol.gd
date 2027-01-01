@@ -200,7 +200,7 @@ func check_pistol_viewmodel() -> void:
 	await steps()
 
 func check_explosive_cargo_hit() -> void:
-	for path in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE]:
+	for path in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE, OilBarrel.STRIKE_DUD_SCENE]:
 		clear_bag()
 		add_pistol(1)
 		var cargo: OilBarrel = load(path).instantiate()
@@ -211,6 +211,22 @@ func check_explosive_cargo_hit() -> void:
 		check(actor.weapon.try_fire() and rounds() == 0 and cargo._explosion_queued, "Direct pistol hit ignites " + cargo.item_name)
 		await steps()
 		check(not is_instance_valid(cargo), "Shot explosive cargo is consumed only once")
+	clear_bag()
+	add_pistol(1)
+	var point: Vector3 = actor.camera.global_position - actor.camera.global_basis.z * 5.0
+	var round := StrikeImpact.new()
+	world.add_child(round)
+	round.setup(42, Vector2(point.x, point.z), true, true, func(_x, _z): return [point.y - 0.6, Vector3.UP])
+	round.finish()
+	var planted := round.get_node("PlantedDud") as PlantedStrikeDud
+	actor.camera.look_at(planted.global_position + planted.global_basis.y * 0.4)
+	await steps()
+	check(actor.weapon.try_fire() and rounds() == 0 and planted._explosion_queued, "A real pistol shot ignites the planted dud")
+	await steps()
+	check(not is_instance_valid(planted) and round.crater.visible and not round._round.visible,
+		"Detonating a planted dud leaves its crater and removes the rocket")
+	round.queue_free()
+	actor.camera.rotation = Vector3.ZERO
 
 func run() -> void:
 	root.size = Vector2i(1280, 720)

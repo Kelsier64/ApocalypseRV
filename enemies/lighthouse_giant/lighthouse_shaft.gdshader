@@ -8,7 +8,11 @@ uniform float strength = 1.0;
 uniform float lens_radius = 0.95;
 uniform float spread = 0.07;
 uniform float beam_length = 160.0;
+// How far the light gets along the middle, and along RAYS rays at RAY_SHARE of the radius.
 uniform float reach = 160.0;
+const int RAYS = 8;
+const float RAY_SHARE = 0.65;
+uniform float rim[RAYS];
 uniform float brightness = 0.06;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
 
@@ -17,8 +21,15 @@ varying vec3 eye;
 varying vec3 back;
 
 void vertex() {
-	eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	// Not CAMERA_POSITION_WORLD: the double-precision engine build gives it negated.
+	eye = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	back = VERTEX;
+}
+
+float reach_at(vec2 across, float share) {
+	float turn = mod(atan(across.y, across.x) / TAU * float(RAYS) + float(RAYS), float(RAYS));
+	int low = int(turn) % RAYS;
+	return mix(reach, mix(rim[low], rim[(low + 1) % RAYS], fract(turn)), smoothstep(0.0, RAY_SHARE, share));
 }
 
 void fragment() {
@@ -59,9 +70,11 @@ void fragment() {
 		vec3 p = eye + ray * (t_in + width * (float(i) + jitter));
 		float y = p.y + beam_length * 0.5;
 		float r = lens_radius + spread * y;
-		float edge = clamp(1.0 - dot(p.xz, p.xz) / (r * r), 0.0, 1.0);
+		float share = length(p.xz) / r;
+		float edge = clamp(1.0 - share * share, 0.0, 1.0);
+		float ends = reach_at(p.xz, share);
 		// The same light spreads over a wider disc farther out.
-		light += edge * edge * pow(lens_radius / r, 1.35) * (1.0 - smoothstep(reach - 3.0, reach + 1.0, y)) * (1.0 - smoothstep(beam_length * 0.55, beam_length, y));
+		light += edge * edge * pow(lens_radius / r, 1.35) * (1.0 - smoothstep(ends - 3.0, ends + 1.0, y)) * (1.0 - smoothstep(beam_length * 0.55, beam_length, y));
 	}
 	// Haze throws most light onward, so a beam coming at the eye is the brightest.
 	float phase = 0.55 + 1.6 * pow(clamp(-ray.y, 0.0, 1.0), 6.0);

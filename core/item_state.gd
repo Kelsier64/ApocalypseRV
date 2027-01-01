@@ -71,7 +71,7 @@ static func valid_service(scene: String, service: Dictionary) -> bool:
 	for key in service:
 		match key:
 			"fall_height":
-				if scene not in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE] or not VehicleSnapshot._number(service[key]) or service[key] < 0: return false
+				if scene not in [OilBarrel.OIL_BARREL_SCENE, OilBarrel.PROPANE_TANK_SCENE, OilBarrel.STRIKE_DUD_SCENE] or not VehicleSnapshot._number(service[key]) or service[key] < 0: return false
 			"battery":
 				if scene != "res://rv/battery_socket.tscn" or not VehicleSnapshot.valid_battery(service.battery): return false
 			"jobs":

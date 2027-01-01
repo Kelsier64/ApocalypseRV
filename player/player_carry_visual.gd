@@ -133,6 +133,7 @@ func _physics_process(delta: float) -> void:
 			if item.has_method("set_held"):
 				# The corpse grip is full size; never scale its live physical skeleton.
 				bounds = AABB(Vector3(-.2, -.15, -.15), Vector3(.4, .3, .3))
+			if large and item is Item and item.grip_style == Item.GripStyle.CRADLE: item_bounds = _held_bounds(item, item)
 			# Keep world dimensions, even when the held silhouette blocks the view.
 			item_hold_transform = item.transform
 		grip_kind = "pistol" if pistol else ("round" if held is Flashlight else ("large" if large else "small"))
@@ -536,6 +537,21 @@ func _wrap_hand_basis(side: String, rest: Basis, cant := .63) -> Basis:
 	var wrist := Basis(wrap_frame.x, cant * handed) * target
 	return skeleton.global_basis.inverse() * wrist * (hand_frames[side] as Basis).inverse() * rest
 
+## A long two-handed load lies across both open palms, with the elbows below it.
+func _cradles_large() -> bool:
+	return grip_kind == "large" and is_instance_valid(item) and item is Item and item.grip_style == Item.GripStyle.CRADLE \
+		and not actor.is_grabbed() and not actor.is_crawling()
+
+func _cradle_hand_basis(side: String, contact: Vector3, rest: Basis) -> Basis:
+	var axis := item.global_basis[_longest_axis(item_bounds.size)].normalized()
+	# The palm faces the middle of the load; the fingers point away from the body around it.
+	var palm := (item.to_global(item_bounds.get_center()) - contact).slide(axis).normalized()
+	var fingers := axis.cross(palm)
+	if fingers.dot(actor.global_basis.z) > 0.0: fingers = -fingers
+	var radial := palm.cross(fingers) * (1.0 if side == "L" else -1.0)
+	var target := Basis(radial, fingers, radial.cross(fingers))
+	return skeleton.global_basis.inverse() * target * (hand_frames[side] as Basis).inverse() * rest
+
 ## Axes of palm space: toward the thumb, along the fingers, out of the palm.
 func _palm_axes(side: String) -> Basis:
 	var frame: Basis = hand_frames[side]
@@ -668,7 +684,8 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var hand := skeleton.find_bone("hand_" + side)
 	var sign_x := 1.0 if side == "R" else -1.0
 	var locked_grip: bool = holding and grip_kind in ["small", "large"] and is_instance_valid(item) and not item.has_method("held_support_center") and not item.has_method("set_held")
-	var fitted_wrist: bool = holding and (grip_kind in ["wrap", "flat"] or (grip_kind == "round" and not actor.is_grabbed()))
+	var cradled: bool = holding and _cradles_large()
+	var fitted_wrist: bool = holding and (cradled or grip_kind in ["wrap", "flat"] or (grip_kind == "round" and not actor.is_grabbed()))
 	# Ordinary props retain their initial wrist orientation in the carry frame;
 	# locomotion must not rotate the palm independently of the held surface.
 	# Pistols additionally supply a palm orientation and a forward-facing elbow bend plane.
@@ -679,7 +696,8 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var palm_center := rest.basis.inverse() * ((middle - rest.origin) * .72 + palm_normal * .014)
 	var fitted_basis := Basis.IDENTITY
 	if fitted_wrist:
-		if grip_kind == "wrap": fitted_basis = _wrap_hand_basis(side, rest.basis)
+		if cradled: fitted_basis = _cradle_hand_basis(side, contact, rest.basis)
+		elif grip_kind == "wrap": fitted_basis = _wrap_hand_basis(side, rest.basis)
 		elif grip_kind == "round": fitted_basis = _wrap_hand_basis(side, rest.basis, FLASHLIGHT_CANT)
 		else: fitted_basis = skeleton.global_basis.inverse() * item.global_basis * flat_grips[side].wrist * source.inverse() * rest.basis
 	var shoulder := skeleton.get_bone_global_pose(upper).origin
@@ -688,7 +706,7 @@ func _arm(side: String, contact: Vector3, weight: float, holding := false) -> vo
 	var a := shoulder.distance_to(elbow)
 	var b := elbow.distance_to(old_wrist)
 	var pole := skeleton.global_basis.inverse() * actor.global_basis * Vector3(sign_x * .45, -1, .15)
-	if grip_kind == "large" and is_instance_valid(item) and not actor.is_grabbed() and not actor.is_crawling() and not item.has_method("held_support_center") and not (item is Item and item.definition != null and item.definition.requires_rv_connection):
+	if grip_kind == "large" and not cradled and is_instance_valid(item) and not actor.is_grabbed() and not actor.is_crawling() and not item.has_method("held_support_center") and not (item is Item and item.definition != null and item.definition.requires_rv_connection):
 		# Cup two-handed props with elbows apart, keeping both palms on their grips.
 		pole = skeleton.global_basis.inverse() * actor.global_basis * Vector3(sign_x * 1.5, -.45, .10)
 	# The inherited hand orientation changes as the elbow bends. Re-evaluate

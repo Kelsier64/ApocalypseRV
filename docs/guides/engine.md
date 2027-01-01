@@ -20,6 +20,7 @@ An official Godot on PATH is ignored. The [test runner](../../scripts/test.py) r
 ## Write code for it
 
 - `Vector2`, `Vector3`, `Transform3D` and physics results hold 64-bit numbers. `PackedVector3Array` does too, while `PackedFloat32Array`, mesh vertices and shaders stay at 32 bits.
+- In shaders `CAMERA_POSITION_WORLD` and `INV_VIEW_MATRIX[3]` come out negated in Forward+; Compatibility gives them right. Take the eye in model space from `inverse(MODELVIEW_MATRIX)` or work in view space, as [lighthouse_shaft.gdshader](../../enemies/lighthouse_giant/lighthouse_shaft.gdshader) does.
 - Results of `cast_motion()` and `HeightMapShape3D.map_data` are `PackedFloat64Array`. Do not annotate them as `PackedFloat32Array`.
 - Vectors no longer round results that were reached in two ways to the same value. Compare with `is_equal_approx()`. Snap a value that neighbouring tiles must agree on, as [forest_stands.gd](../../world/terrain/forest_stands.gd) does for tree roots.
 

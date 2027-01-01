@@ -179,6 +179,9 @@ func _show_on_foot_hints(obj: Node) -> void:
 
 func _add_target_hints(obj: Node, bindings: Dictionary, can_place: bool) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion() or not _can_interact(obj): return
+	if obj is PlantedStrikeDud:
+		bindings["E"] = "Hold to pull out dud"
+		return
 	if RecoveryJack.deployment_target(player, obj) != null:
 		bindings["E"] = "Hold to deploy jack"
 		return
@@ -338,8 +341,9 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 			_e_done = true
 			_invoke(e_obj, "interact")
 	if e_pressed and is_instance_valid(_e_target) and not _e_done:
+		var duration := PlantedStrikeDud.PULL_TIME if _e_target is PlantedStrikeDud else 1.0
 		_e_time += delta
-		if _e_time >= 1.0:
+		if _e_time >= duration:
 			_e_done = true
 			if _held_delivery(_e_target):
 				_invoke(_e_target, "accept_held_item")
@@ -348,7 +352,7 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 			else:
 				_invoke(_e_target, "interact_hold")
 		else:
-			_show_progress(_e_time)
+			_show_progress(_e_time / duration)
 	if not e_pressed and _e_was_pressed:
 		if is_instance_valid(_e_target) and not _e_done and _uses_hold(_e_target):
 			_invoke(_e_target, "interact")
@@ -412,6 +416,7 @@ func _wheel_install(obj: Node) -> bool:
 	return obj.has_method("install_wheel") and player.get_active_item_name() == ItemNames.WHEEL
 
 func _uses_hold(obj: Node) -> bool:
+	if obj is PlantedStrikeDud: return true
 	if obj is RecoveryJack or (obj is Chassis and RecoveryJack.deployment_target(player, obj) == obj): return true
 	if obj is Item and not obj.is_fixed: return false
 	return obj.has_method("interact_hold") or _wheel_install(obj) or _held_delivery(obj)
@@ -422,6 +427,9 @@ func _held_delivery(obj: Node) -> bool:
 func _invoke(obj: Node, method: String) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return
 	if not _can_interact(obj): return
+	if obj is PlantedStrikeDud:
+		if method == "interact_hold": obj.interact_hold(player)
+		return
 	if obj is RecoveryWinch and obj.is_fixed:
 		if is_instance_valid(_winch) and _winch != obj and _winch.carrier == player:
 			_show_recovery_result("Retract the other hook first")
@@ -504,6 +512,7 @@ func _show_progress(fraction: float) -> void:
 	action_progress.show()
 
 func _can_interact(obj: Node) -> bool:
+	if obj is PlantedStrikeDud: return obj.can_pull(player)
 	if obj is PrintedPlayerBody: return true
 	# Existing inventory may still be stored with no arms; withdrawal is
 	# gated separately by add_prop_item / the RV storage transaction.

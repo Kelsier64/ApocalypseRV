@@ -10,14 +10,16 @@ uniform float far_share = 0.012;
 varying float facing;
 
 void vertex() {
-	vec3 centre = MODEL_MATRIX[3].xyz;
-	vec3 to_eye = CAMERA_POSITION_WORLD - centre;
-	float distance_to_eye = length(to_eye);
-	facing = dot(-normalize(MODEL_MATRIX[2].xyz), to_eye / distance_to_eye);
+	// In view space the eye is the origin. CAMERA_POSITION_WORLD is negated in the
+	// double-precision engine build.
+	vec3 centre = MODELVIEW_MATRIX[3].xyz;
+	float distance_to_eye = length(centre);
+	vec3 to_eye = -centre;
+	facing = dot(-normalize(MODELVIEW_MATRIX[2].xyz), to_eye / distance_to_eye);
 	float glare = smoothstep(0.96, 1.0, facing);
 	float scale = max(size, distance_to_eye * far_share) * (1.0 + 2.6 * glare);
 	// Step toward the eye so the lamp's own rim does not cut the glow.
-	vec4 view = VIEW_MATRIX * vec4(centre + to_eye / distance_to_eye * min(1.0, distance_to_eye * 0.3), 1.0);
+	vec4 view = vec4(centre + to_eye / distance_to_eye * min(1.0, distance_to_eye * 0.3), 1.0);
 	view.xy += VERTEX.xy * 2.0 * scale;
 	POSITION = PROJECTION_MATRIX * view;
 }

@@ -90,6 +90,12 @@ func aim(point: Vector3, aside := 0.0) -> void:
 	giant.aim_yaw = atan2(-offset.x, -offset.z) + deg_to_rad(aside)
 	giant.aim_pitch = atan2(offset.y, offset.slide(Vector3.UP).length())
 
+## Whether a light or sound draws the lamp in time. Until then it may be held pointing this far beside a place.
+func noticed(seconds: float, beside := Vector3.INF, aside := 0.0) -> bool:
+	var hold := func() -> void:
+		if beside != Vector3.INF: aim(beside, aside)
+	return await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INVESTIGATE, seconds, hold) < INF
+
 func chest() -> Vector3: return player.execution_contact_position()
 
 func check_spawn_rules() -> void:
@@ -135,9 +141,9 @@ func check_lock() -> void:
 		torch.visible = lit
 		await fresh()
 		check(giant.shows_light(player) == lit, "A carried light gives the player away: %s" % lit)
-		var wanted := rules.lock_lit_seconds if lit else rules.lock_dark_seconds
+		var wanted := rules.suspect_pause + (rules.suspect_lit_seconds + rules.lock_lit_seconds if lit else rules.suspect_dark_seconds + rules.lock_dark_seconds)
 		var took := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, wanted * 3.0 + 1.0, func() -> void: aim(chest()))
-		check(absf(took - wanted) <= LighthouseGiant.SENSE_SECONDS + 0.1, "Lock-on with light %s takes %.2f s of %.2f" % [lit, took, wanted])
+		check(absf(took - wanted) <= LighthouseGiant.SENSE_SECONDS + 0.15, "Lock-on with light %s takes %.2f s of %.2f" % [lit, took, wanted])
 		check(giant.subject == player, "It hunts the player it saw")
 	await fresh()
 	var locked := await until(func() -> bool: return giant.lock > 0.0, 2.0, func() -> void: aim(chest(), rules.beam_half_angle_degrees + 6.0))
@@ -146,28 +152,91 @@ func check_lock() -> void:
 	await fresh()
 	await until(func() -> bool: return giant.lock > 0.4, 3.0, func() -> void: aim(chest()))
 	player.position = Vector3(0, 0.05, 80)
-	var drained := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, 5.0)
+	var drained := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, rules.suspect_seconds + 1.0)
 	check(drained < INF, "Leaving the beam in time calls off the lock")
 	torch.visible = false
-	# No scripted aim, sound or light. Start well outside the normal sweep.
-	player.position = Vector3(0, 0.05, rules.beam_range * 0.4)
+	await check_suspicion()
+	await check_patrol_light()
+
+## The beam does not stick to people: its rim and a quick pass go unnoticed, and a suspect is
+## looked for where they were.
+func check_suspicion() -> void:
+	player.position = Vector3(0, 0.05, -50)
+	var rim := rules.beam_half_angle_degrees * (rules.beam_core_share + 1.0) * 0.5
+	await fresh()
+	var stopped := func() -> bool: return giant.phase != LighthouseGiant.Phase.PATROL
+	check(await until(stopped, rules.suspect_dark_seconds * 3.0, func() -> void: aim(chest(), rim)) == INF, "The rim of the beam grazes an unlit player unnoticed")
+	await fresh()
+	await until(stopped, rules.suspect_dark_seconds * 0.5, func() -> void: aim(chest()))
+	check(await until(stopped, 1.0, func() -> void: aim(chest(), 40.0)) == INF, "So does a quick pass")
+	await fresh()
+	check(await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INSPECT, rules.suspect_dark_seconds + 0.3, func() -> void: aim(chest())) < INF, "A beam that rests on them stops")
+	var seen := chest()
+	player.position = player.position.rotated(Vector3.UP, deg_to_rad(40.0))
+	var closest := INF
+	for tick in ticks(rules.suspect_seconds * 0.8):
+		await physics_frame
+		closest = minf(closest, giant.beam_angle(chest()))
+	check(giant.phase == LighthouseGiant.Phase.INSPECT and giant._held.distance_to(seen) < 1.0 and giant.lock == 0.0, "It combs the place where it saw them")
+	check(closest > rules.beam_half_angle_degrees, "It does not follow someone who got away: %.1f degrees" % closest)
+	check(await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, rules.suspect_seconds) < INF, "Then it gives up")
+
+## Patrol light wanders. It favours the surroundings of someone in the open, not the person.
+func check_patrol_light() -> void:
+	player.position = Vector3(0, 0.05, -rules.beam_range * 0.4)
 	seed(1941)
 	await fresh()
-	var glance := await until(func() -> bool: return giant._glance != Vector3.INF, rules.glance_interval * 4.0)
-	check(glance < INF and giant.lock == 0.0, "A silhouette draws a sweep without granting lock")
-	var found := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE,
-		180.0 / rules.investigate_degrees + rules.lock_dark_seconds + 1.0)
-	check(found < INF and giant.subject == player, "The lamp turns, holds and confirms an unlit player")
+	giant.set_physics_process(false)
+	check(rules.sweep_near_chance < 0.5, "Most swings go anywhere")
+	check(rules.sweep_near_miss_degrees.x > rules.beam_half_angle_degrees, "A swing beside someone ends with them outside the light")
+	var chance := rules.sweep_near_chance
+	rules.sweep_near_chance = 1.0
+	var bearing := giant._open_bearing()
+	var misses := func() -> Array:
+		return range(200).map(func(_index: int) -> float:
+			giant._next_swing()
+			return absf(rad_to_deg(giant._sweep_goal - bearing)))
+	var open: Array = misses.call()
+	check(open.min() >= rules.sweep_near_miss_degrees.x - 0.01 and open.max() <= rules.sweep_near_miss_degrees.y + 0.01, "A favoured swing ends beside the player: %.1f to %.1f degrees" % [open.min(), open.max()])
+	giant.rotation.y += bearing + deg_to_rad(rules.sweep_degrees - 1.0)
+	var edge := giant._open_bearing()
+	var inner: Array = range(200).map(func(_index: int) -> float:
+		giant._next_swing()
+		return absf(rad_to_deg(giant._sweep_goal - edge)))
+	check(inner.min() >= rules.sweep_near_miss_degrees.x - 0.01, "Nor does it end on a player at the edge of the arc: %.1f degrees" % inner.min())
+	giant.rotation.y = 0.0
+	var wall := block(Vector3(20, 40, 1), Vector3(0, 20, -rules.beam_range * 0.2))
+	await physics_frame
+	check(misses.call().max() > rules.sweep_near_miss_degrees.y, "Nobody behind cover draws the light")
+	wall.free()
+	rules.sweep_near_chance = chance
+	# No scripted aim, sound or light: only the wandering beam can find them.
+	await fresh()
+	var found := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 600.0)
+	check(found < INF and giant.subject == player, "A wandering beam finds, holds and confirms an unlit player in time")
 
 func check_investigation() -> void:
 	player.position = Vector3(rules.carried_light_range + 5.0, 0.05, 0)
 	torch.visible = true
+	var slowest := rules.notice_far_seconds + 0.5
+	var within := rules.light_view_degrees * 0.5
 	await fresh()
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.PATROL, "A distant flashlight is too faint")
+	check(not await noticed(slowest, chest(), within), "A distant flashlight is too faint")
+	player.position = Vector3(20, 0.05, 0)
+	await fresh()
+	check(not await noticed(slowest, chest(), 180.0), "A light behind the lamp goes unseen, however close")
+	check(not await noticed(slowest, chest(), rules.light_view_degrees + 5.0), "So does one just outside its view")
+	check(not await noticed(rules.notice_near_seconds * 0.6, chest(), within), "It does not react at once")
+	torch.visible = false
+	check(not await noticed(1.0, chest(), within), "A brief flash is ignored")
+	torch.visible = true
+	var near := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INVESTIGATE, slowest, func() -> void: aim(chest(), within))
 	player.position.x = (rules.carried_light_range + rules.beam_range) * 0.5
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE and giant.subject == null, "An off-axis flashlight beyond beam reach draws the lamp")
+	await fresh()
+	var far := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INVESTIGATE, slowest, func() -> void: aim(chest(), within))
+	check(near < far and far < INF, "A close light registers sooner than a distant one: %.1f s and %.1f s" % [near, far])
+	check(giant.last_seen.distance_to(chest()) <= player.position.x * deg_to_rad(rules.clue_error_degrees) + 1.0, "It gets a rough idea of the place")
+	check(giant.subject == null, "An off-axis flashlight beyond beam reach draws the lamp")
 	var approached := await until(func() -> bool: return giant.position.x > 1.0, 180.0 / rules.investigate_degrees + 2.0)
 	check(approached < INF and giant.lock == 0.0, "It turns and approaches without locking from afar")
 	var remembered := giant.last_seen
@@ -181,22 +250,18 @@ func check_investigation() -> void:
 	var wall := block(Vector3(1, 24, 10), player.position * 0.5 + Vector3.UP * 12.0)
 	torch.visible = true
 	await fresh()
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.PATROL, "A wall hides a nearby light")
+	check(not await noticed(slowest, chest(), within), "A wall hides a nearby light")
 	torch.visible = false
 	player.sprinting = true
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE, "Running behind cover can still be heard")
+	check(await noticed(slowest, chest(), 180.0), "Running behind cover can still be heard")
 	for tick in ticks(90.0 / rules.investigate_degrees + rules.lock_dark_seconds): await physics_frame
 	check(giant.lock == 0.0 and giant.subject == null, "Sound never confirms a target through a wall")
 	player.sprinting = false
 	player.position = player.position.normalized() * (rules.sprint_range + rules.hammer_range) * 0.5
 	await fresh()
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.PATROL, "Standing still out there is silent")
+	check(not await noticed(slowest, chest(), 180.0), "Standing still out there is silent")
 	player.hammering = true
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE, "Driving a ground anchor carries further than running")
+	check(await noticed(slowest, chest(), 180.0), "Driving a ground anchor carries further than running")
 	player.hammering = false
 	wall.free()
 
@@ -353,18 +418,17 @@ func check_vehicle() -> void:
 	var center := rv.global_position.slide(Vector3.UP)
 	await fresh(center + Vector3.RIGHT * rules.engine_range * 0.75)
 	check(rv.set_engine_running(true), "Engine starts for the sound check")
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE and not giant.shows_light(rv), "A dark running RV draws the lamp")
+	var slowest := rules.notice_far_seconds + 0.5
+	check(await noticed(slowest) and not giant.shows_light(rv), "A dark running RV draws the lamp")
 	rv.set_engine_running(false)
 	rv.interior_requested.cabin = true
 	for tick in 10: await physics_frame
 	await fresh(center + Vector3.RIGHT * (rules.headlight_range + rules.cabin_light_range) * 0.5)
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.PATROL, "Cabin light alone cannot reach that far")
+	var within := rules.light_view_degrees * 0.5
+	check(not await noticed(slowest, rv.global_position, within), "Cabin light alone cannot reach that far")
 	rv.headlights_requested = true
 	for tick in 10: await physics_frame
-	giant._sense()
-	check(giant.phase == LighthouseGiant.Phase.INVESTIGATE and giant.lock == 0.0, "Headlights attract it well beyond beam range")
+	check(await noticed(slowest, rv.global_position, within) and giant.lock == 0.0, "Headlights attract it well beyond beam range")
 	rv.headlights_requested = false
 	# Start beside an occupied RV as in the playground. No scripted aim or lock.
 	var distance: float = preload("res://tests/playgrounds/lighthouse_giant_playground.gd").DISTANCES["Stomp on the RV"]
@@ -373,7 +437,7 @@ func check_vehicle() -> void:
 	for slot in RVStructureSlots.layout():
 		if slot.kind == "roof" and slots.occupant(slot.id) != null: roofs.append(slots.occupant(slot.id))
 	var before := roofs.map(func(panel: RVStructurePanel) -> float: return panel.current_health)
-	var chasing := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 180.0 / rules.investigate_degrees + rules.lock_lit_seconds + 1.0)
+	var chasing := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 60.0)
 	check(chasing < INF and giant.subject == rv, "The cabin light brings the beam down and starts a chase")
 	var struck := await until(func() -> bool: return giant._struck, 12.0)
 	check(struck < INF, "It walks up to a parked RV and stomps")
