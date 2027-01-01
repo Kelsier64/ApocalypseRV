@@ -76,11 +76,10 @@ func run() -> void:
 	if failures.is_empty(): print("PASS: progressive wheel braking and parking hold on level ground and slopes")
 	quit(0 if failures.is_empty() else 1)
 
-func pedal_key(key: Key, pressed: bool, echo := false) -> void:
+func pedal_key(key: Key, pressed: bool) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = key
 	event.pressed = pressed
-	event.echo = echo
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -110,30 +109,30 @@ func check_direction_pedals() -> void:
 		var brake_key := KEY_S if direction > 0 else KEY_W
 		rv.linear_velocity = -rv.global_basis.z * (3.0 * direction)
 		pedal_key(brake_key, true)
-		check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15),
-			"The opposite key brakes the RV to a stop in gear %d" % direction)
-		pedal_key(brake_key, true, true)
-		await drive_until(1.2)
-		check(rv.gear == direction and rv.brake_input > 0.0 and rv.engine_force == 0.0,
-			"Holding the brake and key repeat leave gear %d selected" % direction)
-		pedal_key(brake_key, false)
-		await physics_frame
+		await drive_until(0.15)
+		check(absf(forward_speed(rv)) > Chassis.DIRECTION_SHIFT_MAX_SPEED
+			and rv.gear == direction and rv.brake_input > 0.0 and rv.engine_force == 0.0,
+			"The opposite key brakes in gear %d while the RV is still rolling" % direction)
+		check(await drive_until(4.0, func() -> bool: return rv.gear == -direction)
+			and absf(forward_speed(rv)) <= Chassis.DIRECTION_SHIFT_MAX_SPEED,
+			"The same hold selects gear %d at low speed" % -direction)
 		var start := rv.global_position
 		var travel: Vector3 = rv.global_basis.z * direction
-		pedal_key(brake_key, true)
 		check(await drive_until(4.0, func() -> bool: return (rv.global_position - start).dot(travel) > 0.5) and rv.gear == -direction,
-			"A second press selects gear %d and drives the RV that way" % -direction)
+			"The held key drives the RV in gear %d" % -direction)
 		pedal_key(brake_key, false)
 		await physics_frame
-	# The RV can roll backwards in first on a slope. S must still be its brake.
+	# The RV can roll backwards in first on a slope. Both pedals still hold it.
 	rv.linear_velocity = rv.global_basis.z * 2.0
-	pedal_key(KEY_S, true)
-	check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15)
-		and rv.gear == 1 and rv.brake_input > 0.0, "S brakes backward travel in first without shifting")
 	pedal_key(KEY_W, true)
+	pedal_key(KEY_S, true)
+	check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15),
+		"Both pedals brake backward travel in first")
 	await drive_until(0.25)
 	check(rv.gear == 1 and rv.brake_input > 0.0 and rv.engine_force == 0.0, "Brake wins with both keys held")
 	pedal_key(KEY_W, false)
+	check(await drive_until(1.0, func() -> bool: return rv.gear == -1),
+		"Keeping S held after releasing W selects reverse")
 	pedal_key(KEY_S, false)
 	current_scene.free()
 	await process_frame
@@ -146,29 +145,20 @@ func check_direction_on_slope() -> void:
 	var limit := Chassis.DIRECTION_SHIFT_MAX_SPEED
 	check(await drive_until(2.0, func() -> bool: return forward_speed(rv) > limit), "The RV rolls downhill past the shift limit")
 	pedal_key(KEY_S, true)
-	check(await drive_until(4.0, func() -> bool: return absf(forward_speed(rv)) < 0.15) and rv.gear == 1,
-		"The first rolling press on the slope only brakes")
-	pedal_key(KEY_S, false)
-	check(await drive_until(Chassis.DIRECTION_SHIFT_GRACE_SECONDS, func() -> bool: return forward_speed(rv) > limit),
-		"The slope rolls beyond the limit within the grace window")
-	pedal_key(KEY_S, true)
-	await physics_frame
 	check(rv.gear == 1, "The queued slope shift waits for the RV to slow")
 	player.set_settings_open(true)
 	await physics_frame
 	await physics_frame
 	player.set_settings_open(false)
+	await drive_until(0.25)
+	check(rv.gear == 1 and player.is_gameplay_input_blocked(),
+		"Closing settings keeps the held S from shifting")
 	pedal_key(KEY_S, false)
-	await drive_until(Chassis.DIRECTION_SHIFT_GRACE_SECONDS + 0.2)
-	pedal_key(KEY_S, true)
-	check(await drive_until(5.0, func() -> bool: return absf(forward_speed(rv)) < 0.15) and rv.gear == 1,
-		"A press after the grace window only brakes")
-	pedal_key(KEY_S, false)
-	check(await drive_until(Chassis.DIRECTION_SHIFT_GRACE_SECONDS, func() -> bool: return forward_speed(rv) > limit),
-		"The slope again rolls beyond the limit within the grace window")
+	check(await drive_until(2.0, func() -> bool: return forward_speed(rv) > limit),
+		"The RV rolls downhill again after releasing the brake")
 	pedal_key(KEY_S, true)
 	check(await drive_until(4.0, func() -> bool: return rv.gear == -1),
-		"A recent stop lets the second slope press brake again and then select reverse")
+		"One continuous S hold brakes and selects reverse on a slope")
 	pedal_key(KEY_S, false)
 	current_scene.free()
 	await process_frame

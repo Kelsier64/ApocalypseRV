@@ -9,6 +9,7 @@
 | 計畫 | 狀態 | 剩餘工作 |
 |---|---|---|
 | [正式版開局](../systems/opening.md) | 待試玩 | 請新玩家從列印床醒來。觀察能否在霧中看見紅燈、走進站、找到零件並修好車，是否認出前任的貨並交貨。確認簡報長度、重聽是否厭煩、車外是否聽得清楚。看玩家能否從前任的軌跡和兩筆方位學會測向，自己找到第二站。用種子 6 試手持物與開車時的抖動。 |
+| [中繼站樓層](relay-floors.md) | 設計已定案，使用者決定先不動工。一樓維持獨立室內，崩壞區在真實世界 | 先做筒倉群給使用者試玩，再做其他四種外觀 |
 | [車載雷達](vehicle-radar.md) | Open 已有車頂測向天線、平板、行車紀錄與[地形掃描](vehicle-radar.md#地形掃描與地圖下載)，已通過試玩 | [環境收訊、收聽與升級](vehicle-radar.md#後續擴充)。暫緩[從據點下載舊地圖與匯入前任派遣員的行車紀錄](vehicle-radar.md#下載與回收資料) |
 | [頻段節目與音樂](signal-programmes.md) | 雜訊、調準聲、收聽跟著訊號、節目表與主管的提醒已實作待試玩。音樂由另一個 agent 製作 | 接上音樂、試玩調整、真人錄音、娛樂節目的內容 |
 | [架構重構](architecture-refactor.md) | 盤點完成，小清理已完成 | 從 main 分片重構；大型變更逐項提案 |
@@ -69,7 +70,7 @@
 | Raker 面具與防護衣 | 在[地堡](../../tests/playgrounds/bunker_playground.tscn)隔著門框看巡邏、追逐與停步嗅探，確認駝背和爪尖在低光下看得清楚，側照不露牙。用 [Raker 試玩場景](../../tests/playgrounds/raker_playground.tscn)看正面、低姿勢撲抓、咬合、撲空與掙脫，確認裂口、雙手包圍和咬合聲的節奏。開著手電筒被抓時，留意甩動中能不能看清倒鉤，以及咬下前喉嚨突然張開、收緊的動作。另看駕駛座近距離是否穿模。 |
 | Raker 追逐與撲抓 | 背對牠逃跑時，能不能靠重腳步和越來越急的粗喘聽出方向、距離，會不會聽不見撲抓前兆；繞過轉角後，能不能從嗅探聲聽出牠跟丟了；抓住和咬空好不好分辨。正面、背後被抓夠不夠嚇人；被抓離地面甩動時畫面會不會太晃，布娃娃身體自不自然；掙脫後落地順不順；側閃後撲空的動作順不順；狹窄走道裡手肘會不會穿牆；在地堡裡繞過道具、長凳和門框時順不順，還會不會卡住，跨過地上的矮道具會不會看起來像穿過去。用 [raker_playground](../../tests/playgrounds/raker_playground.tscn) 或在地堡遇到 |
 | Raker 追丟後回房 | 逃出地堡再進來，門口是不是空的、有沒有喘息空間；躲過一次後牠慢慢走回去，來不來得及趁機離開或搜刮，會不會太安全；走回去的路上又撞見牠公不公平。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn) 的 `Encounter behavior`，回訪要在正式遊戲裡試 |
-| RV 換檔 | 煞停後鬆開再按 S 倒車順不順手、倒檔時油門和腳煞車互換會不會搞混、坡上煞停後開始滑動時能不能順利倒車，以及在駕駛座聽到的打齒聲音量是否合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
+| RV 換檔 | 平地和斜坡上按住 W 或 S 從煞車轉為換向是否順手、兩鍵同時按住時是否容易停穩，以及在駕駛座聽到的打齒聲音量是否合適。用 [rv_handling_playground](../../tests/playgrounds/rv_handling_playground.tscn) |
 | 油桶人的追逐與倒數 | 在室內繞櫃子、繞轉角時牠會不會還是卡住或太容易跟丟；5 公尺開始倒數加上桶身抖動，看不看得出要爆了、來不來得及跑；追到最後看到的位置再縮回油桶夠不夠可怕。用 [bunker_playground](../../tests/playgrounds/bunker_playground.tscn)，Esc → Playground 的 `Barrel Man` |
 | Demo 的起點 | RV 停在第一座中繼站的路斷掉的地方，離大門 180 公尺，霧裡只看得到樹林後面塔頂三盞紅燈。聽完歡迎詞和主管接話，會不會把「車輛需要修理」誤當成 Demo 的任務（車仍完好），能不能跟著畫面指令往紅燈走；會用走的還是硬開過去；拿完物資再走回 RV 會不會太遠。距離是 [dispatch_demo_profile.gd](../../tests/playgrounds/support/dispatch_demo_profile.gd) 的 `HOME_WALK`。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |
 | Demo 地堡的遭遇 | Raker 睡在淹水房西側通道後的死路，拿物資時沒有動靜，帶著物資走回淹水房時牠才從通道走出來、盯著看、再追：回程遇到牠夠不夠意外、會不會太晚或太像安排好的；進淹水房時有沒有一眼看到牠；衝刺穿過的人只瞥見牠、聽牠從後面追來，夠不夠清楚；沒拿物資就先撞見牠、把牠吵醒，會不會打亂節奏；只拿一件就逃，要再下去面對牠一次會不會太煩；一路逃回門口夠不夠驚險，會不會覺得牠忽快忽慢；反應慢或轉錯彎時逃不逃得掉；關門後的撞門聲像不像撞門。兩隻油桶人都不在主路線上，四處搜的時候不小心撞見夠不夠意外；疊印睡在 B3 自然生成的位置（離樓梯約 39 公尺的大房間）：在 B2 怎麼跑都吵不醒牠，只有搬大獎、啟動發電機或下到 B3 才會，牠還有沒有存在感，偶爾和 Raker 一起追會不會太亂；一隻油桶人在 B3 最深處，走到底值不值得；B3 值不值得下去看。用 [dispatch_demo_playground](../../tests/playgrounds/dispatch_demo_playground.tscn) 的 `Wake on the print bed` |

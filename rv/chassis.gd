@@ -6,7 +6,6 @@ enum Rollover { UPRIGHT, SIDE, INVERTED }
 const PARKING_HOLD_MAX_SPEED := 0.5
 const PARKING_HOLD_RESPONSE := 40.0
 const DIRECTION_SHIFT_MAX_SPEED := 0.5
-const DIRECTION_SHIFT_GRACE_SECONDS := 1.0
 const ENGINE_SPEED_WEAR_THRESHOLD := 0.6
 const MIN_ENGINE_SPEED_SCALE := 0.4
 const ENGINE_IDLE_RPM := 750.0
@@ -121,7 +120,6 @@ var max_power: float:
 var handbrake: bool = true
 var gear: int = 1
 var _pending_direction_gear := 0
-var _direction_shift_grace := 0.0
 var base_mass: float = 3000.0
 var control_override: Dictionary = {}
 @export var allow_test_controls: bool = false
@@ -627,7 +625,7 @@ func _physics_process(delta: float) -> void:
 	elif is_player_driving:
 		var forward := Input.get_action_strength("move_forward")
 		var backward := Input.get_action_strength("move_back")
-		_step_direction_press(delta, forward, backward)
+		_step_direction_shift(forward, backward)
 		throttle = backward if gear < 0 else forward
 		braking_input = forward if gear < 0 else backward
 		turn = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
@@ -875,25 +873,23 @@ func _installed_position(device: Node3D) -> Vector3:
 func _forward_speed() -> float:
 	return -linear_velocity.dot(global_basis.z.normalized())
 
-## A press while rolling can queue a shift only after this pedal recently held the RV still.
+## Hold the opposite pedal to brake and shift once the RV is slow enough.
 func request_drive_direction(next: int) -> void:
 	if next != (-1 if gear >= 0 else 1): return
-	_pending_direction_gear = next if absf(_forward_speed()) <= DIRECTION_SHIFT_MAX_SPEED or _direction_shift_grace > 0.0 else 0
+	_pending_direction_gear = next
 
-func _step_direction_press(delta: float, forward: float, backward: float) -> void:
+func _step_direction_shift(forward: float, backward: float) -> void:
+	if _pending_direction_gear == 0: return
 	var brake_held := (forward if gear < 0 else backward) > 0.0
-	var stopped := absf(_forward_speed()) <= DIRECTION_SHIFT_MAX_SPEED
-	_direction_shift_grace = DIRECTION_SHIFT_GRACE_SECONDS if stopped and brake_held else maxf(0.0, _direction_shift_grace - delta)
-	if not brake_held or (forward > 0.0 and backward > 0.0):
+	if not brake_held:
 		_pending_direction_gear = 0
-	elif _pending_direction_gear != 0 and stopped:
+	elif (forward == 0.0 or backward == 0.0) and absf(_forward_speed()) <= DIRECTION_SHIFT_MAX_SPEED:
 		var next := _pending_direction_gear
 		_pending_direction_gear = 0
 		shift_driver_gear(next)
 
 func cancel_drive_direction() -> void:
 	_pending_direction_gear = 0
-	_direction_shift_grace = 0.0
 
 func shift_driver_gear(next: int) -> void:
 	if next == gear: return
@@ -911,7 +907,6 @@ func set_gear(next: int) -> bool:
 	if gear != next:
 		_pending_direction_gear = 0
 		if (gear < 0) != (next < 0):
-			_direction_shift_grace = 0.0
 			if is_instance_valid(_player_driver) and _player_driver.has_method("clear_driving_throttle"):
 				_player_driver.clear_driving_throttle()
 				if not allow_test_controls or control_override.is_empty():
