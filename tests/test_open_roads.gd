@@ -241,13 +241,13 @@ func _contacts(world: WorldField) -> void:
 	check(grips.size() == 3 and grips[0] > grips[1] and grips[1] > grips[2], "Grip decreases across road tiers")
 
 func _connections(world: WorldField) -> void:
-	var origin := Vector2i(0, 2)
-	var next := Vector2i(0, 3)
-	var other := Vector2i(-1, 3)
+	var origin := Vector2i(10, -6)
+	var next := Vector2i(9, -6)
+	var other := Vector2i(9, -7)
 	check(world.regions.plan(origin).relay and world.regions.plan(other).relay
 		and world.locations.network(origin).arms.has(next) and world.locations.network(next).arms.has(origin)
 		and world.locations.network(next).arms.has(other) and world.locations.network(other).arms.has(next),
-		"Two northern relays joined via the same local network")
+		"Two relays joined via the same local network")
 	var isolated := Vector2i(-2, 0)
 	check(world.regions.plan(isolated).relay and world.locations.links(isolated).is_empty(),
 		"No way out of the western relay network by road")

@@ -330,7 +330,8 @@ func _build_height_collision() -> void:
 	var shape := HeightMapShape3D.new()
 	shape.map_width = lattice.columns - 2 * halo
 	shape.map_depth = lattice.rows - 2 * halo
-	shape.map_data = heights
+	# The engine stores 64-bit heights in double-precision builds. An Array converts to either.
+	shape.map_data = Array(heights)
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	var center := layout.rect(key, field.profile).get_center()

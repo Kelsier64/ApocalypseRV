@@ -31,8 +31,8 @@ const CLASH_TOLERANCE := 0.03
 const COPLANAR_TOLERANCE := 0.003
 ## Shared area (square metres) of two coplanar faces that validate() reports as z-fighting.
 const COPLANAR_AREA := 0.0025
-## A piece counts as a panel (wall, slab, pane) when its thinnest side is at
-## most this fraction of its middle side.
+## A piece counts as a panel (wall, slab, pane) when its thinnest side is
+## below this fraction of its middle side.
 const PANEL_RATIO := 0.5
 
 class Surface extends RefCounted:
@@ -632,7 +632,8 @@ static func _pierces(piece: Dictionary, panel: Dictionary) -> bool:
 	var half: Vector3 = panel.half
 	var sides := [half.x, half.y, half.z]
 	sides.sort()
-	if sides[0] > sides[1] * PANEL_RATIO:
+	# A post of exactly this ratio is no panel, whichever way the product rounds.
+	if sides[0] > sides[1] * PANEL_RATIO - 0.0001:
 		return false
 	var thin := 0
 	for k in 3:
