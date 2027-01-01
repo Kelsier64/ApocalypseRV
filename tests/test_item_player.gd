@@ -1303,12 +1303,12 @@ func check_carry_grip_styles() -> void:
 		"medical/painkillers": Item.GripStyle.PINCH,
 		"tomato_seeds": Item.GripStyle.PINCH,
 		"electronic_compass": Item.GripStyle.PALM,
-		"food/energy_bar": Item.GripStyle.CRADLE,
-		"food/military_ration": Item.GripStyle.CRADLE,
+		"food/energy_bar": Item.GripStyle.GRASP,
+		"food/military_ration": Item.GripStyle.GRASP,
 		"food/tomatoes": Item.GripStyle.CRADLE,
-		"pistol_ammo": Item.GripStyle.CRADLE,
-		"food/beef_jerky": Item.GripStyle.CRADLE,
-		"repair/duct_tape": Item.GripStyle.CRADLE,
+		"pistol_ammo": Item.GripStyle.GRASP,
+		"food/beef_jerky": Item.GripStyle.GRASP,
+		"repair/duct_tape": Item.GripStyle.GRASP,
 		"repair/tire_patch_kit": Item.GripStyle.CRADLE,
 		"medical/first_aid_kit": Item.GripStyle.CRADLE,
 		"scavenge_loot/pharmacy_bottles": Item.GripStyle.CRADLE,
@@ -1333,6 +1333,7 @@ func check_carry_grip_styles() -> void:
 				check(actor.get_node("Visuals/Locomotion").current_clip == "jog_forward", "Carry fixture samples grounded jogging: " + slug)
 			if records[slug] == Item.GripStyle.WRAP: check_wrap_contacts(carry, held, slug + " " + state)
 			elif records[slug] == Item.GripStyle.CRADLE: check_cradle(carry, held, slug + " " + state)
+			elif records[slug] == Item.GripStyle.GRASP: check_grasp(carry, held, slug + " " + state)
 			else: check_packet_contacts(carry, held, slug + " " + state)
 		actor.crouching = false
 		actor._apply_body_collision()
@@ -1359,25 +1360,51 @@ func check_carry_grip_styles() -> void:
 		await steps(2)
 		check_packet_contacts(carry, actor.held_item_node, slug + " left hand")
 	for slug: String in records:
-		if records[slug] != Item.GripStyle.CRADLE: continue
+		if records[slug] not in [Item.GripStyle.CRADLE, Item.GripStyle.GRASP]: continue
 		clear_bag()
 		actor.add_item(slug, false, "res://props/" + slug + ".tscn")
 		await steps(2)
-		check_cradle(carry, actor.held_item_node, slug + " left hand")
+		if records[slug] == Item.GripStyle.CRADLE: check_cradle(carry, actor.held_item_node, slug + " left hand")
+		else: check_grasp(carry, actor.held_item_node, slug + " left hand")
 	actor.body_state.reset()
 	actor._apply_body_capabilities()
 
-## The item lies on an upturned palm and no part of the glove enters its mesh.
+## The item lies on an upturned palm.
 func check_cradle(carry: Node, held: Item, note: String) -> void:
 	var side: String = carry.active_hand
 	var rig: Skeleton3D = carry.skeleton
-	if not glove_triangles.has(side): glove_triangles[side] = find_glove_triangles(rig, side)
-	check(not glove_triangles[side].is_empty(), "Rendered glove triangles exist: " + side)
 	var hand := rig.find_bone("hand_" + side)
 	var posed := carry_hand(side).basis * rig.get_bone_global_rest(hand).basis.inverse() * (carry.hand_frames[side] as Basis)
 	var palm_normal := posed.z.normalized() if side == "R" else -posed.z.normalized()
 	check(palm_normal.dot(actor.global_basis.y) > .5, "The cradling palm faces up: " + note)
 	check(palm_normal.dot(held.to_global(carry.item_bounds.get_center()) - carry_palm(side)) > 0.0, "The item lies on the palm side of the hand: " + note)
+	check_glove_clearance(carry, held, note)
+
+## The item shows its front between the thumb and the fingers behind it.
+func check_grasp(carry: Node, held: Item, note: String) -> void:
+	var side: String = carry.active_hand
+	var rig: Skeleton3D = carry.skeleton
+	var size: Vector3 = carry.item_bounds.size
+	var front := Vector3.BACK if size.z < minf(size.x, size.y) else Vector3.UP
+	var center := held.to_global(carry.item_bounds.get_center())
+	var view: Node = actor.get_node("Visuals/FirstPersonCarry")
+	var eye: Camera3D = view.camera if view.active else actor.camera
+	var facing := (held.global_basis * front).normalized().dot((eye.global_position - center).normalized())
+	check(facing > .5, "The held front faces the player: %s facing=%.2f" % [note, facing])
+	var depths := {}
+	for digit: String in ["thumb", "index", "middle", "ring", "pinky"]:
+		var bone := rig.get_bone_global_pose(rig.find_bone(digit + "_02_" + side))
+		depths[digit] = (held.to_local(rig.to_global(bone.origin)) - carry.item_bounds.get_center()).dot(front)
+	for digit: String in ["index", "middle", "ring", "pinky"]:
+		check(depths.thumb > 0.0 and depths[digit] < 0.0, "The thumb and fingers hold opposite faces: %s %s thumb=%.4f finger=%.4f" % [note, digit, depths.thumb, depths[digit]])
+	check_glove_clearance(carry, held, note)
+
+## No part of the glove enters the item's mesh, and the item touches the glove.
+func check_glove_clearance(carry: Node, held: Item, note: String) -> void:
+	var side: String = carry.active_hand
+	var rig: Skeleton3D = carry.skeleton
+	if not glove_triangles.has(side): glove_triangles[side] = find_glove_triangles(rig, side)
+	check(not glove_triangles[side].is_empty(), "Rendered glove triangles exist: " + side)
 	var faces := PackedVector3Array()
 	for mesh: MeshInstance3D in carry._source_meshes(held):
 		faces.append_array((held.global_transform.affine_inverse() * mesh.global_transform) * mesh.mesh.get_faces())
@@ -1411,8 +1438,8 @@ func check_cradle(carry: Node, held: Item, note: String) -> void:
 			if inside and nearest > depth:
 				depth = nearest
 				deepest = triangle[0]
-	check(depth < .001, "No part of the glove enters the cradled item: %s %s depth=%.4f" % [note, deepest, depth])
-	check(gap < .006, "The cradled item rests on the glove: %s gap=%.4f" % [note, gap])
+	check(depth < .001, "No part of the glove enters the held item: %s %s depth=%.4f" % [note, deepest, depth])
+	check(gap < .006, "The held item rests on the glove: %s gap=%.4f" % [note, gap])
 
 ## Every triangle of one glove and sleeve as [bone, three lists of influences].
 func find_glove_triangles(rig: Skeleton3D, side: String) -> Array:

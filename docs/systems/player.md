@@ -139,7 +139,9 @@ The [carry overlay](../../player/player_carry_visual.gd) classifies ordinary one
 
 Tomato seeds rest between the thumb and the first two fingers. The painkiller blister uses a two-finger pinch on its empty end seal. The thumb and index oppose across the foil while the other three fingers curl toward the palm. The [packet grip](../../player/player_flat_grip.gd) samples the visible faces on equip or a change of hand. Its wrist and fingertip targets follow the held item throughout locomotion.
 
-Small supplies and packaged food such as the pistol ammo box, first aid kit, energy bar and military ration lie on the open palm (CRADLE). The item rests just above the glove's palm, in front of the raised cuff. Each finger closes until it meets the item's bounds, and the thumb takes the nearest clear pose beside it, so no part of the glove enters the item.
+The pistol ammo box, energy bar, beef jerky, military ration and duct tape are held upright from the side (GRASP), the way a pack of cards is held. The front faces the player under the thumb, and the fingers reach around the back.
+
+The tire patch kit, first aid kit, pharmacy bottles and tomatoes lie on the open palm (CRADLE). The item rests just above the glove's palm, in front of the raised cuff. In both grips each finger closes until it meets the item's bounds, and the thumb takes the nearest clear pose, so no part of the glove enters the item. A finger bends only slightly more than its neighbor, so none sticks up alone beside a narrow item.
 
 The [first-person carry renderer](../../player/player_first_person_carry.gd) uses the same solved skeleton and item nodes through its offset camera. See the [item grip authoring contract](items.md#held-grip-authoring).
 

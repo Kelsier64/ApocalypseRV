@@ -46,7 +46,7 @@ continuous_cd = true
 script = ExtResource("item")
 definition = ExtResource("definition")
 hold_rotation = Vector3(27, 4, -11)
-grip_style = 4
+grip_style = 5
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("shape")

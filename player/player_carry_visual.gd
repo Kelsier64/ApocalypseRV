@@ -139,7 +139,7 @@ func _physics_process(delta: float) -> void:
 		if not grabbed and not seated and not actor.is_crawling():
 			if grip_style == Item.GripStyle.WRAP:
 				grip_kind = "wrap"
-			elif grip_style in [Item.GripStyle.PINCH, Item.GripStyle.CRADLE] and item.grip_style != Item.GripStyle.AUTO:
+			elif grip_style in [Item.GripStyle.PINCH, Item.GripStyle.CRADLE, Item.GripStyle.GRASP] and item.grip_style != Item.GripStyle.AUTO:
 				grip_kind = "flat"
 				if not flat_grips.has(active_hand):
 					flat_grips[active_hand] = FlatGrip.new(item, item_bounds, _source_meshes(item), active_hand, _palm_joints(active_hand))
