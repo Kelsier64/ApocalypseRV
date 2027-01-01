@@ -33,6 +33,8 @@ const WAYPOINT_DISTANCE := 2.0
 const STALL_SECONDS := 2.5
 const STALL_DISTANCE := 1.2
 const LAMP_SECONDS := 1.5
+## Pace of the swings over a suspicious place, in radians per second.
+const COMB_RATE := 1.6
 
 @export var settings: LighthouseGiantSettings = LighthouseGiantSettings.new()
 var phase := Phase.PATROL
@@ -48,7 +50,12 @@ var aim_pitch := 0.0
 var lamp_power := 1.0
 var giant_navigation_map: RID
 var _seen := {}
+## Nearest light or sound now, how far that is within its range, and how long it has lasted (1 = noticed).
 var _clue := Vector3.INF
+var _clue_share := 0.0
+var _notice := 0.0
+## How long the passing beam has rested on someone (1 = it stops).
+var _suspicion := 0.0
 var _glance := Vector3.INF
 var _glance_wait := 0.0
 ## Last visible position along this RV, in its own frame so the memory travels with it.
@@ -56,8 +63,11 @@ var _cabin_z := INF
 var _sense_wait := 0.0
 var _lost := 0.0
 var _arrived := false
-## The spot it holds the beam on. It trails the target at the follow rate.
+## Where a suspect was seen, and the wait until that place may be corrected.
 var _held := Vector3.ZERO
+var _held_wait := 0.0
+## Turning speed of the lamp: yaw and pitch, in radians per second.
+var _lamp_speed := Vector2.ZERO
 ## Where this swing of the lamp ends, against the body, and its tilt, pace and rest.
 var _sweep_goal := 0.0
 var _sweep_pitch := 0.0
@@ -128,6 +138,7 @@ func reset_after_restore() -> void:
 	retiring = false
 	home = global_position
 	aim_yaw = rotation.y
+	_lamp_speed = Vector2.ZERO
 	_seen = {}
 	_route.clear()
 	_set_phase(Phase.PATROL)
@@ -223,9 +234,10 @@ func _exposed_sighting(player: Node3D, vehicle: Node3D, lit: bool) -> Dictionary
 func _look() -> Dictionary:
 	_clue = Vector3.INF
 	if lamp_power < 0.5: return {}
-	var listening := phase in [Phase.PATROL, Phase.INVESTIGATE]
+	var listening := phase in [Phase.PATROL, Phase.INVESTIGATE, Phase.INSPECT]
 	var nearest_clue := INF
 	var hunting := phase in [Phase.CHASE, Phase.STOMP, Phase.WATCH, Phase.STAGGER]
+	var lit_angle := settings.beam_half_angle_degrees * (1.0 if hunting else settings.beam_core_share)
 	var glance_due := phase == Phase.SEARCH and _glance_wait <= 0.0 and _glance == Vector3.INF
 	if glance_due: _glance_wait = settings.glance_interval
 	var best := {}
@@ -246,12 +258,14 @@ func _look() -> Dictionary:
 		for point in _target_points(target):
 			var distance := beam.global_position.distance_to(point)
 			var heard := distance <= noise_range
-			if listening and distance < nearest_clue and (heard or (distance <= light_range and _clear_sight(target, point))):
+			var glows := distance <= light_range and _lamp_offset(point) <= settings.light_view_degrees
+			if listening and distance < nearest_clue and (heard or (glows and _clear_sight(target, point))):
 				_clue = point
 				nearest_clue = distance
+				_clue_share = distance / maxf(noise_range if heard else 0.0, light_range if glows else 0.0)
 			if distance > settings.beam_range: continue
 			var angle := beam_angle(point)
-			var in_beam := angle <= settings.beam_half_angle_degrees
+			var in_beam := angle <= lit_angle
 			# One roll per silhouette, not per RV sample or physics tick. Turn
 			# toward a fixed spot nearby, never build lock from the hint itself.
 			if may_glance and not heard and not in_beam and _clear_sight(target, point):
@@ -259,20 +273,35 @@ func _look() -> Dictionary:
 				if lit or randf() < settings.glance_chance * (1.0 - 0.5 * distance / settings.beam_range):
 					var offset := randf_range(-0.75, 0.75) * settings.beam_half_angle_degrees
 					_glance = beam.global_position + (point - beam.global_position).rotated(Vector3.UP, deg_to_rad(offset))
-			if not in_beam and not ((hunting or phase == Phase.INSPECT) and angle <= peripheral): continue
+			if not in_beam and not (hunting and angle <= peripheral): continue
 			if not in_beam: distance += 1000.0
 			if distance >= nearest or not _clear_sight(target, point): continue
 			nearest = distance
 			best = {"target": target, "point": point, "lit": lit, "beam": in_beam, "player": player, "exposed": false}
 	return best
 
+## Lights and sounds need time to register, longer from afar, and give only a rough place.
+## Each time one registers anew, the place is guessed again.
+func _notice_clue() -> void:
+	var step := SENSE_SECONDS / lerpf(settings.notice_near_seconds, settings.notice_far_seconds, _clue_share)
+	_notice = maxf(0.0, _notice + (step if _clue != Vector3.INF else -step))
+	if _notice < 1.0 or not _seen.is_empty(): return
+	var error := deg_to_rad(randf_range(-settings.clue_error_degrees, settings.clue_error_degrees))
+	var place := global_position + (_clue - global_position).rotated(Vector3.UP, error)
+	if phase == Phase.PATROL: _set_phase(Phase.INVESTIGATE)
+	_notice = 0.0
+	_lost = 0.0
+	if phase == Phase.INSPECT: _held = place
+	else: last_seen = place
+
+## Horizontal angle in degrees between where the lamp points and a place.
+func _lamp_offset(point: Vector3) -> float:
+	var offset := point - beam.global_position
+	return absf(rad_to_deg(angle_difference(aim_yaw, atan2(-offset.x, -offset.z))))
+
 func _sense() -> void:
 	_seen = _look()
-	if _seen.is_empty() and _clue != Vector3.INF:
-		if phase == Phase.PATROL: _set_phase(Phase.INVESTIGATE)
-		last_seen = _clue
-		_lost = 0.0
-		return
+	_notice_clue()
 	if _seen.is_empty(): return
 	if phase in [Phase.PATROL, Phase.SEARCH, Phase.INSPECT, Phase.LEAVE] and not _seen.beam: return
 	# A change of target before commitment needs a fresh approach and wind-up.
@@ -316,7 +345,7 @@ func _physics_process(delta: float) -> void:
 		Phase.STAGGER:
 			if phase_elapsed >= settings.stagger_seconds: _set_phase(Phase.CHASE if subject != null else Phase.SEARCH)
 		Phase.WATCH:
-			_point_lamp(last_seen, _follow_rate(), delta)
+			_turn_lamp(last_seen, _follow_rate(), delta)
 			_turn_body(aim_yaw, delta, 45.0)
 		Phase.LEAVE: motion = _leave(delta)
 	_move(motion, delta)
@@ -326,7 +355,9 @@ func _physics_process(delta: float) -> void:
 func _set_phase(next: Phase) -> void:
 	phase = next
 	_glance = Vector3.INF
-	if next == Phase.SEARCH: lock = 0.0
+	_notice = 0.0
+	_suspicion = 0.0
+	if next in [Phase.PATROL, Phase.SEARCH]: lock = 0.0
 	phase_elapsed = 0.0
 	_lost = 0.0
 	_arrived = false
@@ -334,27 +365,41 @@ func _set_phase(next: Phase) -> void:
 	_route.clear()
 	if next != Phase.STOMP: _struck = false
 
-## The beam holds a target it can lock on to, and loses it again outside.
+## A beam that rests on someone long enough stops and comes back to that place. Only
+## someone it then keeps in the light is hunted.
 func _update_lock(delta: float) -> void:
 	if phase not in [Phase.PATROL, Phase.INVESTIGATE, Phase.INSPECT, Phase.SEARCH]: return
-	if not _seen.is_empty() and _seen.beam:
+	var lit: bool = not _seen.is_empty() and _seen.beam
+	if phase != Phase.INSPECT:
+		_suspicion = clampf(_suspicion + (delta if lit else -delta) / (settings.suspect_lit_seconds if lit and _seen.lit else settings.suspect_dark_seconds), 0.0, 1.0)
+		if not lit or (_suspicion < 1.0 and phase != Phase.SEARCH): return
+		# A search knows whom it is after, so it is half convinced already.
+		var start := SEARCH_LOCK if phase == Phase.SEARCH else 0.0
+		_held = _seen.point
+		_held_wait = settings.suspect_refresh
+		_set_phase(Phase.INSPECT)
+		lock = start
+		return
+	_held_wait -= delta
+	if lit:
+		_lost = 0.0
+		if _held_wait <= 0.0:
+			_held = _seen.point
+			_held_wait = settings.suspect_refresh
+		if phase_elapsed < settings.suspect_pause: return
 		lock += delta / (settings.lock_lit_seconds if _seen.lit else settings.lock_dark_seconds)
-		if phase == Phase.SEARCH: lock = maxf(lock, SEARCH_LOCK)
-		if phase != Phase.INSPECT:
-			_held = last_seen
-			_set_phase(Phase.INSPECT)
 		if lock >= 1.0: lock_on(_seen.target)
-	else:
-		lock = maxf(0.0, lock - delta * settings.lock_drain / settings.lock_lit_seconds)
-		if phase == Phase.INSPECT and is_zero_approx(lock):
-			subject = null
-			_set_phase(Phase.PATROL)
+		return
+	_lost += delta
+	lock = maxf(0.0, lock - delta * settings.lock_drain / settings.lock_lit_seconds)
+	if _lost >= settings.suspect_seconds:
+		subject = null
+		_set_phase(Phase.PATROL)
 
 func lock_on(target: Node3D) -> void:
 	if target != subject: _cabin_z = INF
 	subject = target
 	last_seen = _target_points(target)[0]
-	_held = last_seen
 	lock = 1.0
 	_set_phase(Phase.CHASE)
 	get_node("/root/Sfx").accent(&"chase", self)
@@ -382,25 +427,30 @@ func _patrol_point() -> Vector3:
 ## Turn first. A distant light draws it closer at walking pace. When the
 ## source goes quiet or dark, only the last reported location remains.
 func _investigate(delta: float) -> Vector3:
-	if _clue == Vector3.INF and _seen.is_empty():
-		_lost += delta
-		if _lost >= settings.search_seconds:
-			subject = null
-			_set_phase(Phase.PATROL)
-			return Vector3.ZERO
-	var aim := last_seen
-	if _lost > 0.0:
-		var arc := settings.beam_half_angle_degrees * 2.0 * sin(TAU * _lost / settings.search_seconds)
-		aim = global_position + (last_seen - global_position).rotated(Vector3.UP, deg_to_rad(arc))
+	_lost += delta
+	if _lost >= settings.search_seconds:
+		subject = null
+		_set_phase(Phase.PATROL)
+		return Vector3.ZERO
+	var aim := _comb(last_seen, phase_elapsed, settings.clue_error_degrees)
 	_turn_lamp(aim, settings.investigate_degrees, delta)
 	if beam_angle(aim) > settings.beam_half_angle_degrees or beam.global_position.distance_to(last_seen) <= settings.beam_range:
 		_turn_body(aim_yaw, delta)
 		return Vector3.ZERO
 	return _walk_to(last_seen, settings.patrol_speed, delta)
 
-## Once the sweep catches a silhouette, hold it even in the dark.
+## Something was there. The lamp glides on a little, hesitates, then turns back to where
+## it saw them, not to where they are now, and combs that place in widening swings.
 func _inspect(delta: float) -> void:
-	_point_lamp(_seen.point if not _seen.is_empty() else last_seen, _follow_rate(), delta)
+	if phase_elapsed < settings.suspect_pause:
+		_drive_lamp(Vector2.ZERO, delta, 0.25)
+		return
+	var unseen := maxf(0.0, _lost - settings.suspect_pause)
+	_turn_lamp(_comb(_held, unseen, minf(unseen * 4.0, settings.suspect_comb_degrees)), settings.investigate_degrees, delta)
+
+## A point swinging to both sides of a place, seen from here.
+func _comb(place: Vector3, time: float, degrees: float) -> Vector3:
+	return global_position + (place - global_position).rotated(Vector3.UP, deg_to_rad(degrees) * sin(time * COMB_RATE))
 
 func _chase(delta: float) -> Vector3:
 	if subject == null or subject.get("is_player_dead") == true:
@@ -408,7 +458,7 @@ func _chase(delta: float) -> Vector3:
 		_set_phase(Phase.PATROL)
 		return Vector3.ZERO
 	# Someone who leaves or enters the RV in full view stays the same prey.
-	_point_lamp(last_seen, _follow_rate(), delta)
+	_turn_lamp(last_seen, _follow_rate(), delta)
 	if _seen.is_empty():
 		_lost += delta
 		if _lost >= (settings.lose_lit_seconds if shows_light(subject) else settings.lose_dark_seconds):
@@ -502,17 +552,18 @@ func _sweep_lamp(pace: float, delta: float) -> void:
 		_turn_lamp(_glance, settings.investigate_degrees, delta)
 		if beam_angle(_glance) < 1.0: _glance = Vector3.INF
 		return
-	aim_pitch = move_toward(aim_pitch, _sweep_pitch, deg_to_rad(10.0) * pace * delta)
+	var pitch := clampf((_sweep_pitch - aim_pitch) * settings.lamp_eagerness, -deg_to_rad(10.0) * pace, deg_to_rad(10.0) * pace)
 	if _sweep_rest > 0.0:
 		_sweep_rest -= delta * pace
+		_drive_lamp(Vector2(0.0, pitch), delta)
 		return
 	# The lamp keeps its own direction while the body turns under it, and hurries only
 	# when that leaves it looking backwards.
 	var at := angle_difference(rotation.y, aim_yaw)
 	var hurry := 2.0 if absf(at) > deg_to_rad(settings.sweep_degrees) + 0.01 else 1.0
-	at = move_toward(at, _sweep_goal, deg_to_rad(settings.sweep_speed_degrees) * _sweep_pace * pace * hurry * delta)
-	aim_yaw = rotation.y + at
-	if is_equal_approx(at, _sweep_goal): _next_swing()
+	var rate := deg_to_rad(settings.sweep_speed_degrees) * _sweep_pace * pace * hurry
+	_drive_lamp(Vector2(clampf((_sweep_goal - at) * settings.lamp_eagerness, -rate, rate), pitch), delta)
+	if absf(_sweep_goal - at) < deg_to_rad(1.0): _next_swing()
 
 ## Picks where the lamp wanders next: anywhere around the front, now and then beside
 ## a survivor. It never turns to someone behind it and never aims at anyone.
@@ -547,18 +598,17 @@ func _open_bearing() -> float:
 		bearing = angle_difference(rotation.y, atan2(-offset.x, -offset.z))
 	return bearing
 
-## Holds the beam on a point. Its own walking never costs it the target; only a
-## target that crosses the beam faster than the follow rate gets out of it.
-func _point_lamp(point: Vector3, degrees: float, delta: float) -> void:
-	var reach := beam.global_position.distance_to(point)
-	_held = _held.move_toward(point, deg_to_rad(degrees) * reach * delta)
-	_turn_lamp(_held, settings.lamp_turn_degrees, delta)
-
+## Turns the beam to a point, at most this fast. The lamp has weight: it lags behind and overshoots.
 func _turn_lamp(point: Vector3, degrees: float, delta: float) -> void:
 	var offset := point - beam.global_position
-	var step := deg_to_rad(degrees) * delta
-	aim_yaw = rotate_toward(aim_yaw, atan2(-offset.x, -offset.z), step)
-	aim_pitch = move_toward(aim_pitch, atan2(offset.y, offset.slide(Vector3.UP).length()), step)
+	var gap := Vector2(angle_difference(aim_yaw, atan2(-offset.x, -offset.z)), atan2(offset.y, offset.slide(Vector3.UP).length()) - aim_pitch)
+	_drive_lamp((gap * settings.lamp_eagerness).limit_length(deg_to_rad(degrees)), delta)
+
+## Brings the lamp to a turning speed with a share of its full acceleration.
+func _drive_lamp(speed: Vector2, delta: float, effort := 1.0) -> void:
+	_lamp_speed = _lamp_speed.move_toward(speed, deg_to_rad(settings.lamp_acceleration) * effort * delta)
+	aim_yaw = wrapf(aim_yaw + _lamp_speed.x * delta, -PI, PI)
+	aim_pitch = clampf(aim_pitch + _lamp_speed.y * delta, -PI * 0.49, PI * 0.49)
 
 func _aim_lamp() -> void:
 	beam.place(visual.aim_lamp(beam_direction()), beam_direction(), lamp_power, settings, self)
@@ -754,7 +804,9 @@ func _face_and_stomp(goal: Vector3, delta: float) -> void:
 	_set_phase(Phase.STOMP)
 
 func _stomp_motion(delta: float) -> Vector3:
-	_point_lamp(_landing if _landing_locked else last_seen, settings.follow_lit_degrees, delta)
+	# Someone in plain view keeps the light; over a closed roof it falls where the foot will.
+	var watching: bool = not _landing_locked and _seen.get("exposed", false)
+	_turn_lamp(last_seen if watching else _landing, settings.follow_lit_degrees, delta)
 	if phase_elapsed >= settings.stomp_windup + settings.stomp_recovery:
 		_set_phase(Phase.CHASE if subject != null else Phase.SEARCH)
 		return Vector3.ZERO

@@ -30,16 +30,40 @@ class_name LighthouseGiantSettings
 @export var engine_range := 120.0
 @export var hammer_range := 90.0
 @export var sprint_range := 40.0
-@export var investigate_degrees := 55.0
+## The lamp is its only eye: it notices a light this far to each side of where it points.
+## Sounds reach it from everywhere.
+@export var light_view_degrees := 60.0
+## Seconds a light or sound has to last before it reacts, close by and at its farthest range.
+@export var notice_near_seconds := 0.5
+@export var notice_far_seconds := 2.0
+## How far off its first idea of the place can be, to each side.
+@export var clue_error_degrees := 7.0
+## Turning speed of the lamp while it looks for what it noticed.
+@export var investigate_degrees := 28.0
+@export_group("Suspicion")
+## Share of the beam's half angle that counts as lit before the hunt. Its rim grazes people unnoticed.
+@export_range(0.0, 1.0) var beam_core_share := 0.8
+## Seconds a passing beam must rest on someone to make it stop, with and without a light on them.
+@export var suspect_lit_seconds := 0.25
+@export var suspect_dark_seconds := 0.4
+## Then the lamp glides to a halt and hesitates before it turns back.
+@export var suspect_pause := 0.5
+## It combs the place where it saw them, and corrects that place only this often.
+@export var suspect_refresh := 2.0
+@export var suspect_comb_degrees := 12.0
+## Seconds without a sight before it gives up and patrols on.
+@export var suspect_seconds := 7.0
 @export_group("Lock-on")
-## Seconds in the beam before it locks on, with a light on and with every light off.
-@export var lock_lit_seconds := 0.7
-@export var lock_dark_seconds := 1.5
+## Seconds a suspect must spend in the beam before the hunt, with a light on and with every light off.
+@export var lock_lit_seconds := 1.0
+@export var lock_dark_seconds := 2.0
 ## The lock empties at this share of the lit filling rate outside the beam.
 @export_range(0.0, 1.0) var lock_drain := 0.5
-## The lamp head's own turning speed.
-@export var lamp_turn_degrees := 120.0
-## Tracking speed and peripheral vision after lock-on.
+## The heavy lamp gathers and loses speed at this rate (degrees per second squared), so it
+## starts late and swings past. Its aim closes the gap by this share per second.
+@export var lamp_acceleration := 110.0
+@export var lamp_eagerness := 3.5
+## Fastest tracking and peripheral vision after lock-on.
 @export var follow_lit_degrees := 90.0
 @export var follow_dark_degrees := 55.0
 @export var notice_lit_degrees := 105.0

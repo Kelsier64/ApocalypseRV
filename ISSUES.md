@@ -38,6 +38,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** Saved a minidump, all native stacks and the log while it was frozen, in `.godot/hang-20270101/` on that machine. Windows logged no display driver reset, and other Godot processes kept rendering on the same GPU. The main thread's engine frames are godot.exe+0x15c89f4, +0x36dd22, +0x36c690, +0xe9cf97 and +0x175828 in build 4.7.2-double-1, which has no debug symbols.
 - **Unknown.** Why the fence was never signalled. An agent's hidden Godot run had started on the same GPU about 20 seconds before the last log line, and the OBS and AMD capture hooks were loaded in the game. Neither is shown to matter.
 
+## Forward+ Shaders Get a Negated Camera Position
+
+- **Symptom.** In the double-precision engine build, `CAMERA_POSITION_WORLD` and `INV_VIEW_MATRIX[3]` hold the camera position with its sign flipped. Effects that depend on the distance or direction to the camera go wrong. The lighthouse giant's beam vanished from most angles and was fixed in its own shaders.
+- **Reproduction.** On Windows with the engine build in use since 67b0242b, draw `CAMERA_POSITION_WORLD` as a colour from a spatial shader with the camera at (45, 6, -35). Forward+ shows about (-45, -6, 35), Compatibility the right value.
+- **Tried.** `inverse(MODELVIEW_MATRIX) * vec4(0, 0, 0, 1)` gives the right eye in model space in both renderers. These still read the wrong value and were not checked on screen: [crater](assets/models/dispatch_network/crater.gdshader), [strike_streak](assets/models/dispatch_network/strike_streak.gdshader), [tall_grass](world/scatter/tall_grass.gdshader), [dust_motes](world/instances/dust_motes.gdshader) and [dust_field](world/dust_field.gdshader). The [flood](world/poi_kit/materials/bunker/flood_water.gdshader) and [leak](world/poi_kit/materials/bunker/leak_water.gdshader) water pass the whole matrix to their reflections.
+- **Unknown.** Whether an engine patch can correct it for every shader at once, and how visible the error is in each effect.
+
 ## RV Body Panels Share Planes
 
 - **Symptom.** Faces in the RV shell lie in the same plane, so they can swap from frame to frame when the camera moves. The battery bay, wall terminal and item box had the same fault and are fixed. Nobody has reported the shell joints in play.
