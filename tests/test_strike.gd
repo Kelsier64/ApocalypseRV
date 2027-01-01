@@ -39,6 +39,7 @@ func _run() -> void:
 	await _rounds()
 	await _called_off()
 	await _shelter()
+	await _station_rooms()
 	await _indoors()
 	await _reprint_guard()
 	await _direct_hits()
@@ -251,6 +252,33 @@ func _shelter() -> void:
 	_call_off()
 	await frames(2)
 	check(strikes.exposed(player), "Open sky is no cover")
+
+
+## The rooms of a station stand in the open world and shelter like an interior. Its roof and its break do not.
+class StationRooms extends StationFloors:
+	var around := false
+	func _ready() -> void: add_to_group(&"station_floors")
+	func _process(_delta: float) -> void: pass
+	func contains(_point: Vector3) -> bool: return around
+
+
+func _station_rooms() -> void:
+	player.position = Vector3(60, 1, 0)
+	var floors := StationRooms.new()
+	world.add_child(floors)
+	_countdown(network.strike_length())
+	await frames(3)
+	strikes._next = rules.strike_lead.x + 1.0
+	check(await until(_rapid, 0.5), "A round is close when the player walks into the station")
+	floors.around = true
+	await frames(2)
+	check(not _rapid() and not strikes.exposed(player), "The alarm breaks up in the rooms of a station, and the final round waits")
+	floors.around = false
+	await frames(2)
+	check(strikes._siren.playing and not _rapid() and strikes.exposed(player), "On its roof the strike goes on with an even pair")
+	_call_off()
+	await frames(2)
+	floors.free()
 
 
 ## Walls hide the body: no alarm, no new rounds, and a whole warning on the way out.

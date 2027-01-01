@@ -8,6 +8,7 @@ const FLOOR := MegashelterFamilies.FLOOR
 const FACADE := 2.0 ## The cassettes' depth in front of a mass.
 const FLOOR_KEEP := 0.24 ## Floors reach this much further into a bite than the walls.
 const COLUMN_KEEP := 0.12
+const FLOOR_THICK := 0.45
 const SHELL := 1.3 ## Wall of an empty drum.
 const BAR := 0.09
 
@@ -27,6 +28,7 @@ var _prisms: Array[Dictionary] = []
 ## Mesh arrays, or an empty array for a building that is whole.
 static func arrays(source: Dictionary) -> Array:
 	if source.ruin.is_empty(): return []
+	StationLayout.of(source) # Tells the bites on which floor they stop.
 	var made := MegashelterBreaks.new(source)
 	var result: Array = []
 	result.resize(Mesh.ARRAY_MAX)
@@ -45,8 +47,7 @@ func _init(source: Dictionary) -> void:
 	for drum in RUIN.drums(plan):
 		if RUIN.reach(bites, AABB(Vector3(drum.at.x - drum.radius, 0, drum.at.y - drum.radius), Vector3(drum.radius * 2.0, drum.height, drum.radius * 2.0))) < 1.0 + RUIN.ROUGH: _drums.append(drum)
 	for module: Dictionary in plan.modules:
-		if module.kind == "polygon": _prisms.append({"at": Vector2(module.transform.origin.x, module.transform.origin.z - module.size.z * 0.5),
-			"apothem": module.size.x * 0.5, "sides": int(module.variant), "low": float(module.transform.origin.y), "high": float(module.transform.origin.y + module.size.y)})
+		if module.kind == "polygon": _prisms.append(prism_of(module))
 	for index in bites.size(): _section(index)
 	for volume in _boxes: _storeys(volume)
 	for prism in _prisms: _deck(prism)
@@ -142,7 +143,7 @@ func _section(index: int) -> void:
 	for v in UP + 1:
 		for u in AROUND + 1:
 			var way := Vector3(sin(PI * v / UP) * cos(TAU * u / AROUND), cos(PI * v / UP), sin(PI * v / UP) * sin(TAU * u / AROUND)) * Vector3(one[0].size)
-			var p: Vector3 = one[0].at + way * (_rim(one, way, 0.0, 0.0, 1.0 - RUIN.ROUGH, 1.0 + RUIN.ROUGH) + 0.012)
+			var p: Vector3 = one[0].at + way * (_rim(one, way, 0.0, 0.0, 0.0 if one[0].has("floor") else 1.0 - RUIN.ROUGH, 1.0 + RUIN.ROUGH) + 0.012)
 			points.append(p)
 			solid.append(_solid(p))
 			free.append(1.0 if others.is_empty() else RUIN.distance(others, p))
@@ -185,20 +186,52 @@ static func _clip(shape: Array[Vector4]) -> Array[Vector4]:
 func _storeys(volume: AABB) -> void:
 	var floors := roundi(volume.size.y / FLOOR)
 	for level in range(1, floors):
-		var y := volume.position.y + level * FLOOR
+		# The rooms of a station stand on these floors, so their tops have to meet.
+		var y := volume.position.y + level * FLOOR + (StationLayout.LIFT + 0.01 - FLOOR_THICK * 0.5 if StationLayout.supports(plan) else 0.0)
 		_floor(y, float(level), volume, {})
-	var x := volume.position.x + 4.0
-	while x < volume.end.x:
-		var z := volume.position.z + 4.0
-		while z < volume.end.z:
-			_column(Vector2(x, z), volume.position.y, volume.end.y)
-			z += 8.0
-		x += 8.0
+	for at in _columns(volume): _column(at, volume.position.y, volume.end.y)
 
 func _deck(prism: Dictionary) -> void:
 	var levels := roundi((prism.high - prism.low) / FLOOR)
 	for level in range(1, levels): _floor(prism.low + level * FLOOR, float(level), AABB(), prism)
-	for index in 8: _column(prism.at + Vector2.from_angle(TAU * index / 8.0) * (prism.apothem - 5.0), prism.low, prism.high)
+	for at in _ring(prism): _column(at, prism.low, prism.high)
+
+static func _columns(volume: AABB) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for x in range(roundi(volume.size.x / 8.0)):
+		for z in range(roundi(volume.size.z / 8.0)): result.append(Vector2(volume.position.x + 4.0 + x * 8.0, volume.position.z + 4.0 + z * 8.0))
+	return result
+
+static func _ring(prism: Dictionary) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for index in 8: result.append(prism.at + Vector2.from_angle(TAU * index / 8.0) * (prism.apothem - 5.0))
+	return result
+
+static func prism_of(module: Dictionary) -> Dictionary:
+	return {"at": Vector2(module.transform.origin.x, module.transform.origin.z - module.size.z * 0.5), "apothem": module.size.x * 0.5,
+		"sides": int(module.variant), "low": float(module.transform.origin.y), "high": float(module.transform.origin.y + module.size.y)}
+
+## What stands of the columns around the breaks above a height, for the colliders.
+static func stumps(source: Dictionary, base: float) -> Array[AABB]:
+	const PIECE := 1.5
+	var broken: Array[Dictionary] = []
+	broken.assign(source.ruin.bites)
+	var rows: Array[Dictionary] = []
+	for volume: AABB in source.volumes: rows.append({"at": _columns(volume), "low": volume.position.y, "high": volume.end.y})
+	for module: Dictionary in source.modules:
+		if module.kind != "polygon": continue
+		var prism := prism_of(module)
+		rows.append({"at": _ring(prism), "low": prism.low, "high": prism.high})
+	var result: Array[AABB] = []
+	for row in rows:
+		for at: Vector2 in row.at:
+			var y := maxf(row.low + 0.2, base)
+			while y < row.high - 0.3:
+				var box := AABB(Vector3(at.x - 0.45, y, at.y - 0.45), Vector3(0.9, minf(PIECE, row.high - 0.2 - y), 0.9))
+				var deep := RUIN.distance(broken, box.get_center()) + COLUMN_KEEP
+				if deep > 0.0 and deep < 0.35: result.append(box)
+				y += PIECE
+	return result
 
 func _column(at: Vector2, low: float, high: float) -> void:
 	for bite in bites:
@@ -213,7 +246,7 @@ func _column(at: Vector2, low: float, high: float) -> void:
 
 ## One floor slab as far as the bites reach, with its own ragged edge.
 func _floor(y: float, phase: float, volume: AABB, prism: Dictionary) -> void:
-	const THICK := 0.45
+	const THICK := FLOOR_THICK
 	const AROUND := 132
 	var whole := volume
 	if not prism.is_empty(): whole = AABB(Vector3(prism.at.x - prism.apothem, 0, prism.at.y - prism.apothem), Vector3(prism.apothem * 2.0, 1, prism.apothem * 2.0))

@@ -131,6 +131,7 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 ### Megashelter
 
 - **Shell**: A sealed, windowless building in one of five [silhouette families](../guides/megashelter-exteriors.md#silhouette-families). The seed rolls its dimensions, arrangement and annexes, without a fixed planar template. The shell itself has no supplies or monsters. [Forest and undergrowth](world.md#relay-surroundings) crowd it on every side. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
+- **Two kinds of interior.** The flak tower has [real floors](#real-floors) inside its shell. The other four families, and the opening station whatever its family, still load the ground floor as an instance, which the next points describe.
 - **Interior Configuration**: Reception room, lobby, service corridor, plus three to five functional rooms (bedroom, medical, storage, dining, service, hygiene, selected randomly). The larger the shell area, the more functional rooms there are. When the area is large enough, larger room types are used. The formula is in `MegashelterInteriorLayout.generate`. The [opening station](opening.md) always includes storage and services. Both stay lit without lamp faults. The generator reserves repair supplies in those rooms and dispatch before placing ordinary loot.
 - **Furniture.** [Station furniture](../../world/instances/megashelter_room_furniture.gd) furnishes every room but the dispatch room from its `ROOMS` table, with the layout seed and room ID. Working rooms stand in ranks. The hall is a makeshift refuge whose camps gather around the four piers. Nothing taller than `SIGHT_HEIGHT` stands in the quarter of the hall between the entrance and the dispatch room. The first candidate for the stairs door is reserved before furnishing. Built-in pieces (desk, counter, benches, stalls, piers) stay in `MegashelterRoom`, which lists them in `fittings` because its visuals are batched into room-sized meshes.
 - **Ambience.** Rooms in the `LEAKS` table can hold one leaking pipe. It drips all the time, and the same [facility scheduler](../../world/instances/bunker_facility.gd) as the bunkers plays its knocks and falling clamps. The station's own ducts already supply air and speech, so there are no separate fans, speakers or terminals.
@@ -138,10 +139,19 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 - **Lighting**: Functional rooms have `MegashelterInteriorLighting.DARK_FRACTION` of the lights turned off, reception room, lobby, and corridors remain lit. Lit rooms draw the same seeded lamp faults as the bunkers, both on entry and after a repair restores power. Abandoned stations have no working lamps.
 - **Exit**: The main and small doors in the reception room can leave.
 
+### Real floors
+
+- The player walks into a flak tower through the small door in the gate, without a load. Only the steel door on the lowest landing of the stairs leads to another world, the stairwell to the underground.
+- The ground floor holds a two-storey shelter hall, the dispatch room and two or three function rooms. Two to four storeys above it can be entered. Each has a theme from `StationLayout.THEMES`: one large room at the stairs and one or two rooms off it. On the other storeys the stairs have only walls.
+- The climb ends on the roof beside the antenna tower. Where a large part of a dead station is gone, it ends in the ruin instead: up to three storeys open to the sky, whose rooms end at the break. From every torn storey a door leads back to the stairs, and a person can drop from a higher one to the one below.
+- A dead station has no light and `StationFloors.RUIN_SUPPLIES` times the loose supplies. A repair lights the storeys above as well. Supplies follow the ordinary rules; nothing upstairs is guaranteed.
+- Doors between rooms and on the landings open and shut with E, and stop monsters and their sight. Monsters from outside follow the player in and up the stairs. Giants cannot enter.
+- Whole rooms are indoors: dark, without outdoor fog, and a [strike](dispatch.md#overdue-strike) loses its target there. The roof and the torn storeys are outdoors.
+
 ### Not yet done
 
 - Fuel pump's fueling or trading function.
-- Floors of the Megashelter other than the ground floor.
+- Real floors for the other four Megashelter families. See the [relay floors plan](../plans/relay-floors.md).
 
 ## Implementation contracts
 
@@ -197,6 +207,17 @@ Bunker content snapshots use `BunkerContent.VERSION`. The `powered_floors` array
 Each interior owns an [IndoorNoise](../../world/instances/indoor_noise.gd) signal. Emitters call `emit_noise(world_position, loudness)` on the bus, reached with `IndoorNoise.at(source)`. Loudness is the hearing radius in metres. Upright walking, a lifted jackpot, facility cues and a running Raker go out separately through `emit_faint()` and the `faint` signal, which only the [Overprint](enemies.md#overprint) listens to. Whatever the building does on a timer (steam, dust, facility cues) goes out through `emit_building()`, which sets `from_building` so a sleeping Overprint ignores it. `PoiInterior.cargo_lifted` and `floor_powered` wake it whatever the distance. A barrel blast is an ordinary noise and wakes Rakers too. Rakers use [bunker behavior rules](../../world/instances/catalog/bunker/behavior.tres) for their same-level hearing check. After changing room lighting, call `refresh_bunker_darkness(floor_index)` to move apparitions to eligible rooms or retire them when the floor has no refuge. `BunkerLighting.is_dark` uses persistent room darkness independently of fixture flicker.
 
 [Alarm placement](../../world/instances/bunker_alarm_placement.gd) runs after the navigation bake and the service door, and before supplies, so it moves nothing older and does not depend on loot. It keeps a walking lane free of furniture and hazards on both sides of a beam and drops sensors until a box fits in a room reachable without them. Rakers never get a patrol through a watched corridor. A sensor measures bodies itself, because monsters have no collision layer, and only trips after its beam has run clear once. `RakerBunkerBehavior.summon` calls a Raker from any distance.
+
+### Station floors
+
+- [StationLayout](../../world/megashelter/station_layout.gd) belongs to an exterior plan and is the one source for rooms, doors, stairs, the holes in the shell and the colliders that remain. Read it with `StationLayout.of(plan)`, which returns null for a station that keeps its instance (`supports`). Use the building's own `exterior_plan`: a dead station has a different layout than the intact plan of the same seed.
+- Rooms lie on a 2 m grid behind `SKIN` of concrete, inside the real outline of every storey. `StationShellCut` cuts the same boxes out of the meshes, in a shader that takes at most `MOST` of them, and out of the colliders.
+- [StationFloors](../../world/megashelter/station_floors.gd) is built on a worker and enters the tree a few rooms per slice. `open()` then starts the [RelayStation](../../world/relay/relay_station.gd). Rooms are only drawn within `NEAR` of the building and `LEVELS_SEEN` storeys of the camera.
+- **Who is where.** `StationFloors.enclosing(actor)` answers whether someone stands in a whole room, and is null on the roof and in the ruin. Systems that treat an interior as shelter must ask it next to `PoiInstanceManager`. `StationFloors.holding(node, point)` names the station whose storeys or roof hold a place.
+- **Supplies and dropped items** belong to the station's own tile, also where the building reaches over a seam, and come back with it. Supplies are laid out once per tile with the roadside loot, `GOODS_PER_FRAME` at a time.
+- **Darkness.** A reflection probe and a negative fog volume take the outdoor ambient light and fog out of each room, and its materials ignore the distance fog. Surfaces that face the weather keep the fog.
+- **Navigation.** The tile bakes the rooms with its ground, doors left open. The way through the shell is narrower than the baked walking radius, so it has a region of its own joined by short links. Its solids set `navigation_margins`, because floors lie right above and below them.
+- **The break.** `MegashelterRuin` bites carry a `floor`, the lowest torn storey, below which nothing is taken. `StationRoom.tear()` breaks a room's meshes and colliders, and `MegashelterBreaks` draws the edge.
 
 ### Bunker furniture placement
 

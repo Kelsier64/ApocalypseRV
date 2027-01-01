@@ -16,10 +16,10 @@ func _ready() -> void:
 	_rng = generator.field.rng_for(0, "white_apparition")
 
 func _physics_process(_delta: float) -> void:
-	if instances.busy or not instances.active_id.is_empty():
+	var player := world.get_node_or_null("Player") as Node3D
+	if instances.busy or not instances.active_id.is_empty() or StationFloors.enclosing(player) != null:
 		if is_instance_valid(_apparition): _apparition.suspend_outdoors()
 		return
-	var player := world.get_node_or_null("Player") as Node3D
 	if not _outdoor_player_available(player):
 		_reset_encounter()
 		return

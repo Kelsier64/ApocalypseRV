@@ -107,7 +107,7 @@ func _flak() -> void:
 		_mass(-20, back, 20, FRONT, 0, deck)
 		_mass(-24, back - 4.0, 24, FRONT + 4.0, deck, upper)
 		_mass(-16, back + 4.0, 16, 20, upper, roof)
-		_mass(-8, 0, 8, 12, roof, crown)
+		_mass(-8, -8, 8, 4, roof, crown) # The stairs come out here, so the roof keeps its room in front.
 		center = Vector2(0, (FRONT + back) * 0.5)
 		for x: float in [-22.0, 22.0]:
 			for z: float in [back - 2.0, FRONT + 2.0]: _nest(Vector2(x, z), deck)
@@ -125,7 +125,7 @@ func _flak() -> void:
 		var half := 12.0 if shape == 1 else 16.0
 		var middle := snappedf(center.y, CELL)
 		_mass(-half, middle - half, half, middle + half, upper, roof)
-		_mass(-8, middle - 8.0, 8, middle + 8.0, roof, crown)
+		_mass(-8, middle - half, 8, middle - half + 12.0, roof, crown)
 		reach = apothem + 3.0
 		for turn in 4: _nest(center + Vector2.from_angle(PI * (0.25 + turn * 0.5)) * reach, deck)
 		floor_area = sides * facet * apothem * 0.5

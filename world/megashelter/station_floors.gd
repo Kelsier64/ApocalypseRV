@@ -1,0 +1,432 @@
+extends Node3D
+class_name StationFloors
+## The rooms of a relay station, standing in the streamed world inside its shell.
+## Takes the place of a PoiInterior for the RelayStation that runs them. Only the
+## steel door on the lowest landing leads to another World3D.
+const Room := preload("res://world/megashelter/station_room.gd")
+const Shaft := preload("res://world/megashelter/station_shaft.gd")
+const Passage := preload("res://world/megashelter/station_passage.gd")
+const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
+const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
+const Placement := preload("res://world/instances/interior_content_placement.gd")
+const DISPATCH := preload("res://world/poi_kit/rooms/megashelter/dispatch_large.tscn")
+const CAMP := "res://world/instances/megashelter_room_furniture.gd"
+const CONTENT := "res://world/instances/catalog/megashelter/content.tres"
+const PROFILE := "res://world/instances/catalog/megashelter.tres"
+const RUIN_SUPPLIES := 1.5 ## An abandoned station holds more.
+const NEAR := 26.0 ## The rooms are shown this close to the building.
+const LEVELS_SEEN := 1.6 ## Storeys above and below the camera.
+const LARGE := 220 ## Square metres from which a room takes the large furniture plan.
+const STEEL_DOOR := Vector3(-3.70, 0, 3.5) ## On the lowest landing, in shaft space.
+
+var layout := {"seed": 0, "rooms": []}
+var profile: InteriorProfile
+var instance_id := ""
+var station: RelayStation
+var rooms: Array[PoiRoom] = [] ## Everything with a use; stairs and passages stay out.
+var entities: Node3D
+var goods: Array[Dictionary] = []
+var places: StationLayout
+var _dispatch: PoiRoom
+var _stairs: Array[PoiRoom] = []
+var _shown: Array[Dictionary] = [] ## {node, low, high, always}
+var _bounds := AABB()
+var _boxes: Array[AABB] = []
+var _mouths: Array[Dictionary] = [] ## Doors to the outside: {door, level}
+var _indoor := {}
+static var _dried := {}
+static var _guard := Mutex.new()
+## Held from the first station on. As constants they would tie this script into a loading cycle.
+static var _camp: GDScript
+static var _content: InteriorContentRules
+static var _profile: InteriorProfile
+var _clock := 0.0
+var _present := false
+var _visits := 0
+var _encounter: BlackApparitionEncounter
+var _lit_stairs := true
+var moving_in := false ## The rooms still come in; open() starts the station after the last one.
+
+## Runs off the scene tree, so a worker can do it.
+static func prepare(plan: Dictionary) -> StationFloors:
+	var floors := StationFloors.new()
+	floors.name = "Floors"
+	floors._assemble(plan)
+	return floors
+
+func _assemble(plan: Dictionary) -> void:
+	_guard.lock()
+	if _camp == null: _camp = load(CAMP)
+	if _content == null: _content = load(CONTENT)
+	if _profile == null: _profile = load(PROFILE)
+	_guard.unlock()
+	places = StationLayout.of(plan)
+	position.y = StationLayout.LIFT
+	layout.seed = plan.seed
+	for data in places.rooms: _build_room(data, plan)
+	var middle := Rect2(places.shaft).get_center()
+	for level in places.exit_level + 1:
+		var storey := Shaft.new()
+		storey.name = "Stairs%d" % level
+		var top := level == places.exit_level
+		var door := StationLayout.DOOR if level in places.landings else Vector2.ZERO
+		if top and places.torn.is_empty(): door = Vector2(1.6, 2.6)
+		storey.assemble_storey(level, top, door)
+		if level == 0: storey.add_stair_access(Transform3D(Basis(Vector3.UP, PI * 0.5), STEEL_DOOR))
+		_place(storey, Vector3(middle.x, level * StationLayout.RISE, middle.y), false)
+		_stairs.append(storey)
+		if door == StationLayout.DOOR: _hang(storey, Transform3D(Basis.IDENTITY, Vector3(0, 0, StationLayout.SHAFT.y * 0.5)), door, level == 0)
+	for passage in places.passages:
+		var way := Passage.new()
+		way.name = "Passage%d" % places.passages.find(passage)
+		var climb: float = passage.get("rise", 0.0)
+		way.assemble_passage(passage.size, climb)
+		_place(way, passage.at, false, passage.hinge)
+		var door := _hang(way, Transform3D(Basis.IDENTITY, Vector3(0, climb * passage.hinge / passage.size.z, passage.hinge)), Vector2(passage.size.x, passage.size.y - climb), false)
+		_lead_through(way, passage.size.z, climb)
+		_mouths.append({"door": door, "level": passage.at.y})
+	_stock(plan)
+	_indoor.clear()
+
+## The way is too narrow for the walking radius of the baked mesh. A strip of its own
+## keeps a monster inside on course, and short links join it to the floors at both ends.
+func _lead_through(way: PoiRoom, length: float, climb: float) -> void:
+	const HALF := 0.15
+	const STEPS: Array[float] = [0.45, 1.2] ## From the strip onto the baked mesh; the nearest one that holds is used.
+	var strip := NavigationMesh.new()
+	strip.vertices = PackedVector3Array([Vector3(-HALF, 0.1, 0), Vector3(HALF, 0.1, 0), Vector3(HALF, climb + 0.1, length), Vector3(-HALF, climb + 0.1, length)])
+	strip.add_polygon(PackedInt32Array([0, 1, 2, 3]))
+	var region := NavigationRegion3D.new()
+	region.name = "Way"
+	region.navigation_mesh = strip
+	way.add_child(region)
+	for outer: bool in [false, true]:
+		for step in STEPS:
+			var link := NavigationLink3D.new()
+			var end := Vector3(0, (climb if outer else 0.0) + 0.1, length if outer else 0.0)
+			link.start_position = end
+			link.end_position = end + Vector3(0, 0, step if outer else -step)
+			way.add_child(link)
+
+func _build_room(data: Dictionary, plan: Dictionary) -> void:
+	var middle := Rect2(data.rect).get_center()
+	var at := Vector3(middle.x, data.level * StationLayout.RISE, middle.y)
+	var room: PoiRoom
+	if data.purpose == &"dispatch":
+		room = DISPATCH.instantiate()
+		var side: int = data.doors[0].side
+		room.rotation.y = [PI, PI * 0.5, 0.0, -PI * 0.5][side]
+		at += room.basis * Vector3(0, 0, data.rect.size.x * 0.5 - room.footprint.y * 0.5)
+		_dispatch = room
+	else:
+		room = Room.new()
+		var large: bool = data.rect.get_area() >= LARGE and mini(data.rect.size.x, data.rect.size.y) >= 12
+		room.assemble(data, "_large" if large and data.purpose != &"reception" else "")
+	room.name = data.id
+	_place(room, at, data.torn)
+	rooms.append(room)
+	layout.rooms.append({"id": data.id, "definition": str(room.room_id), "content_version": 1})
+	if room == _dispatch: return
+	_furnish(room, data, plan)
+	if data.torn:
+		var bites: Array[Dictionary] = []
+		bites.assign(plan.ruin.bites)
+		room.tear(bites, at, data.level)
+	for index in data.doors.size():
+		var door: Dictionary = data.doors[index]
+		if not door.leaf: continue
+		var angle := -PI * 0.5 * int(door.side)
+		var half := room.footprint * 0.5
+		var pose := Transform3D(Basis(Vector3.UP, angle), Vector3.ZERO)
+		pose.origin = pose.basis * Vector3(door.at, 0, -(half.y if int(door.side) % 2 == 0 else half.x))
+		_hang(room, pose, StationLayout.DOOR, ("leaf:%d:%s" % [plan.seed, data.id]).hash() % 3 == 0)
+
+func _place(room: PoiRoom, at: Vector3, torn: bool, deep := 0.0) -> void:
+	room.position = at
+	add_child(room)
+	if not torn and deep == 0.0: _keep_out_fog(room)
+	var size := Vector3(room.footprint.x, room.clear_height, deep if deep > 0.0 else room.footprint.y)
+	var box := room.transform * AABB(Vector3(-size.x * 0.5, 0, 0 if room.get_script() == Passage else -size.z * 0.5), size)
+	_boxes.append(box)
+	_bounds = box if _bounds.size == Vector3.ZERO else _bounds.merge(box)
+	_shown.append({"node": room, "low": box.position.y, "high": box.end.y, "torn": torn, "always": torn or deep > 0.0})
+	if not torn: _shade(room, size)
+
+func _hang(room: PoiRoom, pose: Transform3D, opening: Vector2, ajar: bool) -> StationDoor:
+	var door := StationDoor.new()
+	door.name = "Door%d" % room.get_child_count()
+	door.setup(opening, room._material, ajar)
+	door.transform = pose
+	room.add_child(door)
+	return door
+
+## Daylight and weather end at the walls. The outdoor ambient light and the fog
+## belong to the whole world, so a probe and a fog volume take them out of the room.
+func _shade(room: PoiRoom, size: Vector3) -> void:
+	var middle := Vector3(0, size.y * 0.5, size.z * 0.5 if room.get_script() == Passage else 0.0)
+	var probe := ReflectionProbe.new()
+	probe.name = "Shade"
+	probe.position = middle
+	# A passage ends at the leaf of its door, whose far side stands in daylight.
+	probe.size = size + Vector3(0.3, 0.5, 0.0 if room.get_script() == Passage else 0.3)
+	probe.interior = true
+	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
+	probe.ambient_color = Color.BLACK
+	probe.ambient_color_energy = MegashelterInteriorLighting.AMBIENT_ENERGY
+	probe.intensity = 0.0
+	probe.cull_mask = 0
+	probe.blend_distance = 0.02
+	# The dark adaptation compares with a view of everything lit, which has to keep its light.
+	probe.layers = NightVisionEffect.LIGHT_LAYER
+	room.add_child(probe)
+	if not ForestFog.supported(): return
+	var air := FogVolume.new()
+	air.name = "ClearAir"
+	air.position = middle
+	air.size = size + Vector3(0.2, 0.2, 0.2)
+	var clear := FogMaterial.new()
+	clear.density = -1.0
+	clear.edge_fade = 0.01
+	air.material = clear
+	room.add_child(air)
+
+## The distance fog would lay a grey veil over the far end of a dark hall.
+func _keep_out_fog(room: Node3D) -> void:
+	for visual: MeshInstance3D in room.find_children("*", "MeshInstance3D", true, false):
+		if visual.material_override != null:
+			visual.material_override = _dry(visual.material_override)
+			continue
+		if visual.mesh == null: continue
+		for surface in visual.mesh.get_surface_count():
+			var own := visual.get_surface_override_material(surface)
+			var material := own if own != null else visual.mesh.surface_get_material(surface)
+			if material != null: visual.set_surface_override_material(surface, _dry(material))
+
+## The machines hold on to the materials they made, so those change where they are.
+## The RV wears some of the imported ones, which are copied.
+func _clear_fog(room: Node3D, chunk: ChunkGenerator) -> void:
+	for visual: MeshInstance3D in room.find_children("*", "MeshInstance3D", true, false):
+		if visual.mesh == null: continue
+		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
+		for surface in visual.mesh.get_surface_count():
+			var material := visual.get_active_material(surface)
+			if material == null: continue
+			if not material.resource_path.is_empty():
+				if visual.material_override != null: visual.material_override = _dry(material)
+				else: visual.set_surface_override_material(surface, _dry(material))
+			elif material is BaseMaterial3D: material.disable_fog = true
+			elif material is ShaderMaterial and not "fog_disabled" in material.shader.code and not _dried.values().has(material.shader):
+				material.shader = _dry_shader(material.shader)
+
+func _dry(material: Material) -> Material:
+	if _indoor.has(material): return _indoor[material]
+	var copy := material
+	if material is BaseMaterial3D and not material.disable_fog:
+		copy = material.duplicate()
+		copy.disable_fog = true
+	elif material is ShaderMaterial and not "fog_disabled" in material.shader.code:
+		copy = material.duplicate()
+		copy.shader = _dry_shader(material.shader)
+	_indoor[material] = copy
+	_indoor[copy] = copy
+	return copy
+
+static func _dry_shader(shader: Shader) -> Shader:
+	_guard.lock()
+	if not _dried.has(shader):
+		var made := Shader.new()
+		made.code = shader.code.replace("shader_type spatial;", "shader_type spatial;\nrender_mode fog_disabled;")
+		_dried[shader] = made
+	var result: Shader = _dried[shader]
+	_guard.unlock()
+	return result
+
+func _furnish(room: PoiRoom, data: Dictionary, plan: Dictionary) -> void:
+	var furnished: Dictionary = _camp.ROOMS
+	if not furnished.has(room.room_id): return
+	var geometry := Rules.room_geometry(room)
+	var set_of: Dictionary = furnished[room.room_id].duplicate()
+	# The real outline gives every room its own walls, so no row may insist on fitting.
+	set_of.extras = set_of.rows + set_of.extras
+	set_of.extra_count = set_of.extra_count + Vector2i.ONE * set_of.rows.size()
+	set_of.rows = []
+	Furniture.arrange(room, set_of, "station-furniture-v1:%d:%s" % [plan.seed, data.id], geometry)
+	room.set_meta(&"geometry", geometry)
+	if not data.torn: _keep_out_fog(room)
+
+# --- Supplies ------------------------------------------------------------------
+
+## Loose supplies lie on shelves, tables and the floor. They are spawned once per
+## tile with the roadside loot, never again after a rebake.
+func _stock(plan: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("station-stock:v1:%d" % plan.seed).hash()
+	var eligible: Array[PoiRoom] = []
+	var area := 0.0
+	for index in rooms.size():
+		var room := rooms[index]
+		if not room.has_meta(&"geometry") or places.rooms[index].torn or str(room.room_id).begins_with("common_hall") or room.room_id == &"reception": continue
+		eligible.append(room)
+		area += room.footprint.x * room.footprint.y
+		if room.function_id == "services" and goods.is_empty(): _lay(room, _content.fixed_item, rng, true)
+	if eligible.is_empty(): return
+	var budget := area / _content.area_per_supply * Difficulty.loot_scale() * (1.0 if plan.ruin.is_empty() else RUIN_SUPPLIES)
+	var tables := _content.guaranteed_tables.duplicate()
+	for slot in maxi(roundi(budget) - tables.size(), 0): tables.append(_content.loot_tables[slot % _content.loot_tables.size()])
+	var start := rng.randi_range(0, eligible.size() - 1)
+	for slot in tables.size(): _lay(eligible[(start + slot) % eligible.size()], tables[slot].roll(rng), rng, false)
+	for room in eligible: room.remove_meta(&"geometry")
+
+func _lay(room: PoiRoom, scene: PackedScene, rng: RandomNumberGenerator, on_floor: bool) -> void:
+	var item := scene.instantiate() as Item
+	var rest := Placement.resting_basis(item)
+	var bounds := Transform3D(rest, Vector3.ZERO) * item.get_placement_bounds()
+	var large := item.definition.is_large if item.definition != null else item.is_large
+	item.free()
+	var geometry: Rules.RoomGeometry = room.get_meta(&"geometry")
+	var pose: Variant = null
+	if not on_floor and not large and scene.resource_path not in ScavengeLoot.BULKY_SALVAGE:
+		var slots := Rules.loot_slots(room)
+		while pose == null and not slots.is_empty():
+			var slot: Rules.LootSlot = slots.pop_at(rng.randi_range(0, slots.size() - 1))
+			if slot.furniture.has_meta(StringName("taken_%d" % slot.index)) or not (slot.max_size - bounds.size).sign().min_axis_index() >= 0: continue
+			if slot.max_size.x < bounds.size.x or slot.max_size.y < bounds.size.y or slot.max_size.z < bounds.size.z: continue
+			slot.furniture.set_meta(StringName("taken_%d" % slot.index), true)
+			pose = slot.pose * Transform3D(Basis.IDENTITY, Vector3(-bounds.get_center().x, 0.01 - bounds.position.y, -bounds.get_center().z))
+	for attempt in 40:
+		if pose != null: break
+		var reach := room.footprint * 0.5 - Vector2.ONE * 1.1
+		var at := Vector3(rng.randf_range(-reach.x, reach.x), 0.02 - bounds.position.y, rng.randf_range(-reach.y, reach.y))
+		var box := AABB(bounds.position + at, bounds.size).grow(0.08)
+		box.position.y += 0.1
+		if geometry.obstacles.any(func(other: AABB) -> bool: return other.intersects(box)): continue
+		pose = Transform3D(Basis.IDENTITY, at)
+		geometry.obstacles.append(box)
+	if pose != null: goods.append({"scene": scene.resource_path, "transform": room.transform * pose * Transform3D(rest, Vector3.ZERO)})
+
+func loot() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for index in goods.size():
+		result.append({"scene": goods[index].scene, "id": "%s:floor-stock:%d" % [instance_id, index], "transform": global_transform * goods[index].transform})
+	return result
+
+# --- In the world ----------------------------------------------------------------
+
+## The floors the actor stands in, or null outdoors, on the roof and in the ruin.
+static func enclosing(actor: Node3D) -> StationFloors:
+	if actor == null or not actor.is_inside_tree(): return null
+	for floors: StationFloors in actor.get_tree().get_nodes_in_group(&"station_floors"):
+		if WorldEntities.same_world(floors, actor) and floors.contains(actor.global_position): return floors
+	return null
+
+## The ruin's station rules ask only for the opening station, which keeps its instance.
+func is_opening_floor() -> bool:
+	return false
+
+func contains(point: Vector3) -> bool:
+	var local := to_local(point) + Vector3.UP * 0.4
+	if not _bounds.has_point(local): return false
+	for index in _boxes.size():
+		if not _shown[index].torn and _boxes[index].has_point(local): return true
+	return false
+
+## The station whose storeys or roof hold this place. Its tile keeps what lies there,
+## also where the building reaches over the seam.
+static func holding(near: Node, point: Vector3) -> StationFloors:
+	for floors: StationFloors in near.get_tree().get_nodes_in_group(&"station_floors"):
+		if WorldEntities.same_world(floors, near) and floors._bounds.grow(1.0).has_point(floors.to_local(point)): return floors
+	return null
+
+func tile() -> ChunkGenerator:
+	return get_parent().get_parent() as ChunkGenerator
+
+func _ready() -> void:
+	if moving_in: set_process(false)
+	else: open()
+
+## Call before the empty building joins the world. Rooms that come in hidden cost less.
+func move_in() -> void:
+	moving_in = true
+	for entry in _shown: entry.node.visible = entry.always
+
+func open(chunk: ChunkGenerator = null) -> void:
+	moving_in = false
+	set_process(true)
+	add_to_group(&"station_floors")
+	profile = _profile
+	instance_id = get_parent().get_meta("poi_id", "")
+	_show_near()
+	var network := DispatchNetwork.find(self)
+	if DispatchNetwork.station_of(instance_id).is_empty(): network = null
+	# A tile can come before the network's first survey. An unknown station reads as
+	# online, which would lock a battery into an abandoned one.
+	if network != null and network.dispatch == null:
+		network.changed.connect(_connect_station.bind(network), CONNECT_ONE_SHOT)
+		return
+	await _connect_station(network, chunk)
+
+func _connect_station(network: DispatchNetwork, chunk: ChunkGenerator = null) -> void:
+	var powered := network == null or network.online(instance_id)
+	var dark := MegashelterInteriorLighting.dark_room_ids(layout, profile)
+	for room in rooms:
+		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
+		MegashelterInteriorLighting.apply(room, null, room != _dispatch and (not powered or str(room.name) in dark))
+		BunkerLighting.add_faults(room, layout.seed, str(room.name))
+	for storey in _stairs:
+		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
+		MegashelterInteriorLighting.apply(storey, null, not powered)
+	_lit_stairs = powered
+	_clear_lamps()
+	if chunk != null: await chunk._pause()
+	station = RelayStation.new()
+	station.name = "RelayStation"
+	add_child(station)
+	var desk := DispatchRoom.furnish(_dispatch, DispatchRoom.mirrored(layout.seed))
+	station.setup(self, desk, network)
+	await _clear_fog(_dispatch, chunk)
+	station.wire()
+
+## The lamps change their glass as the power comes and goes.
+func _clear_lamps() -> void:
+	for tube: MeshInstance3D in find_children("LampTube*", "MeshInstance3D", true, false):
+		if tube.material_override != null: tube.material_override = _dry(tube.material_override)
+		if tube.has_meta(&"powered_material"): tube.set_meta(&"powered_material", _dry(tube.get_meta(&"powered_material")))
+
+func _process(delta: float) -> void:
+	_clock -= delta
+	if _clock > 0.0: return
+	_clock = 0.15
+	_show_near()
+
+## No window shows the rooms from outside, so they are only drawn around the camera.
+func _show_near() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var at := to_local(camera.global_position) if camera != null else Vector3.INF
+	var near := at.is_finite() and Vector2(at.x, at.z).distance_to(Vector2(clampf(at.x, _bounds.position.x, _bounds.end.x), clampf(at.z, _bounds.position.z, _bounds.end.z))) < NEAR
+	var reach := LEVELS_SEEN * StationLayout.RISE
+	for entry in _shown: entry.node.visible = entry.always or (near and at.y > entry.low - reach and at.y < entry.high + reach)
+	for mouth in _mouths: # An open door shows what lies behind it from far off.
+		if not mouth.door.open or near: continue
+		for entry in _shown:
+			if absf(entry.low - mouth.level) < 1.0: entry.node.visible = true
+
+func _physics_process(_delta: float) -> void:
+	if station == null: return
+	if not _lit_stairs and station.powered():
+		_lit_stairs = true
+		for storey in _stairs: MegashelterInteriorLighting.restore(storey, int(layout.seed))
+	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
+	var present: bool = player != null and WorldEntities.same_world(self, player) and player.get("is_player_dead") != true and contains(player.global_position)
+	if present and not _present and station.network != null:
+		station.network.arrive(instance_id)
+		# A staged scene leaves the world's own encounters out on purpose.
+		if station.network.get_parent().has_node("BlackApparitionEncounter"):
+			_visits += 1
+			_encounter = BlackApparitionEncounter.attach_interior(self, player, station.network.field(), layout.seed, _visits)
+	if not present and is_instance_valid(_encounter):
+		_encounter.queue_free()
+		_encounter = null
+	if not present and _present:
+		entities = WorldEntities.get_container(self)
+		station.leave_goods()
+	_present = present

@@ -3,7 +3,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 // Raw sections, floors, reinforcement and rubble of a ruined station.
 // COLOR: r tone, g steel, b cut by the bites, a depth into the dark interior.
 // UV2: x the floor's phase, y how far this part still reaches into the bite.
-#include "megashelter_bite.gdshaderinc"
+#include "res://world/megashelter/megashelter_bite.gdshaderinc"
+#include "res://world/megashelter/station_shell_cut.gdshaderinc"
 uniform vec4 base_color : source_color = vec4(0.57, 0.58, 0.54, 1.0);
 varying vec3 local_position;
 
@@ -26,6 +27,8 @@ void vertex() {
 
 void fragment() {
 	if (COLOR.b > 0.5 && bite_distance(local_position, UV2.x) + UV2.y < 0.0) discard;
+	// Only floors run on through a room; they reach furthest into the bites.
+	if ((COLOR.b < 0.5 || UV2.y < 0.2) && in_station_room(local_position)) discard;
 	// Fine aggregate fades out before it can shimmer in the distance.
 	float close = 1.0 - smoothstep(0.04, 0.3, length(fwidth(local_position)));
 	float dust = value_noise(local_position * 0.45);

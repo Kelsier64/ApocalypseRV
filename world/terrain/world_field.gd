@@ -136,7 +136,10 @@ func sites_near(point: Vector3, radius: float) -> Array[Dictionary]:
 	return result
 
 func grounds(site: SitePlan) -> RelayGrounds:
-	return locations.grounds(site, relay_abandoned(site.id), func(p: Vector2) -> bool: return ScatterScenery.bare_soil(self, p))
+	var result := locations.grounds(site, relay_abandoned(site.id), func(p: Vector2) -> bool: return ScatterScenery.bare_soil(self, p))
+	# The first delivery's supplies are laid out by the instanced interior.
+	if site.id == opening.id: result.plan.instanced = true
+	return result
 
 ## The relay whose clearing may hold p, or null.
 func grounds_near(p: Vector2) -> RelayGrounds:

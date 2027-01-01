@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode diffuse_burley, specular_schlick_ggx, fog_disabled;
 uniform vec4 base_color : source_color = vec4(0.5,0.5,0.45,1.0);
 uniform float finish_kind = 0.0;
 varying vec3 p;

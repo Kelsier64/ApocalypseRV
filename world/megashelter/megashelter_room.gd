@@ -68,9 +68,6 @@ func _build() -> void:
 	ceiling.material_override = _material(0)
 	_room_visuals.add_child(ceiling)
 	_collider(ceiling.position, slab.size)
-	var sides := ["north", "east", "south", "west"]
-	if function_id == "reception": sides = ["north"]
-	elif function_id == "dispatch": sides = ["south"] # The machine, the port and the sealed door take the other walls.
 	for side in 4:
 		var side_name: String = ["north", "east", "south", "west"][side]
 		var angle := -PI * 0.5 * side
@@ -78,36 +75,36 @@ func _build() -> void:
 		var depth := half.y if side % 2 == 0 else half.x
 		var pose := Transform3D(Basis(Vector3.UP, angle), Vector3.ZERO)
 		pose.origin = pose.basis * Vector3(0, 0, -depth)
-		var opening := side_name in sides
-		# The short spine's side openings are offset toward its far end so
-		# the largest lateral rooms meet the hall without intersecting it.
-		var offset := 2.0 * (-1 if side == 1 else 1) if function_id == "service_spine" and side % 2 == 1 else 0.0
-		_wall(pose, span, opening, offset, side)
-		if opening:
+		var openings := _openings(side)
+		_wall(pose, span, openings, side)
+		for index in openings.size():
+			var middle: float = openings[index].get_center().x
+			var size: Vector2 = openings[index].size
+			var tag := "" if index == 0 else "_%d" % index
 			var socket := PoiDoorSocket.new()
-			socket.name = side_name.capitalize()
-			socket.socket_id = StringName(side_name)
+			socket.name = side_name.capitalize() + tag
+			socket.socket_id = StringName(side_name + tag)
 			socket.interface_type = &"shelter_280"
-			socket.opening = Vector2(2.8, 3.0)
-			socket.transform = pose * Transform3D(Basis.IDENTITY, Vector3(offset, 0, 0))
+			socket.opening = size
+			socket.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle, 0, 0))
 			get_node("DoorSockets").add_child(socket)
-			for x in [-1.49, 1.49]:
+			for x in [-size.x * 0.5 - 0.09, size.x * 0.5 + 0.09]:
 				var trim := MeshInstance3D.new()
-				trim.name = "DoorTrim_%d_%s" % [side, str(x)]
+				trim.name = "DoorTrim_%d_%s%s" % [side, str(x), tag]
 				var mesh := BoxMesh.new()
-				mesh.size = Vector3(0.16, 3.12, 0.34)
+				mesh.size = Vector3(0.16, size.y + 0.12, 0.34)
 				trim.mesh = mesh
 				trim.material_override = _material(2)
-				trim.transform = pose * Transform3D(Basis.IDENTITY, Vector3(offset + x, 1.56, 0.19))
+				trim.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle + x, size.y * 0.5 + 0.06, 0.19))
 				_room_visuals.add_child(trim)
 				socket.frame_nodes.append(socket.get_path_to(trim))
 			var lintel := MeshInstance3D.new()
-			lintel.name = "DoorHeader_%d" % side
+			lintel.name = "DoorHeader_%d%s" % [side, tag]
 			var header := BoxMesh.new()
-			header.size = Vector3(3.14, 0.17, 0.34)
+			header.size = Vector3(size.x + 0.34, 0.17, 0.34)
 			lintel.mesh = header
 			lintel.material_override = _material(2)
-			lintel.transform = pose * Transform3D(Basis.IDENTITY, Vector3(offset, 3.08, 0.19))
+			lintel.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle, size.y + 0.08, 0.19))
 			_room_visuals.add_child(lintel)
 			socket.frame_nodes.append(socket.get_path_to(lintel))
 		if function_id != "reception" or side != 2: _detail_wall(pose, span, side)
@@ -147,17 +144,31 @@ func _build() -> void:
 		get_node("Walkway").add_child(pedestrian)
 	_batches.clear()
 
-func _wall(pose: Transform3D, span: float, opening: bool, offset: float, side: int) -> void:
+## Doorways in a wall as seen from inside, from left to right: x from its middle, y from the floor.
+func _openings(side: int) -> Array[Rect2]:
+	match function_id:
+		"reception":
+			if side != 0: return []
+		"dispatch": # The machine, the port and the sealed door take the other walls.
+			if side != 2: return []
+	# The short spine's side openings are offset toward its far end so
+	# the largest lateral rooms meet the hall without intersecting it.
+	var offset := 2.0 * (-1 if side == 1 else 1) if function_id == "service_spine" and side % 2 == 1 else 0.0
+	return [Rect2(offset - 1.4, 0, 2.8, 3.0)]
+
+func _wall(pose: Transform3D, span: float, openings: Array[Rect2], side: int) -> void:
 	var pieces: Array[Vector3] = []
 	var centres: Array[Vector3] = []
-	if opening:
-		var left := span * 0.5 + offset - 1.4
-		var right := span * 0.5 - offset - 1.4
-		pieces.assign([Vector3(left, clear_height, 0.24), Vector3(right, clear_height, 0.24), Vector3(2.8, clear_height - 3, 0.24)])
-		centres.assign([Vector3(-span*0.5 + left*0.5, clear_height*0.5, 0.12), Vector3(span*0.5 - right*0.5, clear_height*0.5, 0.12), Vector3(offset, (clear_height + 3)*0.5, 0.12)])
-	else:
-		pieces.append(Vector3(span, clear_height, 0.24))
-		centres.append(Vector3(0, clear_height * 0.5, 0.12))
+	var from := -span * 0.5
+	for opening in openings:
+		pieces.append(Vector3(opening.position.x - from, clear_height, 0.24))
+		centres.append(Vector3((from + opening.position.x) * 0.5, clear_height * 0.5, 0.12))
+		from = opening.end.x
+	pieces.append(Vector3(span * 0.5 - from, clear_height, 0.24))
+	centres.append(Vector3((from + span * 0.5) * 0.5, clear_height * 0.5, 0.12))
+	for opening in openings:
+		pieces.append(Vector3(opening.size.x, clear_height - opening.size.y, 0.24))
+		centres.append(Vector3(opening.get_center().x, (clear_height + opening.size.y) * 0.5, 0.12))
 	var damage := Rect2()
 	if _damaged_side(side) and span >= 7:
 		damage = Rect2(Vector2(span*0.5 - 2.45, 0.2), Vector2(1.6, 1.05))
@@ -267,9 +278,7 @@ func _ceiling_services() -> void:
 			for zz in [-0.32, 0.32]:
 				FITTINGS.pipe(flange, Vector3(x-0.045, clear_height-0.5+y, z+zz), Vector3(x+0.045, clear_height-0.5+y, z+zz), 0.025)
 		_append_pieces(Transform3D.IDENTITY, flange)
-	var positions: Array[Vector3] = [Vector3(0, clear_height - 0.27, 0)]
-	if footprint.x > 12.0: positions.assign([Vector3(-footprint.x*0.25, clear_height - 0.27, 0), Vector3(footprint.x*0.25, clear_height - 0.27, 0)])
-	if function_id == "dispatch": positions.clear() # The network hung its own lamp there.
+	var positions := _lamp_positions()
 	for i in positions.size():
 		var at: Vector3 = positions[i]
 		_piece(at, Vector3(1.7, 0.14, 0.42), 2)
@@ -300,35 +309,51 @@ func _ceiling_services() -> void:
 		light.shadow_enabled = true
 		_room_visuals.add_child(light)
 
+func _lamp_positions() -> Array[Vector3]:
+	if function_id == "dispatch": return [] # The network hung its own lamp there.
+	if footprint.x > 12.0: return [Vector3(-footprint.x*0.25, clear_height - 0.27, 0), Vector3(footprint.x*0.25, clear_height - 0.27, 0)]
+	return [Vector3(0, clear_height - 0.27, 0)]
+
 ## Only what is built into the room. MegashelterRoomFurniture brings in the rest by seed.
 func _furniture() -> void:
 	var hx := footprint.x * 0.5
 	var hz := footprint.y * 0.5
 	match function_id:
 		"reception":
-			_table(Vector3(-hx + 1.4, 0, -0.9), Vector2(1.5, 3.0))
+			if _fits(_desk()): _table(Vector3(-hx + 1.4, 0, -0.9), Vector2(1.5, 3.0))
 			_entrance_doors()
 		"common_hall":
-			for x in [-hx + 1.1, hx - 1.1]: _bench(Vector3(x, 0, hz - 3.5))
+			for x in [-hx + 1.1, hx - 1.1]:
+				if _fits(AABB(Vector3(x - 0.4, 0, hz - 4.6), Vector3(0.8, 1.0, 2.2))): _bench(Vector3(x, 0, hz - 3.5))
 			# Structural aisle uses four piers, with a broad clear central route.
 			for x in [-hx * 0.5, hx * 0.5]:
 				for z in [-hz * 0.5, hz * 0.5]:
 					_piece(Vector3(x, clear_height*0.5, z), Vector3(0.72, clear_height, 0.72), 0, "bevel", true)
 		"canteen":
-			_table(Vector3(hx - 1.1, 0, -hz + 2.1), Vector2(1.2, 2.8))
+			if _fits(_counter()): _table(Vector3(hx - 1.1, 0, -hz + 2.1), Vector2(1.2, 2.8))
 		"sanitary":
-			for z in _bays(1.6, 1.7):
+			for z in _bays(1.6, 1.7, 3):
 				_append_pieces(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.8, 0, z)), FITTINGS.sink())
 				_collider(Vector3(-hx+0.8, 0.5, z), Vector3(0.8, 1, 1.0))
-			for z in _bays(0.9, STALL):
+			for z in _bays(0.9, STALL, 1):
 				_box(Vector3(hx - 1.7, 1.15, z), Vector3(2.6, 2.3, 0.08), 1, true)
 				_fit(AABB(Vector3(hx - 3.0, 0, z - 0.04), Vector3(2.6, 2.3, 0.08)))
-			for z in _bays(0.9 + STALL*0.5, STALL):
+			for z in _bays(0.9 + STALL*0.5, STALL, 1):
 				_append_pieces(Transform3D(Basis(Vector3.UP, -PI*0.5), Vector3(hx-0.9, 0, z)), FITTINGS.toilet())
 				_collider(Vector3(hx-0.9, 0.5, z), Vector3(0.8, 1, 0.6))
 
+## Whether something fixed can stand here. Rooms with doorways in other places say no.
+func _fits(_box: AABB) -> bool:
+	return true
+
+func _desk() -> AABB:
+	return AABB(Vector3(-footprint.x*0.5 + 0.65, 0, -2.4), Vector3(1.6, 1.0, 3.0))
+
+func _counter() -> AABB:
+	return AABB(Vector3(footprint.x*0.5 - 1.75, 0, -footprint.y*0.5 + 0.7), Vector3(1.3, 1.0, 2.9))
+
 ## Positions along a side wall on both sides of its doorway, starting at the corners.
-func _bays(from_corner: float, pitch: float) -> Array[float]:
+func _bays(from_corner: float, pitch: float, _side: int) -> Array[float]:
 	var bays: Array[float] = []
 	var z := footprint.y*0.5 - from_corner
 	while z > 2.0:
@@ -342,11 +367,12 @@ func _function_details() -> void:
 	match function_id:
 		"reception":
 			# An abandoned registration desk: drawers, files and a few curled sheets.
-			for z in [-1.6, -0.75]:
+			for z in [-1.6, -0.75] if _fits(_desk()) else []:
 				_piece(Vector3(-hx+2.16, 0.65, z), Vector3(0.035, 0.26, 0.7), 1, "bevel")
 				_piece(Vector3(-hx+2.2, 0.65, z), Vector3(0.06, 0.025, 0.2), 2)
-			_papers(Vector3(-hx+1.5, 0.915, -1.4), 3)
-			_piece(Vector3(-hx+1.5, 0.94, -0.3), Vector3(0.34, 0.035, 0.26), 5, "bevel")
+			if _fits(_desk()):
+				_papers(Vector3(-hx+1.5, 0.915, -1.4), 3)
+				_piece(Vector3(-hx+1.5, 0.94, -0.3), Vector3(0.34, 0.035, 0.26), 5, "bevel")
 			_notice_board(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.29, 2.05, 0.5)))
 		"common_hall":
 			_notice_board(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.29, 1.8, -hz+3.0)))
@@ -369,6 +395,7 @@ func _function_details() -> void:
 			_append_pieces(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.29, 1.45, -hz+2.35)), services)
 		"canteen":
 			# Simple serving counter front, inset doors and a worn draining surface.
+			if not _fits(_counter()): return
 			var x := hx-1.1
 			for z in [-hz+1.25,-hz+2.5]:
 				_piece(Vector3(x-0.52,0.49,z), Vector3(0.06,0.62,1.1),1,"bevel")
@@ -392,18 +419,19 @@ func _function_details() -> void:
 			var tiled := hz - 2.2
 			for side: float in [-1.0, 1.0]:
 				var middle := side*(1.65 + tiled*0.5)
+				if not _fits(AABB(Vector3(-hx+0.25, 0.2, middle - tiled*0.5), Vector3(0.05, 1.7, tiled))): continue
 				_box(Vector3(-hx+0.265,1.05,middle),Vector3(0.035,1.7,tiled),3)
 				var joints := roundi(tiled/0.95)
 				for i in joints + 1:
 					_box(Vector3(-hx+0.287,1.05,middle+(float(i)/joints-0.5)*(tiled-0.05)),Vector3(0.012,1.7,0.012),4)
 				for y in [0.63,1.05,1.48]: _box(Vector3(-hx+0.287,y,middle),Vector3(0.012,0.01,tiled),4)
 				_grate(Vector3(-hx+1.4,0.012,side*(hz-2.5)),Vector2(0.35,1.7))
-			for z in _bays(1.6, 1.7):
+			for z in _bays(1.6, 1.7, 3):
 				var frame: Array[Dictionary] = []
 				FITTINGS._plate(frame,Vector3.ZERO,Vector2(0.69,0.58))
 				FITTINGS._part(frame,Vector3(0,0,0.025),Vector3(0.59,0.48,0.015),4,"box")
 				_append_pieces(Transform3D(Basis(Vector3.UP,PI*0.5),Vector3(-hx+0.3,1.66,z)),frame)
-			for z in _bays(0.9 + STALL, STALL):
+			for z in _bays(0.9 + STALL, STALL, 1):
 				var roll: Array[Dictionary] = []
 				FITTINGS.pipe(roll,Vector3(-0.12,0,0.1),Vector3(0.12,0,0.1),0.025)
 				FITTINGS._part(roll,Vector3(0,0,0.1),Vector3(0.18,0.15,0.15),6,"cylinder")
@@ -418,6 +446,7 @@ func _papers(at: Vector3, count: int) -> void:
 		_piece_local(pose,Vector3(0.02,0.004,-0.025),Vector3(0.15,0.003,0.006),4)
 
 func _notice_board(pose: Transform3D) -> void:
+	if not _fits(pose * AABB(Vector3(-0.85, -0.5, -0.05), Vector3(1.7, 1.0, 0.1))): return
 	_piece_local(pose,Vector3.ZERO,Vector3(1.65,0.96,0.055),2,"bevel")
 	_piece_local(pose,Vector3(0,0,0.033),Vector3(1.52,0.83,0.018),5)
 	for i in 3:

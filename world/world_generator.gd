@@ -244,7 +244,10 @@ func _spawn_chunk(key: Vector2i, gradual: bool = false, defer_actors: bool = fal
 	active_chunks.append({"node": chunk, "key": key, "bounds": layout.rect(key, profile)})
 	active_chunks.sort_custom(func(a, b): return a.key < b.key)
 	_activate_walk_in_sites()
-	if not restoring_entities and not chunk.actors_deferred: restore_dormant_items(key)
+	if not restoring_entities and not chunk.actors_deferred:
+		# A station brings back dozens of items; they get a frame of their own.
+		if gradual and dormant_items.has(key): await get_tree().process_frame
+		restore_dormant_items(key)
 	var build_ms := chunk.build_ms
 	var max_slice_ms := chunk.max_slice_ms
 	generation_times.append(build_ms)
@@ -267,11 +270,15 @@ func _despawn_entities_behind(anchor: Vector3) -> void:
 		for child in container.get_children():
 			# Monsters already use the symmetric current-position policy above.
 			if child is Monster: continue
-			if child is Node3D and layout.at(child.global_position, profile) not in _wanted and not _in_loaded_walk_in(child.global_position):
+			if child is Node3D and layout.at(child.global_position, profile) not in _wanted and not _in_loaded_walk_in(child.global_position) and not _in_station(child.global_position):
 				if child is Item:
 					retiring.append(child)
 				else: child.queue_free()
 		_store_items(retiring)
+
+func _in_station(point: Vector3) -> bool:
+	var floors := StationFloors.holding(self, point)
+	return floors != null and floors.tile() != null
 
 func _in_loaded_walk_in(point: Vector3) -> bool:
 	for entry in active_chunks:
@@ -299,10 +306,12 @@ func retire_chunk(entry: Dictionary) -> void:
 	if not entry.node.navigation_ready or entry.node.charge_navigation_baking: return
 	for site in entry.node.sites:
 		if site.kind == "walk_in": WalkInSites.deactivate(self, site)
+	entry.node.lay_out_goods()
 	var retiring: Array = []
 	var container := WorldEntities.get_container(self)
 	for actor in container.get_children():
-		if not actor is Item or _in_loaded_walk_in(actor.global_position): continue
+		if not actor is Item: continue
+		if not _in_station(actor.global_position) and _in_loaded_walk_in(actor.global_position): continue
 		if _item_key(actor) == entry.key: retiring.append(actor)
 	_store_items(retiring)
 	var start_run := get_parent().get_node_or_null("StartRun") as StartRun
@@ -325,6 +334,9 @@ func _item_key(item: Item) -> Vector2i:
 			while ancestor != null and ancestor != self:
 				if ancestor is ChunkGenerator: return ancestor.key
 				ancestor = ancestor.get_parent()
+	# The floors of a station come with its own tile, also those beyond the seam.
+	var floors := StationFloors.holding(self, position)
+	if floors != null and floors.tile() != null: return floors.tile().key
 	return layout.at(position, profile)
 
 func _store_items(actors: Array) -> void:

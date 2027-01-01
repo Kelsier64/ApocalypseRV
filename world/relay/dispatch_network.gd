@@ -406,6 +406,7 @@ func _pay_sign_on(delta: float) -> void:
 	for id: String in _owed.keys():
 		var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
 		if player == null or building == null or not WorldEntities.same_world(building, player) or building.call("calling_out"): continue
+		if building is ModularMegashelter and building.floors != null and building.floors.contains(player.global_position): continue
 		_owed[id] -= delta
 		if _owed[id] > 0.0: continue
 		_owed.erase(id)

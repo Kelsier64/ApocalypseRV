@@ -1,0 +1,160 @@
+extends SceneTree
+## Real floors of a relay station: layout, routes, supplies, doors, daylight and breaks.
+const Wait := preload("res://tests/support/test_wait.gd")
+const FRONT := Vector3(-3.85, 0.1, 34) ## In the front yard, before the pedestrian door.
+
+var failures: Array[String] = []
+
+func _init() -> void: run.call_deferred()
+
+func check(ok: bool, message: String) -> void:
+	if not ok: failures.append(message)
+
+func run() -> void:
+	var torn_seeds: Array[int] = []
+	var outlines := {}
+	for x in 24:
+		var chosen := MegashelterPlan.seed_for(100 + x * 7, MegashelterPlan.FAMILIES.find(&"flak"))
+		outlines[_outline(chosen, false)] = true
+		_outline(chosen, true)
+		if not StationLayout.of(MegashelterPlan.generate(chosen, null, -1, true)).torn.is_empty(): torn_seeds.append(chosen)
+	check(outlines.size() > 20, "Stations of one family differ inside from seed to seed")
+	check(torn_seeds.size() > 12, "Most heavy ruins have storeys open to the sky")
+	_check_other_stations()
+	_check_supplies(torn_seeds[0])
+	for index in 2: await _check_station(MegashelterPlan.seed_for(100 + index * 7, MegashelterPlan.FAMILIES.find(&"flak")), false)
+	for index in 2: await _check_station(torn_seeds[index], true)
+	for failure in failures: push_error("FAIL: " + failure)
+	if failures.is_empty(): print("PASS: relay floors: layout, routes, supplies, doors, daylight and breaks")
+	quit(int(not failures.is_empty()))
+
+## Checks one layout and returns what makes it different.
+func _outline(chosen: int, ruined: bool) -> String:
+	var plan := MegashelterPlan.generate(chosen, null, -1, ruined)
+	var places := StationLayout.of(plan)
+	var again := StationLayout.of(MegashelterPlan.generate(chosen, null, -1, ruined))
+	var label := "Station %d%s: " % [chosen, " in ruins" if ruined else ""]
+	check(places.rooms == again.rooms and places.solids == again.solids and places.passages == again.passages, label + "the seed reproduces its rooms and shell")
+	var storeys := {}
+	var purposes := {}
+	for room in places.rooms:
+		storeys[room.level] = storeys.get(room.level, 0) + 1
+		purposes[room.purpose] = true
+		check(not room.doors.is_empty(), label + "%s has a door" % room.id)
+		for other in places.rooms:
+			check(other == room or other.level != room.level or not room.rect.intersects(other.rect), label + "%s and %s do not overlap" % [room.id, other.id])
+		check(room.torn == (room.level in places.torn), label + "only the storeys at the break are open")
+	check(purposes.has(&"dispatch") and places.rooms.any(func(room: Dictionary) -> bool: return room.level == 0 and str(room.purpose).begins_with("common_hall")), label + "the ground floor keeps its hall and its dispatch room")
+	var upper := storeys.keys().filter(func(level: int) -> bool: return level > 0)
+	check(upper.size() >= 2 and upper.size() <= 4 + places.torn.size(), label + "two to four storeys can be entered above, plus the break")
+	for level in upper: check(storeys[level] <= 4, label + "storey %d stays a few large rooms" % level)
+	for level in places.torn: check(level <= places.exit_level and level in upper, label + "the break is reached from the stairs")
+	if not ruined: check(places.torn.is_empty() and places.passages.size() == 2, label + "an intact station leads to its roof")
+	check(places.cuts().size() <= 32, label + "the shell shader has room for every cut")
+	return str(places.rooms.map(func(room: Dictionary) -> Array: return [room.purpose, room.level, room.rect]))
+
+## Other families and the opening station keep the instanced ground floor.
+func _check_other_stations() -> void:
+	for family in MegashelterPlan.FAMILIES.size():
+		var plan := MegashelterPlan.generate(MegashelterPlan.seed_for(5, family))
+		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] == &"flak"), "Only flak towers have real floors so far")
+		plan.instanced = true
+		check(StationLayout.of(plan) == null, "The opening station keeps its instance")
+
+func _check_supplies(chosen: int) -> void:
+	var counts: Array[int] = []
+	for ruined in [false, true]:
+		var made: Array = []
+		for round in 2:
+			var floors := StationFloors.prepare(MegashelterPlan.generate(chosen, null, -1, ruined))
+			made.append(floors.goods.duplicate(true))
+			floors.free()
+		check(made[0] == made[1], "Supplies of a station repeat with its seed")
+		counts.append(made[0].size())
+	check(counts.min() > 0, "Every station holds supplies")
+
+func _check_station(chosen: int, ruined: bool) -> void:
+	var label := "Station %d%s: " % [chosen, " in ruins" if ruined else ""]
+	var plan := MegashelterPlan.generate(chosen, null, -1, ruined)
+	var places := StationLayout.of(plan)
+	var station := POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": chosen, "exterior_plan": plan}) as ModularMegashelter
+	root.add_child(station)
+	var yard := StaticBody3D.new()
+	var ground := CollisionShape3D.new()
+	ground.shape = BoxShape3D.new()
+	ground.shape.size = Vector3(30, 1, 30)
+	ground.position = Vector3(0, -0.5, 40)
+	yard.add_child(ground)
+	station.add_child(yard)
+	for frame in 3: await physics_frame
+	_check_doors(station, label)
+	_check_shelter(station, places, label)
+	var leaves := station.floors.find_children("Leaf", "CollisionObject3D", true, false)
+	for leaf: CollisionObject3D in leaves: leaf.collision_layer = 0
+	var mesh := NavigationMesh.new()
+	mesh.agent_radius = 0.5
+	mesh.agent_height = 2.0
+	mesh.agent_max_climb = 0.25
+	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	mesh.geometry_collision_mask = 1
+	var source := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(mesh, source, station)
+	NavigationServer3D.bake_from_source_geometry_data(mesh, source)
+	var region := NavigationRegion3D.new()
+	region.navigation_mesh = mesh
+	station.add_child(region)
+	var map := region.get_navigation_map()
+	check(await Wait.until(self, func() -> bool: return NavigationServer3D.map_get_closest_point(map, FRONT).distance_to(FRONT) < 1.0, 20000, true), label + "the navigation is ready")
+	var goals := {"the steel door": station.get_node("ReturnPoint").position}
+	for room in places.rooms:
+		var middle := Rect2(room.rect).get_center()
+		goals[room.id] = Vector3(middle.x, room.level * StationLayout.RISE + 0.1, middle.y)
+	if places.torn.is_empty(): goals["the roof"] = Vector3(Rect2(places.shaft).get_center().x, places.exit_level * StationLayout.RISE + 0.3, places.shaft.end.y + 8)
+	for goal in goals:
+		for back in [false, true]: # Nobody is trapped up there either.
+			var from: Vector3 = goals[goal] if back else FRONT
+			var to: Vector3 = FRONT if back else goals[goal]
+			var wanted := NavigationServer3D.map_get_closest_point(map, to)
+			var path := NavigationServer3D.map_get_path(map, from, to, true)
+			check(not path.is_empty() and path[-1].distance_to(wanted) < 2.0 and absf(path[-1].y - to.y) < 1.2, label + "a way leads %s %s" % ["back from" if back else "to", goal])
+	if not places.torn.is_empty(): _check_collapse(station, places, map, label)
+	station.free()
+	for frame in 8: await physics_frame
+
+func _check_doors(station: ModularMegashelter, label: String) -> void:
+	var space := root.get_world_3d().direct_space_state
+	var doors := station.floors.find_children("*", "StationDoor", true, false)
+	check(doors.size() > 3, label + "rooms can be shut")
+	for door: StationDoor in doors:
+		var middle := door.to_global(Vector3(0.15, 1.2, 0))
+		var ray := PhysicsRayQueryParameters3D.create(middle + door.global_basis.z * 0.6, middle - door.global_basis.z * 0.6)
+		check(space.intersect_ray(ray).is_empty() == door.open, label + "a shut door blocks the way and an open one does not")
+
+## Rooms and stairs are indoors. The roof and the break are not.
+func _check_shelter(station: ModularMegashelter, places: StationLayout, label: String) -> void:
+	for room in places.rooms:
+		var middle := Rect2(room.rect).get_center()
+		check(station.floors.contains(Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)) == (not room.torn), label + "%s is %s" % [room.id, "open to the sky" if room.torn else "indoors"])
+		check(StationFloors.holding(station, Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)) == station.floors, label + "what lies in %s belongs to the station" % room.id)
+	check(not station.floors.contains(FRONT), label + "the front yard is outdoors")
+	check(StationFloors.holding(station, FRONT + Vector3(0, 0, 30)) == null, label + "what lies on the road belongs to its own tile")
+
+## The collapse stopped on the lowest open floor, so a fall ends where a way leads back.
+func _check_collapse(station: ModularMegashelter, places: StationLayout, map: RID, label: String) -> void:
+	var bite: Dictionary = station.exterior_plan.ruin.bites[0]
+	var base := places.torn[0] * StationLayout.RISE + StationLayout.LIFT
+	check(is_equal_approx(bite.floor, base), label + "the collapse ends on the lowest open floor")
+	var space := root.get_world_3d().direct_space_state
+	var back := 0
+	var lost := 0
+	for x in range(floori(bite.at.x - bite.size.x), ceili(bite.at.x + bite.size.x)):
+		for z in range(floori(bite.at.z - bite.size.z), ceili(bite.at.z + bite.size.z)):
+			var top := Vector3(x + 0.5, base + 1.2, z + 0.5)
+			if MegashelterRuin.distance([bite] as Array[Dictionary], top) > 0.0: continue
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 30.0))
+			if hit.is_empty() or hit.normal.y < 0.7: continue
+			var path := NavigationServer3D.map_get_path(map, hit.position, FRONT, true)
+			if not path.is_empty() and path[-1].distance_to(FRONT) < 2.0: back += 1
+			else: lost += 1
+	# A few spots lie behind a parapet, which a monster cannot cross and a person can jump.
+	check(back > 20 and lost <= back * 0.1, label + "a fall in the break ends where a way leads back (%d of %d)" % [back, back + lost])

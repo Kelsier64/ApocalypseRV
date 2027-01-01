@@ -46,7 +46,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	programmes.clock += delta
 	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
-	if player == null or WorldEntities.same_world(self, player): programmes.sign_on(DispatchNetwork.find(self))
+	if player == null or (WorldEntities.same_world(self, player) and StationFloors.enclosing(player) == null): programmes.sign_on(DispatchNetwork.find(self))
 
 func _availability() -> void:
 	if not can_operate(): _on_service_stopped()

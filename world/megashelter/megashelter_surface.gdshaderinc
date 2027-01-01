@@ -8,7 +8,8 @@ uniform float panel_range = 16.0;
 uniform int drain_count = 0;
 uniform vec4 drain_sources[4];
 #ifdef RUINED
-#include "megashelter_bite.gdshaderinc"
+#include "res://world/megashelter/megashelter_bite.gdshaderinc"
+#include "res://world/megashelter/station_shell_cut.gdshaderinc"
 #endif
 varying vec3 local_position;
 varying vec3 local_normal;
@@ -46,7 +47,7 @@ void vertex() {
 }
 void fragment() {
 #ifdef RUINED
-	if (bite_distance(local_position, 0.0) < 0.0) discard;
+	if (bite_distance(local_position + bite_origin, 0.0) < 0.0 || in_station_room(local_position)) discard;
 #endif
 	vec3 p = local_position;
 	vec3 seed = vec3(wear_seed * 0.071, wear_seed * 0.039, wear_seed * 0.053);

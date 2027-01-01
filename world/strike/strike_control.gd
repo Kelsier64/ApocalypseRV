@@ -106,8 +106,8 @@ func _process(delta: float) -> void:
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
 		_cut = null
-		_lost = indoors(player) != null
-	if stage != Stage.REPRINT and _lost != (indoors(player) != null): _track(not _lost, dead)
+		_lost = inside(player)
+	if stage != Stage.REPRINT and _lost != inside(player): _track(not _lost, dead)
 	match stage:
 		Stage.SIREN: _sound_siren(delta, quota, player, dead)
 		Stage.INCOMING: _fly(delta, quota, player)
@@ -398,7 +398,7 @@ func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
 
 func _sound_incoming(player: CharacterBody3D) -> void:
 	if flight > _whistle or flight <= 0.0: return
-	if indoors(player) != null:
+	if inside(player):
 		_incoming.stop()
 		return
 	var height: float = _ground(target.x, target.y)[0]
@@ -755,6 +755,11 @@ static func indoors(player: Node) -> PoiInstanceManager:
 	return player.get_viewport().get_parent() as PoiInstanceManager
 
 
+## Out of the strike's reach: in an interior, or in the intact rooms of a station that stands in the open world.
+static func inside(player: Node3D) -> bool:
+	return indoors(player) != null or StationFloors.enclosing(player) != null
+
+
 ## The player's place outdoors; inside a building, where they went in.
 static func position_of(player: Node3D) -> Vector3:
 	var manager := indoors(player)
@@ -763,7 +768,7 @@ static func position_of(player: Node3D) -> Vector3:
 
 ## In the open or in a vehicle, where the final round can reach the player.
 func exposed(player: CharacterBody3D) -> bool:
-	if indoors(player) != null: return false
+	if inside(player): return false
 	var head := player.global_position + Vector3.UP * 0.6
 	var query := PhysicsRayQueryParameters3D.create(head + Vector3.UP * COVER, head + Vector3.UP * 160.0, 1, _actors())
 	query.hit_from_inside = true
@@ -773,7 +778,7 @@ func exposed(player: CharacterBody3D) -> bool:
 
 ## The vehicle the player is in, or null.
 func _vehicle(player: CharacterBody3D) -> Chassis:
-	if indoors(player) != null: return null
+	if inside(player): return null
 	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if rv is Chassis and WorldEntities.same_world(rv, player) and _aboard(player, rv): return rv
 	return null

@@ -44,6 +44,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if not PlayerSurvival.simulation_active(player): return
 	if not _indoors and _start.phase not in ["started", "closing", "sealed"]: return
+	if not _indoors and StationFloors.enclosing(player) != null:
+		_clear()
+		return
 	if _player != player:
 		_clear()
 		_player = player

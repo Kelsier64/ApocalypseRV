@@ -1,5 +1,7 @@
 # Megashelter Interiors
 
+This guide covers the instanced ground floor, which the opening station and every family except the flak tower use. Flak towers have [real floors](../systems/poi.md#real-floors) in the streamed world.
+
 2026-11-01: `modular_megashelter` uses `INSTANCE_ENTRANCE`, entering an independent World3D `megashelter` profile. The shell remains a sealed, windowless content v7, with main rooms concentrated on the first floor, and indoor independent stairwell leading to the underground bunker. Formal world generation is v19. Checkpoint v7/VehicleSnapshot v6 remains unchanged. V18 old scenarios require restarting, with no data migration.
 
 ## Configuration and Content

@@ -1,6 +1,6 @@
 # Abandoned Megashelter Exterior: Outdoor Shell Construction Guide
 
-This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`; `MegashelterProfile.CONTENT_VERSION`). The site is an instance entrance. `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
+This guide describes the implemented procedural exterior shell of the Abandoned Megashelter (resource ID `modular_megashelter`; `MegashelterProfile.CONTENT_VERSION`). In the flak tower the gate's small door opens onto [real floors](../systems/poi.md#real-floors) inside the shell, and `Entrance` is the steel door to the underground. In the other families, and at the opening station, `Entrance` leads from the sealed shell into a separate `megashelter` ground-floor interior, as described in the [interior guide](megashelter-interiors.md). The shell itself spawns no supplies or enemies.
 
 ## Silhouette families
 

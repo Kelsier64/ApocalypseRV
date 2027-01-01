@@ -88,13 +88,19 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 	_return_transform = return_point.global_transform
 	# Face away from the building on return, with a clear area in front.
 	_return_transform.basis = building.global_basis * Basis(Vector3.UP, PI)
+	var profile: StringName = building.get_meta("poi_interior_profile", &"bunker")
+	if building is ModularMegashelter and StationLayout.supports(building.exterior_plan):
+		# The floors stand in this world; the entrance is the door to the stairs below them.
+		profile = &"megashelter_stairwell"
+		id += ":stairs"
+		seed_value = ("megashelter-link:v1:%d:megashelter_stairwell" % seed_value).sha256_text().substr(0, 15).hex_to_int()
+		_return_transform.basis = return_point.global_basis
 	active_id = id
 	_route_stack.clear()
 	active_title = str(building.get_meta("poi_title", "MAINTENANCE"))
 	_status.text = "Preparing %s..." % active_title if show_transition_progress else ""
 	await get_tree().process_frame
 	if not _valid_operation(token): return
-	var profile: StringName = building.get_meta("poi_interior_profile", &"bunker")
 	var area := 1000.0
 	if profile == &"megashelter" and building is ModularMegashelter:
 		area = building.exterior_plan.get("floor_area", 0.0)

@@ -43,10 +43,13 @@ func _init(target: Dictionary) -> void:
 		if module.kind == "roof_plant" and reach(_bites, MegashelterPlan.module_bounds(module)) < 1.0: plan.ruin.lost[module.id] = true
 
 ## Negative where material is missing; matches megashelter_bite.gdshaderinc.
+const WHOLE := -1000.0 ## The floor of a bite that stops at none.
+
 static func distance(bites: Array[Dictionary], p: Vector3, phase := 0.0) -> float:
 	var nearest := 1000.0
-	for bite in bites: nearest = minf(nearest, ((p - bite.at) / bite.size).length())
-	return nearest - 1.0 + 0.2 * fracture(p + Vector3.ONE * phase * 7.3)
+	var rough := 0.2 * fracture(p + Vector3.ONE * phase * 7.3)
+	for bite in bites: nearest = minf(nearest, maxf(((p - bite.at) / bite.size).length() - 1.0 + rough, (bite.get("floor", WHOLE) - p.y) / bite.size.y))
+	return nearest
 
 static func fracture(p: Vector3) -> float:
 	return 0.5 * _wave(p.dot(Vector3(0.071, 0.043, 0.037)) + 0.3) + 0.3 * _wave(p.dot(Vector3(-0.13, 0.11, 0.17)) + 0.1) \

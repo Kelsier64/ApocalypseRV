@@ -145,6 +145,7 @@ func _outdoors_available(player: CharacterBody3D) -> bool:
 	if _instances != null and (_instances.busy or not _instances.active_id.is_empty()): return false
 	if _start != null and _start.phase not in ["started", "closing", "sealed"]: return false
 	if _generator != null and _generator.restoring_entities: return false
+	if StationFloors.enclosing(player) != null: return false
 	return WorldEntities.same_world(self, player) and not player.is_queued_for_deletion() \
 		and PlayerSurvival.simulation_active(player)
 
