@@ -13,12 +13,15 @@ func check(ok: bool, message: String) -> void:
 func run() -> void:
 	var torn_seeds: Array[int] = []
 	var outlines := {}
+	var steel_rooms := {}
 	for x in 24:
 		var chosen := MegashelterPlan.seed_for(100 + x * 7, MegashelterPlan.FAMILIES.find(&"flak"))
 		outlines[_outline(chosen, false)] = true
 		_outline(chosen, true)
+		for ruined: bool in [false, true]: steel_rooms[_steel_room(StationLayout.of(MegashelterPlan.generate(chosen, null, -1, ruined)))] = true
 		if not StationLayout.of(MegashelterPlan.generate(chosen, null, -1, true)).torn.is_empty(): torn_seeds.append(chosen)
 	check(outlines.size() > 20, "Stations of one family differ inside from seed to seed")
+	check(steel_rooms.size() >= 4 and steel_rooms.has(&""), "The steel door stands in another room or on the landing from seed to seed")
 	check(torn_seeds.size() > 12, "Most heavy ruins have storeys open to the sky")
 	_check_other_stations()
 	_check_supplies(torn_seeds[0])
@@ -34,7 +37,7 @@ func _outline(chosen: int, ruined: bool) -> String:
 	var places := StationLayout.of(plan)
 	var again := StationLayout.of(MegashelterPlan.generate(chosen, null, -1, ruined))
 	var label := "Station %d%s: " % [chosen, " in ruins" if ruined else ""]
-	check(places.rooms == again.rooms and places.solids == again.solids and places.passages == again.passages, label + "the seed reproduces its rooms and shell")
+	check(places.rooms == again.rooms and places.solids == again.solids and places.passages == again.passages and places.steel == again.steel, label + "the seed reproduces its rooms and shell")
 	var storeys := {}
 	var purposes := {}
 	for room in places.rooms:
@@ -55,6 +58,34 @@ func _outline(chosen: int, ruined: bool) -> String:
 	var torn := places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).map(StationLayout.box_of)
 	check(places.cuts().slice(0, torn.size()) == torn, label + "the torn rooms lead the cuts")
 	return str(places.rooms.map(func(room: Dictionary) -> Array: return [room.purpose, room.level, room.rect]))
+
+## The use of the room with the steel door to the underground, or nothing for the landing.
+func _steel_room(places: StationLayout) -> StringName:
+	var label := "Steel door of %s: " % places.steel.origin
+	var found := places.rooms.filter(func(room: Dictionary) -> bool: return room.has("steel"))
+	var inside := Vector2i(floori(places.steel.origin.x), floori(places.steel.origin.z))
+	check(found.size() <= 1, label + "there is one")
+	if found.is_empty():
+		check(places.shaft.has_point(inside), label + "it is on the lowest landing")
+		return &""
+	var room: Dictionary = found[0]
+	check(room.level == 0 and room.purpose != &"dispatch" and room.rect.has_point(inside), label + "it stands in its room on the ground floor")
+	var behind := places.steel * Vector3(0, 1, -2.5)
+	for other in places.rooms:
+		check(other.level != 0 or not other.rect.has_point(Vector2i(floori(behind.x), floori(behind.z))), label + "it does not seem to lead into %s" % other.id)
+	return room.purpose
+
+## Nothing stands in the way of the steel door.
+func _check_steel(station: ModularMegashelter, places: StationLayout, label: String) -> void:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = BoxShape3D.new()
+	query.shape.size = Vector3(1.0, 2.0, 1.7)
+	query.transform = station.transform * places.steel.translated_local(Vector3(0, 1.15, 1.0))
+	query.collision_mask = 1
+	query.exclude = [station.get_node("Entrance").get_rid()]
+	check(root.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty(), label + "the way to the steel door is free")
+	check(station.floors.find_children("StairDoor", "", true, false).size() == 1, label + "one steel door is built")
+	check(station.get_node("Entrance").position.distance_to(places.steel.origin) < 0.5, label + "the entrance is at the steel door")
 
 ## Other families and the opening station keep the instanced ground floor.
 func _check_other_stations() -> void:
@@ -90,6 +121,7 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	yard.add_child(ground)
 	station.add_child(yard)
 	for frame in 3: await physics_frame
+	_check_steel(station, places, label)
 	_check_doors(station, label)
 	await _check_push(station, label)
 	_check_fog(station, places, label)

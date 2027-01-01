@@ -25,6 +25,9 @@ const ROOF := 0.26 ## Thickness of a roof slab on top of its mass.
 const PARAPET := 0.73
 const DISPATCH := 6.8
 const SOLITUDE := 3.5 ## Nothing may stand behind the other walls of the dispatch room.
+const STEEL_DOOR := Vector2(1.06, 2.32) ## The way down to the underground.
+const STEEL_PROUD := 0.28 ## Its leaf stands this far before the line of the wall.
+const STEEL_BEHIND := 4 ## Metres of cast concrete behind it, for the stairs it leads to.
 ## Purposes of a storey: the large room at the stairs, then what opens off it.
 const THEMES := {
 	&"living": [&"sleeping", &"sanitary", &"canteen"],
@@ -42,6 +45,7 @@ var exit_level := 0
 var torn: Array[int] = [] ## Storeys open to the sky.
 var rooms: Array[Dictionary] = [] ## {id, purpose, level, rect, clear, doors: [{side, at, leaf}], torn}
 var passages: Array[Dictionary] = [] ## Ways through the shell: {at: inner end, size, hinge and reach: metres out to the door and the end of the cut, rise: of the floor on the way}
+var steel := Transform3D.IDENTITY ## The steel door's threshold, +Z into the room. Its room has {side, at} under steel; without one it is on the lowest landing.
 var landings: Array[int] = [] ## Storeys with a door on the stairs.
 var solids: Array[Dictionary] = [] ## What is left of the shell for the colliders: {pose, size} or {points}, and low, its underside.
 var _masks := {}
@@ -223,6 +227,61 @@ func _ground() -> void:
 	var uses: Array = [&"sleeping", &"medical", &"storage", &"canteen", &"services", &"sanitary"]
 	_shuffle(uses)
 	for index in rng.randi_range(2, 3): _attach(hall, uses.pop_back(), rows)
+	_place_steel_door(rows)
+
+## The seed picks a room of the ground floor or the lowest landing, then a place on its
+## walls. `rows` is the concrete nothing was cut from. Its own stream leaves the rooms as they are.
+func _place_steel_door(rows: PackedInt64Array) -> void:
+	var own := RandomNumberGenerator.new()
+	own.seed = ("station-steel-door:v1:%d" % plan.seed).hash()
+	var spots: Array[Dictionary] = [{}]
+	for room in rooms:
+		if room.purpose in [&"dispatch", &"reception"]: continue
+		var walls := _steel_spots(room, rows)
+		if not walls.is_empty(): spots.append({"room": room, "walls": walls})
+	var chosen := spots[own.randi_range(0, spots.size() - 1)]
+	var rect := shaft
+	var wall := {"side": Side.WEST, "at": -3.5}
+	if not chosen.is_empty():
+		rect = chosen.room.rect
+		wall = chosen.walls[own.randi_range(0, chosen.walls.size() - 1)]
+		chosen.room.steel = wall
+	var middle := Rect2(rect).get_center()
+	var half := (rect.size.y if int(wall.side) % 2 == 0 else rect.size.x) * 0.5
+	steel.basis = Basis(Vector3.UP, -PI * 0.5 * int(wall.side))
+	steel.origin = Vector3(middle.x, LIFT, middle.y) + steel.basis * Vector3(wall.at, 0, STEEL_PROUD - half)
+
+## Every metre of wall clear of the corners and the doorways, with solid concrete behind.
+static func _steel_spots(room: Dictionary, rows: PackedInt64Array) -> Array[Dictionary]:
+	const CORNER := 2.5
+	const DOORWAY := 3.0
+	var result: Array[Dictionary] = []
+	var rect: Rect2i = room.rect
+	for side in 4:
+		var along := side % 2 == 0
+		var from := rect.position.x if along else rect.position.y
+		var span := rect.size.x if along else rect.size.y
+		for step in range(ceili(CORNER), floori(span - CORNER) + 1):
+			var line := from + step
+			var at := _along(rect, side, line)
+			if room.doors.any(func(door: Dictionary) -> bool: return door.side == side and absf(door.at - at) < DOORWAY): continue
+			var behind := Rect2i(line - 1, 0, 2, STEEL_BEHIND) if along else Rect2i(0, line - 1, STEEL_BEHIND, 2)
+			match side:
+				Side.NORTH: behind.position.y = rect.position.y - STEEL_BEHIND
+				Side.EAST: behind.position.x = rect.end.x
+				Side.SOUTH: behind.position.y = rect.end.y
+				Side.WEST: behind.position.x = rect.position.x - STEEL_BEHIND
+			if _solid(rows, behind): result.append({"side": side, "at": at})
+	return result
+
+static func _solid(rows: PackedInt64Array, rect: Rect2i) -> bool:
+	var low := Vector2i(floori((rect.position.x - WEST) / float(GRID)), floori((rect.position.y - NORTH) / float(GRID)))
+	var high := Vector2i(ceili((rect.end.x - WEST) / float(GRID)), ceili((rect.end.y - NORTH) / float(GRID)))
+	if low.x < 0 or low.y < 0 or high.x > COLUMNS or high.y > ROWS: return false
+	var bits := ((1 << (high.x - low.x)) - 1) << low.x
+	for row in range(low.y, high.y):
+		if rows[row] & bits != bits: return false
+	return true
 
 ## The last free line behind the front wall, where the way in comes through.
 func _front(rows: PackedInt64Array) -> int:

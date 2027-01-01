@@ -2,7 +2,7 @@ extends Node3D
 class_name StationFloors
 ## The rooms of a relay station, standing in the streamed world inside its shell.
 ## Takes the place of a PoiInterior for the RelayStation that runs them. Only the
-## steel door on the lowest landing leads to another World3D.
+## steel door on the ground floor leads to another World3D.
 const Room := preload("res://world/megashelter/station_room.gd")
 const Shaft := preload("res://world/megashelter/station_shaft.gd")
 const Passage := preload("res://world/megashelter/station_passage.gd")
@@ -19,7 +19,6 @@ const NEAR := 26.0 ## The rooms are shown this close to the building.
 const NEWCOMERS := 4 ## Items and monsters changed in one go.
 const LEVELS_SEEN := 1.6 ## Storeys above and below the camera.
 const LARGE := 220 ## Square metres from which a room takes the large furniture plan.
-const STEEL_DOOR := Vector3(-3.70, 0, 3.5) ## On the lowest landing, in shaft space.
 
 var layout := {"seed": 0, "rooms": []}
 var profile: InteriorProfile
@@ -77,8 +76,9 @@ func _assemble(plan: Dictionary) -> void:
 		var door := StationLayout.DOOR if level in places.landings else Vector2.ZERO
 		if top and places.torn.is_empty(): door = Vector2(1.6, 2.6)
 		storey.assemble_storey(level, top, door)
-		if level == 0: storey.add_stair_access(Transform3D(Basis(Vector3.UP, PI * 0.5), STEEL_DOOR))
-		_place(storey, Vector3(middle.x, level * StationLayout.RISE, middle.y), false)
+		var at := Vector3(middle.x, level * StationLayout.RISE, middle.y)
+		if level == 0 and not places.rooms.any(func(data: Dictionary) -> bool: return data.has("steel")): _add_steel_door(storey, at)
+		_place(storey, at, false)
 		_stairs.append(storey)
 		if door == StationLayout.DOOR: _hang(storey, Transform3D(Basis.IDENTITY, Vector3(0, 0, StationLayout.SHAFT.y * 0.5)), door, level == 0)
 	for passage in places.passages:
@@ -93,6 +93,9 @@ func _assemble(plan: Dictionary) -> void:
 	_shade(places.shaft_box())
 	_stock(plan)
 	_indoor.clear()
+
+func _add_steel_door(room: PoiRoom, at: Vector3) -> void:
+	room.call("add_stair_access", Transform3D(places.steel.basis, places.steel.origin - at - Vector3(0, StationLayout.LIFT, 0)))
 
 ## The way is too narrow for the walking radius of the baked mesh. A strip of its own
 ## keeps a monster inside on course, and short links join it to the floors at both ends.
@@ -128,6 +131,7 @@ func _build_room(data: Dictionary, plan: Dictionary) -> void:
 		room = Room.new()
 		var large: bool = data.rect.get_area() >= LARGE and mini(data.rect.size.x, data.rect.size.y) >= 12
 		room.assemble(data, "_large" if large and data.purpose != &"reception" else "")
+		if data.has("steel"): _add_steel_door(room, at)
 	room.name = data.id
 	_place(room, at, data.torn)
 	rooms.append(room)
@@ -256,6 +260,11 @@ func _furnish(room: PoiRoom, data: Dictionary, plan: Dictionary) -> void:
 	var furnished: Dictionary = _camp.ROOMS
 	if not furnished.has(room.room_id): return
 	var geometry := Rules.room_geometry(room)
+	if data.has("steel"):
+		var middle := Rect2(data.rect).get_center()
+		var door := Rules.Doorway.new("steel", places.steel.translated(-Vector3(middle.x, StationLayout.LIFT, middle.y)), StationLayout.STEEL_DOOR)
+		geometry.doorways.append(door)
+		geometry.obstacles.append(door.pose * door.volume(0.0)) # Supplies stay out of the way too.
 	var set_of: Dictionary = furnished[room.room_id].duplicate()
 	# The real outline gives every room its own walls, so no row may insist on fitting.
 	set_of.extras = set_of.rows + set_of.extras

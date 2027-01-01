@@ -77,6 +77,11 @@ func _break_collider(shape: CollisionShape3D, bites: Array[Dictionary], at: Vect
 				from = -1
 	shape.free()
 
+## The steel door to the underground, as an opening in this wall. The wall stays whole behind it.
+func _steel(side: int) -> Array[Rect2]:
+	if not data.has("steel") or data.steel.side != side: return []
+	return [Rect2(data.steel.at - StationLayout.STEEL_DOOR.x * 0.5, 0, StationLayout.STEEL_DOOR.x, StationLayout.STEEL_DOOR.y)]
+
 func _openings(side: int) -> Array[Rect2]:
 	var result: Array[Rect2] = []
 	for door: Dictionary in data.doors:
@@ -97,7 +102,7 @@ func _doorways() -> Array[AABB]:
 	for side in 4:
 		var turn := Basis(Vector3.UP, -PI * 0.5 * side)
 		var away := (footprint.y if side % 2 == 0 else footprint.x) * 0.5
-		for door in _openings(side):
+		for door in _openings(side) + _steel(side):
 			result.append(Transform3D(turn, turn * Vector3(0, 0, -away)) * AABB(Vector3(door.position.x - 0.15, 0, -0.1), Vector3(door.size.x + 0.3, door.size.y, 2.0)))
 	return result
 
@@ -114,14 +119,14 @@ func _append_pieces(pose: Transform3D, pieces: Array[Dictionary]) -> void:
 		bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
 	if not _doorways().any(func(way: AABB) -> bool: return way.intersects(bounds)): super(pose, pieces)
 
-## The broken patch sits near the left end of a wall, so a doorway there keeps it away.
+## The broken patch sits near one end of a wall, so a doorway there keeps it away.
 func _damaged_side(side: int) -> bool:
 	if not super(side): return false
 	var span := footprint.x if side % 2 == 0 else footprint.y
-	return not _openings(side).any(func(door: Rect2) -> bool: return door.position.x < -span * 0.5 + 4.9)
+	return not (_openings(side) + _steel(side)).any(func(door: Rect2) -> bool: return door.position.x < -span * 0.5 + 4.9 or door.end.x > span * 0.5 - 2.7)
 
 func _detail_wall(pose: Transform3D, span: float, side: int) -> void:
-	if _openings(side).any(func(door: Rect2) -> bool: return door.position.x < -span * 0.5 + 3.4): return
+	if (_openings(side) + _steel(side)).any(func(door: Rect2) -> bool: return door.position.x < -span * 0.5 + 3.4): return
 	super(pose, span, side)
 
 func _lamp_positions() -> Array[Vector3]:

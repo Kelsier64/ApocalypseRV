@@ -176,6 +176,7 @@ func _build_tower_controls() -> void:
 	controls.button("Front yard", _jump.bind("yard"))
 	controls.button("Dispatch room stairs", _jump.bind("stairs"))
 	controls.button("Top of the stairs", _jump.bind("top"))
+	controls.button("Steel door to the underground", _jump.bind("steel"))
 	controls.section("Test")
 	controls.button("Raker in the front yard", _spawn_raker)
 	controls.section("Conditions")
@@ -200,6 +201,7 @@ func _jump(place: String) -> void:
 	var middle := Rect2(places.shaft).get_center()
 	var at := Vector3(float(plan.access_point.x) + StationLayout.ENTRY_X, 0.5, float(plan.depth) * 0.5 + 8.0)
 	if place != "yard": at = Vector3(middle.x, (0 if place == "stairs" else places.exit_level) * StationLayout.RISE + 0.4, places.shaft.end.y - 1.5)
+	if place == "steel": at = building.get_node("ReturnPoint").position + Vector3.UP * 0.3
 	player.global_position = site.building * at
 	player.velocity = Vector3.ZERO
 

@@ -141,7 +141,7 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 
 ### Real floors
 
-- The player walks into a flak tower through the small door in the gate, without a load. Only the steel door on the lowest landing of the stairs leads to another world, the stairwell to the underground.
+- The player walks into a flak tower through the small door in the gate, without a load. Only the steel door to the underground leads to another world, the stairwell below. The seed puts it on a wall of the hall, of a function room or of the lowest landing, never in the dispatch room or the reception. Every building has one.
 - The ground floor holds a two-storey shelter hall, the dispatch room and two or three function rooms. Two to four storeys above it can be entered. Each has a theme from `StationLayout.THEMES`: one large room at the stairs and one or two rooms off it. On the other storeys the stairs have only walls.
 - The climb ends on the roof beside the antenna tower. Where a large part of a dead station is gone, it ends in the ruin instead: up to three storeys open to the sky, whose rooms end at the break. From every torn storey a door leads back to the stairs, and a person can drop from a higher one to the one below.
 - A dead station has no light and `StationFloors.RUIN_SUPPLIES` times the loose supplies. A repair lights the storeys above as well. Supplies follow the ordinary rules; nothing upstairs is guaranteed.
@@ -211,6 +211,7 @@ Each interior owns an [IndoorNoise](../../world/instances/indoor_noise.gd) signa
 ### Station floors
 
 - [StationLayout](../../world/megashelter/station_layout.gd) belongs to an exterior plan and is the one source for rooms, doors, stairs, the holes in the shell and the colliders that remain. Read it with `StationLayout.of(plan)`, which returns null for a station that keeps its instance (`supports`). Use the building's own `exterior_plan`: a dead station has a different layout than the intact plan of the same seed.
+- **Steel door.** `StationLayout.steel` is its threshold, and its room carries `steel` with the wall. It has a random stream of its own and needs `STEEL_BEHIND` metres of uncut concrete behind it, so it never seems to lead into the next room. Fittings, furniture and supplies leave its approach free.
 - Rooms lie on a 2 m grid behind `SKIN` of concrete, inside the real outline of every storey. `StationShellCut` cuts the same boxes out of the meshes, in a shader that takes at most `MOST` of them, and out of the colliders.
 - [StationFloors](../../world/megashelter/station_floors.gd) is built on a worker and enters the tree a few rooms per slice. `open()` then starts the [RelayStation](../../world/relay/relay_station.gd). Rooms are only drawn within `NEAR` of the building and `LEVELS_SEEN` storeys of the camera.
 - **Who is where.** `StationFloors.enclosing(actor)` answers whether someone stands in a whole room, and is null on the roof and in the ruin. Systems that treat an interior as shelter must ask it next to `PoiInstanceManager`. `StationFloors.holding(node, point)` names the station whose storeys or roof hold a place.

@@ -64,15 +64,14 @@ func _add_shell(places: StationLayout) -> void:
 		if solid.has("low"): shape.set_meta("navigation_margins", Vector2(0.5 if solid.low < 0.5 else 0.0, -0.1))
 
 ## People walk in through the shell. The entrance that changes worlds is the
-## steel door on the lowest landing of the stairs.
+## steel door to the underground, wherever the seed put it on the ground floor.
 func _place_steel_door(places: StationLayout) -> void:
-	var middle := Rect2(places.shaft).get_center()
-	var pose := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(middle.x, StationLayout.LIFT, middle.y) + StationFloors.STEEL_DOOR)
+	var pose := places.steel
 	$Entrance.transform = pose.translated_local(Vector3(0, 0, 0.3))
 	var shape: CollisionShape3D = $Entrance/Shape
 	shape.shape = BoxShape3D.new()
-	shape.shape.size = Vector3(1.06, 2.32, 0.12)
-	shape.position = Vector3(0, 1.16, 0)
+	shape.shape.size = Vector3(StationLayout.STEEL_DOOR.x, StationLayout.STEEL_DOOR.y, 0.12)
+	shape.position = Vector3(0, StationLayout.STEEL_DOOR.y * 0.5, 0)
 	$ReturnPoint.transform = pose.translated_local(Vector3(0, 0.08, 1.6)).rotated_local(Vector3.UP, PI)
 
 func _add_solid(pose: Transform3D, size: Vector3) -> CollisionShape3D:
