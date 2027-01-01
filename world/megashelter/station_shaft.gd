@@ -44,7 +44,7 @@ func _walls(half: Vector2, door: Vector2) -> void:
 		if side == 2 and door != Vector2.ZERO: openings.append(Rect2(-door.x * 0.5, 0, door.x, door.y))
 		_wall(pose, footprint.x if side % 2 == 0 else footprint.y, openings, side)
 		for opening in openings:
-			for x: float in [opening.position.x - 0.08, opening.end.x + 0.08]: _piece_local(pose, Vector3(x, door.y * 0.5, 0.2), Vector3(0.16, door.y + 0.1, 0.34), 2)
+			for x: float in [opening.position.x - 0.07, opening.end.x + 0.07]: _piece_local(pose, Vector3(x, door.y * 0.5, 0.2), Vector3(0.16, door.y + 0.1, 0.34), 2)
 			_piece_local(pose, Vector3(0, door.y + 0.08, 0.2), Vector3(door.x + 0.32, 0.17, 0.34), 2)
 
 func _damaged_side(_side: int) -> bool:

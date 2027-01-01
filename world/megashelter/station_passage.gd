@@ -18,9 +18,9 @@ func assemble_passage(size: Vector3, climb: float) -> void:
 	_batches[0].add_piece(Transform3D(slope, deep), {"center": Vector3.ZERO, "size": Vector3(size.x + 0.6, 0.25, long), "material": 0, "shade": 0.9, "shape": "box", "bevel": 0.0})
 	_collider(deep, Vector3(size.x + 0.6, 0.25, long), slope)
 	_box(Vector3(0, size.y + 0.15, middle), Vector3(size.x + 0.6, 0.3, size.z), 0, true)
-	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * (size.x * 0.5 + 0.15), size.y * 0.5, middle), Vector3(0.3, size.y, size.z), 0, true)
-		_box(Vector3(side * (size.x * 0.5 - 0.005), 0.8, middle), Vector3(0.012, 1.6, size.z - 0.1), 1)
+	for side: float in [-1.0, 1.0]: # The walls stand just before the steel frame of the gate, or both would show at once.
+		_box(Vector3(side * (size.x * 0.5 + 0.14), size.y * 0.5, middle), Vector3(0.3, size.y, size.z), 0, true)
+		_box(Vector3(side * (size.x * 0.5 - 0.015), 0.8, middle), Vector3(0.012, 1.6, size.z - 0.1), 1)
 		if rise > 0.0: _piece(Vector3(side * (size.x * 0.5 + 0.06), size.y * 0.5, size.z), Vector3(0.14, size.y, 0.22), 2, "bevel")
 	if rise > 0.0:
 		_piece(Vector3(0, size.y + 0.06, size.z), Vector3(size.x + 0.26, 0.16, 0.22), 2, "bevel")
@@ -28,8 +28,12 @@ func assemble_passage(size: Vector3, climb: float) -> void:
 	_finish_batches()
 	_batches.clear()
 
-## Its door faces the weather, so these surfaces keep the outdoor fog.
+## Seen from outside, these surfaces and the door lie in the outdoor fog.
 func _material(index: int) -> Material:
 	var material: ShaderMaterial = super(index)
 	if index < 3: material.shader = SURFACE
 	return material
+
+func face_weather(outside: bool) -> void:
+	for index: int in _materials:
+		if index < 3: _materials[index].shader = SURFACE if outside else INDOOR

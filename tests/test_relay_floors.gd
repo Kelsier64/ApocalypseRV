@@ -51,6 +51,9 @@ func _outline(chosen: int, ruined: bool) -> String:
 	for level in places.torn: check(level <= places.exit_level and level in upper, label + "the break is reached from the stairs")
 	if not ruined: check(places.torn.is_empty() and places.passages.size() == 2, label + "an intact station leads to its roof")
 	check(places.cuts().size() <= 32, label + "the shell shader has room for every cut")
+	# What the break draws inside runs on through these, and through nothing else.
+	var torn := places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).map(StationLayout.box_of)
+	check(places.cuts().slice(0, torn.size()) == torn, label + "the torn rooms lead the cuts")
 	return str(places.rooms.map(func(room: Dictionary) -> Array: return [room.purpose, room.level, room.rect]))
 
 ## Other families and the opening station keep the instanced ground floor.
@@ -88,6 +91,7 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	station.add_child(yard)
 	for frame in 3: await physics_frame
 	_check_doors(station, label)
+	await _check_push(station, label)
 	_check_shelter(station, places, label)
 	var leaves := station.floors.find_children("Leaf", "CollisionObject3D", true, false)
 	for leaf: CollisionObject3D in leaves: leaf.collision_layer = 0
@@ -130,10 +134,36 @@ func _check_doors(station: ModularMegashelter, label: String) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(middle + door.global_basis.z * 0.6, middle - door.global_basis.z * 0.6)
 		check(space.intersect_ray(ray).is_empty() == door.open, label + "a shut door blocks the way and an open one does not")
 
+## A door is pushed open from both sides, and never comes toward whoever opens it.
+func _check_push(station: ModularMegashelter, label: String) -> void:
+	var person := Node3D.new()
+	station.add_child(person)
+	var picks := {}
+	for door: StationDoor in station.floors.find_children("*", "StationDoor", true, false):
+		if not door.open: picks[door.size.x > 2.0] = door
+	check(picks.size() == 2, label + "there are doors with one leaf and with two")
+	for door: StationDoor in picks.values():
+		var leaves := door.find_children("Leaf", "CollisionObject3D", true, false)
+		for side: float in [1.0, -1.0]:
+			person.global_position = door.to_global(Vector3(0, 0, side))
+			door.use(person)
+			await create_timer(StationDoor.TIME + 0.1).timeout
+			for leaf: Node3D in leaves:
+				var middle: Node3D = leaf.find_children("*", "CollisionShape3D", true, false)[0]
+				check(door.to_local(middle.global_position).z * side < -0.3, label + "a pushed door swings away")
+			door.use(person)
+			await create_timer(StationDoor.TIME + 0.1).timeout
+			check(not door.open, label + "a door can be shut again")
+	person.free()
+
 ## Rooms and stairs are indoors. The roof and the break are not.
 func _check_shelter(station: ModularMegashelter, places: StationLayout, label: String) -> void:
+	var shades := station.floors.get_children().filter(func(node: Node) -> bool: return node is ReflectionProbe)
 	for room in places.rooms:
 		var middle := Rect2(room.rect).get_center()
+		var inside := Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)
+		# On the building itself: one that hides with its room lets daylight in until it has been drawn.
+		check(shades.any(func(shade: ReflectionProbe) -> bool: return AABB(shade.position - shade.size * 0.5, shade.size).has_point(inside)) == (not room.torn), label + "daylight stays out of %s only if it is whole" % room.id)
 		check(station.floors.contains(Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)) == (not room.torn), label + "%s is %s" % [room.id, "open to the sky" if room.torn else "indoors"])
 		check(StationFloors.holding(station, Vector3(middle.x, room.level * StationLayout.RISE + 1.0, middle.y)) == station.floors, label + "what lies in %s belongs to the station" % room.id)
 	check(not station.floors.contains(FRONT), label + "the front yard is outdoors")

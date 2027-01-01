@@ -13,6 +13,7 @@ const DISPATCH := preload("res://world/poi_kit/rooms/megashelter/dispatch_large.
 const CAMP := "res://world/instances/megashelter_room_furniture.gd"
 const CONTENT := "res://world/instances/catalog/megashelter/content.tres"
 const PROFILE := "res://world/instances/catalog/megashelter.tres"
+const INDOOR_EYES := preload("res://world/instances/interior_dark_adaptation.tres")
 const RUIN_SUPPLIES := 1.5 ## An abandoned station holds more.
 const NEAR := 26.0 ## The rooms are shown this close to the building.
 const LEVELS_SEEN := 1.6 ## Storeys above and below the camera.
@@ -45,6 +46,8 @@ var _present := false
 var _visits := 0
 var _encounter: BlackApparitionEncounter
 var _lit_stairs := true
+var _inside := false ## The camera stands in a whole room.
+var _eyes: NightVisionEffect
 var moving_in := false ## The rooms still come in; open() starts the station after the last one.
 
 ## Runs off the scene tree, so a worker can do it.
@@ -85,6 +88,7 @@ func _assemble(plan: Dictionary) -> void:
 		var door := _hang(way, Transform3D(Basis.IDENTITY, Vector3(0, climb * passage.hinge / passage.size.z, passage.hinge)), Vector2(passage.size.x, passage.size.y - climb), false)
 		_lead_through(way, passage.size.z, climb)
 		_mouths.append({"door": door, "level": passage.at.y})
+	_shade(places.shaft_box())
 	_stock(plan)
 	_indoor.clear()
 
@@ -150,7 +154,10 @@ func _place(room: PoiRoom, at: Vector3, torn: bool, deep := 0.0) -> void:
 	_boxes.append(box)
 	_bounds = box if _bounds.size == Vector3.ZERO else _bounds.merge(box)
 	_shown.append({"node": room, "low": box.position.y, "high": box.end.y, "torn": torn, "always": torn or deep > 0.0})
-	if not torn: _shade(room, size)
+	if torn: return
+	# The stairs are one room, and a passage ends at the leaf of its door, whose far side stands in daylight.
+	if room.get_script() != Shaft: _shade(AABB(box.position - Vector3(0.15, 0.25, 0.15), box.size + Vector3(0.3, 0.5, 0.15 if deep > 0.0 else 0.3)))
+	_clear_air(room, size)
 
 func _hang(room: PoiRoom, pose: Transform3D, opening: Vector2, ajar: bool) -> StationDoor:
 	var door := StationDoor.new()
@@ -161,14 +168,14 @@ func _hang(room: PoiRoom, pose: Transform3D, opening: Vector2, ajar: bool) -> St
 	return door
 
 ## Daylight and weather end at the walls. The outdoor ambient light and the fog
-## belong to the whole world, so a probe and a fog volume take them out of the room.
-func _shade(room: PoiRoom, size: Vector3) -> void:
-	var middle := Vector3(0, size.y * 0.5, size.z * 0.5 if room.get_script() == Passage else 0.0)
+## belong to the whole world, so a probe and a fog volume take them out of the rooms.
+## A probe takes some frames from when it is first in view until it works. It hangs on the
+## building, not on a room that stays hidden, so it is ready before anyone gets inside.
+func _shade(box: AABB) -> void:
 	var probe := ReflectionProbe.new()
-	probe.name = "Shade"
-	probe.position = middle
-	# A passage ends at the leaf of its door, whose far side stands in daylight.
-	probe.size = size + Vector3(0.3, 0.5, 0.0 if room.get_script() == Passage else 0.3)
+	probe.name = "Shade%d" % get_child_count()
+	probe.position = box.get_center()
+	probe.size = box.size
 	probe.interior = true
 	probe.ambient_mode = ReflectionProbe.AMBIENT_COLOR
 	probe.ambient_color = Color.BLACK
@@ -178,11 +185,13 @@ func _shade(room: PoiRoom, size: Vector3) -> void:
 	probe.blend_distance = 0.02
 	# The dark adaptation compares with a view of everything lit, which has to keep its light.
 	probe.layers = NightVisionEffect.LIGHT_LAYER
-	room.add_child(probe)
+	add_child(probe)
+
+func _clear_air(room: PoiRoom, size: Vector3) -> void:
 	if not ForestFog.supported(): return
 	var air := FogVolume.new()
 	air.name = "ClearAir"
-	air.position = middle
+	air.position = Vector3(0, size.y * 0.5, size.z * 0.5 if room.get_script() == Passage else 0.0)
 	air.size = size + Vector3(0.2, 0.2, 0.2)
 	var clear := FogMaterial.new()
 	clear.density = -1.0
@@ -405,10 +414,24 @@ func _show_near() -> void:
 	var near := at.is_finite() and Vector2(at.x, at.z).distance_to(Vector2(clampf(at.x, _bounds.position.x, _bounds.end.x), clampf(at.z, _bounds.position.z, _bounds.end.z))) < NEAR
 	var reach := LEVELS_SEEN * StationLayout.RISE
 	for entry in _shown: entry.node.visible = entry.always or (near and at.y > entry.low - reach and at.y < entry.high + reach)
+	_look_from(at.is_finite() and contains(camera.global_position))
 	for mouth in _mouths: # An open door shows what lies behind it from far off.
 		if not mouth.door.open or near: continue
 		for entry in _shown:
 			if absf(entry.low - mouth.level) < 1.0: entry.node.visible = true
+
+## Seen from within, the ways out are as clear of the weather as the rooms, and eyes reach
+## no further in the dark than in the bunkers.
+func _look_from(inside: bool) -> void:
+	if inside == _inside: return
+	_inside = inside
+	for way in get_children():
+		if way is Passage: way.face_weather(not inside)
+	if not is_instance_valid(_eyes): _eyes = NightVisionEffect.find_for(self)
+	if is_instance_valid(_eyes): _eyes.profile = INDOOR_EYES if inside else NightVisionEffect.DEFAULT_PROFILE
+
+func _exit_tree() -> void:
+	if _inside: _look_from(false)
 
 func _physics_process(_delta: float) -> void:
 	if station == null: return
