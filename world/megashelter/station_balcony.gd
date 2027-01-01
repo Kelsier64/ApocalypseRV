@@ -15,11 +15,14 @@ func assemble_balcony(size: Vector3) -> void:
 	_box(Vector3(0, -0.15, 0.05), Vector3(size.x + 0.6, 0.3, size.z + 0.1), 0, true)
 	_box(Vector3(0, size.y + 0.15, 0.05), Vector3(size.x + 0.6, 0.3, size.z + 0.1), 0, true)
 	for side: float in [-1.0, 1.0]: _box(Vector3(side * (half.x + 0.15), size.y * 0.5, 0.05), Vector3(0.3, size.y, size.z + 0.1), 0, true)
-	_piece(Vector3(0, PARAPET * 0.5, half.y - 0.12), Vector3(size.x, PARAPET, 0.24), 0, "bevel", true)
-	_piece(Vector3(0, PARAPET + 0.12, half.y - 0.12), Vector3(size.x, 0.06, 0.08), 2, "bevel", true)
-	for step in 5: _piece(Vector3((step - 2) * size.x * 0.23, PARAPET + 0.05, half.y - 0.12), Vector3(0.05, 0.12, 0.05), 2)
+	_parapet(size.x, half.y)
 	_finish_batches()
 	_batches.clear()
+
+func _parapet(wide: float, front: float) -> void:
+	_piece(Vector3(0, PARAPET * 0.5, front - 0.12), Vector3(wide, PARAPET, 0.24), 0, "bevel", true)
+	_piece(Vector3(0, PARAPET + 0.12, front - 0.12), Vector3(wide, 0.06, 0.08), 2, "bevel", true)
+	for step in 5: _piece(Vector3((step - 2) * wide * 0.23, PARAPET + 0.05, front - 0.12), Vector3(0.05, 0.12, 0.05), 2)
 
 ## It stands in the weather like the facade around it.
 func _material(index: int) -> Material:

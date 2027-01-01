@@ -10,7 +10,7 @@ const WALKS := {"Open grassland": 12, "Canyon": 1, "Marsh": 0, "Birch forest": 6
 const WALK_WEATHER := {"Overcast": Vector3.ZERO, "Light fog": Vector3(0, 0, WorldWeather.FOG_LIGHT), "Clear": Vector3(1, 0, 0), "Light rain": Vector3(0, 1, 0)}
 const WALK_HOURS := {"Day": 14.0, "Dusk": 17.5, "Night": 22.0}
 ## Stations whose floors stand in the world: the world seed and which relay from the opening.
-const TOWERS := {"Flak tower online": [42, 4], "Flak tower broken open": [42, 5], "Twin towers online": [42, 0], "Twin towers broken open": [20, 1], "Stepped blocks online": [26, 1], "Stepped blocks broken open": [25, 3], "Silos online": [1, 1], "Silos broken open": [14, 0]}
+const TOWERS := {"Flak tower online": [42, 4], "Flak tower broken open": [42, 5], "Twin towers online": [42, 0], "Twin towers broken open": [20, 1], "Stepped blocks online": [26, 1], "Stepped blocks broken open": [25, 3], "Silos online": [1, 1], "Silos broken open": [14, 0], "Top-heavy block online": [2, 1], "Top-heavy block broken open": [33, 1]}
 var walk_scenario := ""
 
 func _enter_tree() -> void:
@@ -179,6 +179,7 @@ func _build_tower_controls() -> void:
 	controls.button("Bridge of twin towers", _jump.bind("bridge"))
 	controls.button("Roof terrace of stepped blocks", _jump.bind("terrace"))
 	controls.button("Top gallery of the empty silo", _jump.bind("silo"))
+	controls.button("Loading bay of a top-heavy block", _jump.bind("bay"))
 	controls.button("Steel door to the underground", _jump.bind("steel"))
 	controls.section("Test")
 	controls.button("Raker in the front yard", _spawn_raker)
@@ -215,6 +216,9 @@ func _jump(place: String) -> void:
 		if places.bin.is_empty(): return
 		var drum: Dictionary = places.drums[places.bin.drum]
 		at = Vector3(drum.at.x + (drum.inner - 1.3) * sqrt(0.5), places.bin.levels.max() * StationLayout.RISE + 0.4, drum.at.y + (drum.inner - 1.3) * sqrt(0.5))
+	if place == "bay":
+		if places.hoist.is_empty(): return
+		at = places.bay() + Vector3(0, 0.4, -3.0)
 	if place == "steel": at = building.get_node("ReturnPoint").position + Vector3.UP * 0.3
 	player.global_position = site.building * at
 	player.velocity = Vector3.ZERO

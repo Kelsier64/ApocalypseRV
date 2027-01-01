@@ -56,7 +56,7 @@ static func _enter(arena: Node3D, manager: PoiInstanceManager, player: Character
 	player.inventory.active_slot = 0
 	player.refresh_inventory()
 	var site := {"id": id, "seed": SEED, "definition_id": "modular_megashelter", "placement": "off_road",
-		"building": Transform3D(Basis.IDENTITY, Vector3(250, 0, 0)), "exterior_plan": MegashelterPlan.generate(SEED)}
+		"building": Transform3D(Basis.IDENTITY, Vector3(250, 0, 0)), "exterior_plan": MegashelterPlan.generate(SEED).merged({"instanced": true})}
 	var building := POISpawner.new().spawn_site(site, arena, false)
 	await manager.enter(player, building, id, SEED)
 	var ok: bool = manager.interior != null and manager.interior.station != null

@@ -25,7 +25,7 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	player.refresh_inventory()
 	manager.interior_factory = Callable()
 	var id := "megashelter-chain"
-	var site := {"id": id, "seed": 913, "definition_id": "modular_megashelter", "placement": "off_road", "building": Transform3D(Basis.IDENTITY, Vector3(350, 0, 0)), "exterior_plan": MegashelterPlan.generate(913)}
+	var site := {"id": id, "seed": 913, "definition_id": "modular_megashelter", "placement": "off_road", "building": Transform3D(Basis.IDENTITY, Vector3(350, 0, 0)), "exterior_plan": MegashelterPlan.generate(913).merged({"instanced": true})}
 	var building := POISpawner.new().spawn_site(site, arena, false)
 	check.call(building != null, "Chain fixture uses a production megashelter entrance")
 	if building == null: return

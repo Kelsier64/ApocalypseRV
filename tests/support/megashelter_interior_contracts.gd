@@ -83,6 +83,7 @@ static func _visit(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, 
 	player.refresh_inventory()
 	manager.interior_factory = Callable()
 	var plan := MegashelterPlan.generate(913)
+	plan.instanced = true # The instanced ground floor, as at the opening station.
 	var site := {"id": "megashelter-persistence", "seed": 913, "definition_id": "modular_megashelter", "placement": "off_road", "building": Transform3D(Basis.IDENTITY, Vector3(250, 0, 0)), "exterior_plan": plan}
 	var building := POISpawner.new().spawn_site(site, arena, false)
 	check.call(building != null and building.get_meta("poi_interior_profile", &"") == &"megashelter", "Production POI spawner assigns the megashelter interior profile")

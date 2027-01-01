@@ -28,6 +28,9 @@ const BALCONY := Vector3(5.0, 3.3, FACADE + 0.1) ## Open bay in the facade of a 
 const INNER := 13 ## The walls of twin towers that face each other, as grid lines.
 const LINKED := 6 ## Storeys of the block between twin towers.
 const BINS := 0.75 ## Share of whole silos with an empty drum.
+const HOIST := Vector3(8.0, 3.3, 10.4) ## Loading bay of top-heavy stations, from the wall behind it out through the facade.
+const HOIST_OUT := 2.4 ## It ends this far before the face of the mass, or its roof would hide the station code from below.
+const HATCH := Rect2(-1.8, 1.6, 3.6, 3.6) ## The hole in its floor, over the yard, from the middle of that wall.
 const DISPATCH := 6.8
 const SOLITUDE := 3.5 ## Nothing may stand behind the other walls of the dispatch room.
 const STEEL_DOOR := Vector2(1.06, 2.32) ## The way down to the underground.
@@ -51,6 +54,7 @@ var torn: Array[int] = [] ## Storeys open to the sky.
 var broken := {} ## The bite that opens them.
 var bridge := {} ## Of twin towers: {level, z, torn}
 var terrace := {} ## Of stepped blocks: {level, z: of the wall, x: {from, to} over the block}; then also at, the door to the roof of the front block.
+var hoist := {} ## Of top-heavy stations: {level, x, z: of the wall the bay opens from}
 var drums: Array[Dictionary] = [] ## Of silos: {at, inner, height, from and to: storeys with a round room, lost: the break runs through it}
 var bin := {} ## The silo nobody filled: {drum, levels: with a gallery round it}
 var balconies: Array[Vector3] = [] ## Middle of the floor at the face of the mass; they look out to +Z.
@@ -64,7 +68,7 @@ var _entered: Array[int] = [] ## Whole storeys of silos below the gallery over t
 static var _guard := Mutex.new()
 
 static func supports(source: Dictionary) -> bool:
-	return MegashelterPlan.FAMILIES[source.family] in [&"stepped", &"silo", &"flak", &"twin"] and not source.get("instanced", false)
+	return MegashelterPlan.FAMILIES[source.family] in MegashelterPlan.FAMILIES and not source.get("instanced", false)
 ## The layout belongs to the plan: workers and the scene read the same one.
 static func of(source: Dictionary) -> StationLayout:
 	if not supports(source): return null
@@ -137,7 +141,21 @@ func _place_shaft() -> void:
 	if not drums.is_empty(): _find_burst()
 	elif not plan.ruin.is_empty() and plan.ruin.heavy: _find_ruin(plan.ruin.bites[0], 2, top, Rect2(-50, -50, 100, 100))
 	if not torn.is_empty(): terrace = {} # The climb ends below it.
+	if MegashelterPlan.FAMILIES[plan.family] == &"topheavy": _find_hoist()
 	stairs.append(_flight(_stair_in(crown, side), 0, exit_level))
+
+## The lowest storey of the block has a loading bay over the entrance, unless the break took it.
+func _find_hoist() -> void:
+	var head: AABB = plan.volumes[1]
+	var level := roundi(head.position.y / RISE)
+	var x := rng.randi_range(-2, 2)
+	var z := roundi(head.end.z + HOIST_OUT - HOIST.z - SKIN)
+	if level in torn or level >= exit_level: return
+	if not plan.ruin.is_empty():
+		var bites: Array[Dictionary] = []
+		bites.assign(plan.ruin.bites)
+		if MegashelterRuin.reach(bites, AABB(Vector3(x - HOIST.x * 0.5, level * RISE, z), HOIST)) < 1.0 + MegashelterRuin.ROUGH: return
+	hoist = {"level": level, "x": x, "z": z}
 
 ## The shaft in the corner of a house on the roof, on its left or right side.
 static func _stair_in(house: AABB, side: int) -> Rect2i:
@@ -303,12 +321,12 @@ func _ground() -> void:
 	var middle := shaft.get_center().x
 	var door := roundi(plan.access_point.x)
 	var tight := MegashelterPlan.FAMILIES[plan.family] != &"flak"
-	var halls := _options(rows, Vector2i(16, 12), Vector2i(26 if bridge.is_empty() else 30, 20), func(rect: Rect2i) -> bool:
+	var halls := _options(rows, Vector2i(16, 12), Vector2i(30, 20) if not bridge.is_empty() else Vector2i(22, 16) if MegashelterPlan.FAMILIES[plan.family] == &"topheavy" else Vector2i(26, 20), func(rect: Rect2i) -> bool:
 		var gap := front - rect.end.y
 		return rect.position.y == shaft.end.y and rect.position.x <= middle - 3 and rect.end.x >= middle + 3 and rect.position.x <= door - 7 and rect.end.x >= door + 3 and (gap == 0 or gap >= 4))
 	var chosen := _pick(halls)
 	if tight:
-		for attempt in 40: # Smaller halls leave more around them.
+		for attempt in 120: # Smaller halls leave more around them.
 			var left := mask(0, 1).duplicate()
 			_take(left, shaft)
 			_take(left, chosen)
@@ -430,7 +448,10 @@ static func _dispatch_places(hall: Dictionary, rows: PackedInt64Array) -> Array[
 
 ## In a narrow building the dispatch room could take the only place a function room has.
 func _attach_beside(hall: Dictionary, purpose: StringName, rows: PackedInt64Array) -> bool:
-	var place := _beside(hall, rows)
+	var place := {}
+	for attempt in 12: # Each one tries other places.
+		place = _beside(hall, rows)
+		if not place.is_empty(): break
 	if place.is_empty(): return false
 	var room := _add(purpose, 0, place.rect, CLEAR)
 	_connect(room, hall, true)
@@ -462,10 +483,12 @@ static func _even(rect: Rect2i) -> Rect2i:
 func _choose_levels() -> Array[int]:
 	var free: Array[int] = []
 	for level in range(2, exit_level):
-		if level not in torn and level != terrace.get("level", -1): free.append(level)
+		if level not in torn and level not in [terrace.get("level", -1), hoist.get("level", -1)]: free.append(level)
 	var wanted := mini(rng.randi_range(2, 4) - (1 if torn.size() > 1 or not terrace.is_empty() else 0), free.size())
+	if not hoist.is_empty(): wanted = clampi(wanted - 1, 1 if not torn.is_empty() else 2, 3)
 	var chosen: Array[int] = []
-	if not terrace.is_empty(): chosen.append(terrace.level)
+	for stop: Dictionary in [terrace, hoist]:
+		if not stop.is_empty(): chosen.append(stop.level)
 	# Spread over the climb, one from every stretch of it.
 	for index in wanted:
 		var from := index * free.size() / wanted
@@ -502,15 +525,18 @@ func _storey(level: int, flight: Dictionary, over := Rect2i()) -> Dictionary:
 		if level >= other.low and level <= other.high: _take(rows, other.rect)
 	if not bridge.is_empty() and level >= LINKED: _take(rows, Rect2i(-INNER, NORTH, INNER * 2, ROWS * GRID))
 	var open := level in torn
-	if not open and not plan.ruin.is_empty(): _leave_broken(rows, level, over.has_area())
-	var theme: Array = THEMES.values()[_theme()]
+	if not open and not plan.ruin.is_empty(): _leave_broken(rows, level, over.has_area() or level == hoist.get("level", -1))
+	var loading: bool = level == hoist.get("level", -1)
+	if loading: _take(rows, Rect2i(-7, hoist.z, 14, 14)) # The bay stands there.
+	var theme: Array = THEMES.stores if loading else THEMES.values()[_theme()]
 	var middle := shaft.get_center().x
 	var target := Vector2.ZERO
 	if open: target = Vector2(broken.at.x, broken.at.z)
-	var deep := open and MegashelterPlan.FAMILIES[plan.family] == &"stepped" # From the tower to the front wall.
-	var halls := _options(rows, Vector2i(10, 8), Vector2i(28, 28) if deep else Vector2i(26, 22) if open or over.has_area() else Vector2i(24, 20), func(rect: Rect2i) -> bool:
+	var deep := open and MegashelterPlan.FAMILIES[plan.family] in [&"stepped", &"topheavy"] # From the stairs to the front wall.
+	var halls := _options(rows, Vector2i(10, 8), Vector2i(28, 28) if deep else Vector2i(26, 24) if loading else Vector2i(26, 22) if open or over.has_area() else Vector2i(24, 20), func(rect: Rect2i) -> bool:
 		if over.has_area() and (_shared(rect, over, over.size.y).is_empty()): return false
 		if level == terrace.get("level", -1) and (rect.end.y != terrace.z or _terrace_doors(rect).is_empty()): return false
+		if loading and (rect.end.y != hoist.z or rect.position.x > hoist.x - 3 or rect.end.x < hoist.x + 3): return false
 		return rect.position.y == shaft.end.y and rect.position.x <= middle - 3 and rect.end.x >= middle + 3)
 	if halls.is_empty(): return {}
 	var rect: Rect2i
@@ -584,9 +610,11 @@ static func _reach(rect: Rect2i, target: Vector2, worth: float) -> float:
 func _theme() -> int:
 	if not has_meta(&"themes"):
 		var order: Array = range(THEMES.size())
+		if not hoist.is_empty(): order.erase(THEMES.keys().find(&"stores")) # Behind the loading bay.
 		_shuffle(order)
 		set_meta(&"themes", order)
-	return get_meta(&"themes")[_themed % THEMES.size()]
+	var themes: Array = get_meta(&"themes")
+	return themes[_themed % themes.size()]
 
 func _attach(hall: Dictionary, purpose: StringName, rows: PackedInt64Array) -> void:
 	var options := _options(rows, Vector2i(8, 8), Vector2i(20, 16), func(rect: Rect2i) -> bool: return not _shared(rect, hall.rect, 6).is_empty())
@@ -890,6 +918,12 @@ func _ways_out() -> void:
 			if room.purpose == &"bridge": room.doors.append({"side": Side.SOUTH, "at": _along(room.rect, Side.SOUTH, at.x), "leaf": false, "size": Vector2(1.6, 2.6)})
 		passages.append({"at": at, "size": Vector3(1.6, 2.6, SKIN), "hinge": SKIN - 0.06, "reach": SKIN})
 		balconies.append(at + Vector3(0, 0, SKIN))
+	if not hoist.is_empty():
+		var at := Vector3(hoist.x, hoist.level * RISE, hoist.z)
+		for room in rooms:
+			if room.level == hoist.level and room.rect.has_point(Vector2i(hoist.x, hoist.z - 1)):
+				room.doors.append({"side": Side.SOUTH, "at": _along(room.rect, Side.SOUTH, at.x), "leaf": false})
+		passages.append({"at": at, "size": Vector3(DOOR.x, DOOR.y, SKIN), "hinge": SKIN - 0.06, "reach": SKIN})
 	if terrace.has("at"):
 		for room in rooms:
 			if room.level == terrace.level and room.rect.has_point(Vector2i(floori(terrace.at.x), terrace.z - 1)):
@@ -908,6 +942,10 @@ func cuts() -> Array[AABB]:
 			if room.torn == open: result.append(box_of(room))
 	for flight in stairs: result.append(shaft_box(flight))
 	for at in balconies: result.append(AABB(at - Vector3(BALCONY.x * 0.5, 0.19, 0.001), Vector3(BALCONY.x, BALCONY.y + 0.19, BALCONY.z + 1.0)))
+	if not hoist.is_empty():
+		var at := bay()
+		result.append(AABB(at - Vector3(HOIST.x * 0.5, 0.19, 0.001), HOIST + Vector3(0, 0.19, 1.0)))
+		result.append(AABB(at + Vector3(HATCH.position.x, -2.0, HATCH.position.y), Vector3(HATCH.size.x, 2.0, HATCH.size.y)))
 	for passage in passages:
 		var box := AABB(passage.at - Vector3(passage.size.x * 0.5, 0.1, 0), Vector3(passage.size.x, passage.size.y + 0.2, passage.reach))
 		if passage.has("rise"): # The roof goes on right behind the door.
@@ -915,6 +953,10 @@ func cuts() -> Array[AABB]:
 			box.size.z = passage.size.z
 		result.append(box)
 	return result
+
+## The middle of the loading bay's floor at the wall it opens from.
+func bay() -> Vector3:
+	return Vector3(hoist.x, hoist.level * RISE, hoist.z + SKIN)
 
 ## The roofs the stairs lead to or the break opens to, with their parapets, as boxes for the colliders.
 func roof() -> Array[AABB]:

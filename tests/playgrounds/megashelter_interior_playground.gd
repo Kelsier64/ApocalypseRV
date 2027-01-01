@@ -71,6 +71,7 @@ func _load_seed() -> void:
 	if is_instance_valid(building): building.queue_free()
 	await get_tree().process_frame
 	var plan := MegashelterPlan.generate(seed_value)
+	plan.instanced = true # Only the opening station still has this ground floor.
 	var site := {"id": "shelter-preview:%d" % seed_value, "seed": seed_value, "definition_id": "modular_megashelter", "placement": "off_road", "building": Transform3D.IDENTITY, "exterior_plan": plan}
 	building = POISpawner.new().spawn_site(site, self)
 	if building == null:

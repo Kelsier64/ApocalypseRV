@@ -127,23 +127,20 @@ func _flak(heavy: bool) -> void:
 		return
 
 func _topheavy(heavy: bool) -> void:
-	# A corner of the block hangs over nothing and comes down.
-	var head: AABB = plan.volumes[1]
-	var low := head.position.y
-	for volume: AABB in plan.volumes:
-		if volume.position.y > 0.01:
-			low = minf(low, volume.position.y)
-			if volume.end.y > head.end.y: head = volume
+	# A front corner of the block hangs over nothing and comes down, on its lowest storeys,
+	# which show best from the yard. The last mass up there is the stair house.
+	var raised: Array = plan.volumes.filter(func(volume: AABB) -> bool: return volume.position.y > 0.01)
+	var low: float = raised[0].position.y
+	var head: AABB = raised[1] if raised.size() > 2 else raised[0] # The second of inverted steps reaches out over the first.
 	var sides: Array[float] = [1.0, -1.0]
 	if rng.randf() < 0.5: sides.reverse()
 	# Never the end that rests on leaning legs.
 	for module: Dictionary in plan.modules:
 		if module.kind == "strut": sides = [-signf(MegashelterPlan.module_bounds(module).get_center().x)]
-	var tall := head.end.y - low
 	for side in sides:
 		var corner := Vector3(head.end.x if side > 0.0 else head.position.x, 0, head.end.z)
-		if heavy and _bite(corner + Vector3(0, low + tall * rng.randf_range(0.38, 0.62), 0), Vector3(16, tall * 0.62, 16), true, true): return
-		if not heavy and _bite(corner + Vector3(side * 2.0, maxf(low, head.position.y) + 3.0, 2), Vector3(10, 10, 10), false, true): return
+		if heavy and _bite(corner + Vector3(0, low + 8.0, 0), Vector3(16, 12, 16), true, true): return
+		if not heavy and _bite(corner + Vector3(side * 2.0, head.position.y + 3.0, 2), Vector3(10, 10, 10), false, true): return
 
 func _twin(heavy: bool) -> void:
 	var bridges: Array[AABB] = []

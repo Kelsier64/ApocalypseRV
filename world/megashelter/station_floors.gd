@@ -8,6 +8,7 @@ const RoundRoom := preload("res://world/megashelter/station_round_room.gd")
 const Shaft := preload("res://world/megashelter/station_shaft.gd")
 const Passage := preload("res://world/megashelter/station_passage.gd")
 const Balcony := preload("res://world/megashelter/station_balcony.gd")
+const Hoist := preload("res://world/megashelter/station_hoist.gd")
 const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const Placement := preload("res://world/instances/interior_content_placement.gd")
@@ -88,6 +89,11 @@ func _assemble(plan: Dictionary) -> void:
 		bay.name = "Balcony"
 		bay.assemble_balcony(StationLayout.BALCONY)
 		_place(bay, at + Vector3(0, 0, StationLayout.BALCONY.z * 0.5), true)
+	if not places.hoist.is_empty():
+		var bay := Hoist.new()
+		bay.name = "Hoist"
+		bay.assemble_bay(StationLayout.HOIST, StationLayout.HATCH)
+		_place(bay, places.bay() + Vector3(0, 0, StationLayout.HOIST.z * 0.5), true)
 	_stock(plan)
 	_indoor.clear()
 

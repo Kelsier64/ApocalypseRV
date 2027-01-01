@@ -15,6 +15,7 @@ const REACH := Rect2i(-9, -7, 18, 16)
 const SILO_BLOCK := 16.0 ## Half the width of the block that carries the entrance of a silo.
 const SILO_OUT := 4.0 ## The front drums bulge past the facade, so a burst one shows from the yard.
 const SILO_WALL := 1.5 ## Between the round rooms of a drum and its face.
+const OVERHANG := 12.0 ## Of a top-heavy block over its entrance.
 const ANNEX_FRONT := 4 ## Cells: annexes stay this far back, behind the entrance wall.
 
 var volumes: Array[AABB] = []
@@ -148,41 +149,49 @@ func _flak() -> void:
 func _nest(at: Vector2, deck: float) -> void:
 	_fit("nest", Vector3(at.x, deck - 6.0, at.y + 6.5), Vector3(13.0, 15.0, 13.0))
 
-## A slim stem under a block several times its width.
+## A stem just wide enough for the hall and its stairs, under a block far wider. The block
+## reaches over the yard in front, where StationLayout puts a hoist above the entrance.
 func _topheavy() -> void:
-	var stem := rng.randi_range(6, 7) * CELL
-	var x0 := -12.0 if rng.randf() < 0.5 else 12.0 - stem
-	var back := FRONT - rng.randi_range(5, 6) * CELL
+	var stem := rng.randi_range(8, 9) * CELL
+	var back := FRONT - rng.randi_range(7, 8) * CELL
 	var low := (6 + rng.randi_range(0, 1)) * FLOOR
 	var form := rng.randi_range(0, 2)
-	var sign_height := CODE
+	var side := _side()
+	var out := FRONT + OVERHANG
+	var x0 := -16.0 if side > 0.0 else 16.0 - stem
+	if form == 2: x0 = 12.0 - stem if side > 0.0 else -12.0 # The legs stand beside it.
 	_mass(x0, back, x0 + stem, FRONT, 0, low)
 	anchors.append(_cells(volumes[0]))
 	if form == 0:
-		var half := rng.randi_range(6, 8) * CELL
-		var out := FRONT + rng.randi_range(2, 3) * CELL
-		var head := _mass(-half, maxf(out - rng.randi_range(10, 12) * CELL, -28.0), half, out, low, low + rng.randi_range(6, 9) * FLOOR)
+		var half := rng.randi_range(7, 8) * CELL
+		var head := _mass(-half, back - rng.randi_range(1, 2) * CELL, half, out, low, low + rng.randi_range(5, 7) * FLOOR)
 		_brackets(volumes[0], head, low)
 	elif form == 1:
+		var y := low
 		var steps := rng.randi_range(3, 4)
-		var tall := rng.randi_range(2, 3) * FLOOR
-		sign_height = minf(CODE, tall * 0.5 + 0.4) # Below the next step's soffit.
 		for step in steps:
 			var grown := (step + 1) * CELL
-			_mass(maxf(x0 - grown, -36.0), back - grown, minf(x0 + stem + grown, 36.0), FRONT + minf(grown, 12.0), low + step * tall, low + (step + 1) * tall)
+			var tall := (3 if step == 0 and steps == 3 else 2) * FLOOR
+			_mass(maxf(x0 - grown, -36.0), back - grown, minf(x0 + stem + grown, 36.0), out, y, y + tall)
+			y += tall
 	else:
 		# The block slides off its stem and rests on leaning legs.
-		var side := _side()
-		var width := rng.randi_range(11, 12) * CELL
-		var out := FRONT + 2 * CELL
-		var near := -side * 16.0
-		var far := near + side * width
-		var head := _mass(minf(near, far), out - 40.0, maxf(near, far), out, low, low + rng.randi_range(6, 8) * FLOOR)
+		var near := side * (8.0 - stem)
+		var far := side * 36.0
+		var head := _mass(minf(near, far), back - CELL, maxf(near, far), out, low, low + rng.randi_range(5, 7) * FLOOR)
 		for z: float in [head.position.z + 6.0, FRONT - 8.0]:
 			struts.append({"from": Vector2(far - side * 15.0, z), "to": Vector2(far - side * 4.0, z), "thick": 4.6, "height": low - 1.1})
-	code_at = Vector3(0, low + sign_height, volumes[1].end.z)
+	code_at = Vector3(0, low + CODE + 0.4, out) # Clear of the loading bay below it.
 	floor_area = 0.0
 	for volume in volumes: floor_area = maxf(floor_area, volume.size.x * volume.size.z)
+	# The stairs come out of a house on the roof, above the back of the stem.
+	var spots: Array[float] = []
+	for cell in roundi(stem / CELL) - 2:
+		var x := x0 + cell * CELL
+		if x + 7.0 <= 4.0 and x + 5.0 >= -10.0: spots.append(x) # Near the door, so the hall leaves a side free.
+	var house := spots[rng.randi_range(0, spots.size() - 1)]
+	var roof := volumes[-1].end.y
+	_mass(house, back, house + 12.0, back + 12.0, roof, roof + FLOOR)
 	_grow(rng.randi_range(1, 3), 2, 2 * FLOOR, true)
 
 ## Haunches carry the overhang back to the stem.
