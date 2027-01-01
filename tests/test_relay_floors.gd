@@ -92,6 +92,7 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	for frame in 3: await physics_frame
 	_check_doors(station, label)
 	await _check_push(station, label)
+	_check_fog(station, places, label)
 	_check_shelter(station, places, label)
 	var leaves := station.floors.find_children("Leaf", "CollisionObject3D", true, false)
 	for leaf: CollisionObject3D in leaves: leaf.collision_layer = 0
@@ -155,6 +156,41 @@ func _check_push(station: ModularMegashelter, label: String) -> void:
 			await create_timer(StationDoor.TIME + 0.1).timeout
 			check(not door.open, label + "a door can be shut again")
 	person.free()
+
+## Nothing in a dark room takes the distance fog, which would make it glow from afar.
+func _check_fog(station: ModularMegashelter, places: StationLayout, label: String) -> void:
+	for index in station.floors.rooms.size():
+		if places.rooms[index].torn: continue
+		var room: PoiRoom = station.floors.rooms[index]
+		check(_fogged(room).is_empty(), label + "%s keeps the fog out: %s" % [room.name, _fogged(room)])
+	var hall: Dictionary = places.rooms.filter(func(room: Dictionary) -> bool: return str(room.purpose).begins_with("common_hall"))[0]
+	var middle := Rect2(hall.rect).get_center()
+	for path: String in ["res://props/battery.tscn", "res://props/flashlight.tscn", "res://enemies/raker.tscn"]:
+		var guest: Node3D = load(path).instantiate()
+		guest.process_mode = Node.PROCESS_MODE_DISABLED
+		if guest is RigidBody3D: guest.freeze = true
+		station.add_child(guest)
+		guest.position = FRONT
+		station.floors._dry_guests()
+		var before := _fogged(guest)
+		check(not before.is_empty(), label + "%s stands in the fog outdoors" % path)
+		guest.position = Vector3(middle.x, 1.0, middle.y)
+		station.floors._dry_guests()
+		check(_fogged(guest).is_empty(), label + "%s loses the fog indoors" % path)
+		guest.position = FRONT
+		station.floors._dry_guests()
+		check(_fogged(guest) == before, label + "%s takes the fog back outdoors" % path)
+		guest.free()
+
+func _fogged(top: Node) -> Array:
+	var result := []
+	for visual: MeshInstance3D in top.find_children("*", "MeshInstance3D", true, false):
+		if visual.mesh == null: continue
+		for surface in visual.mesh.get_surface_count():
+			var material := visual.get_active_material(surface)
+			var clear: bool = material.disable_fog if material is BaseMaterial3D else material is ShaderMaterial and "fog_disabled" in material.shader.code
+			if material != null and not clear: result.append("%s:%d" % [visual.name, surface])
+	return result
 
 ## Rooms and stairs are indoors. The roof and the break are not.
 func _check_shelter(station: ModularMegashelter, places: StationLayout, label: String) -> void:

@@ -16,6 +16,7 @@ const PROFILE := "res://world/instances/catalog/megashelter.tres"
 const INDOOR_EYES := preload("res://world/instances/interior_dark_adaptation.tres")
 const RUIN_SUPPLIES := 1.5 ## An abandoned station holds more.
 const NEAR := 26.0 ## The rooms are shown this close to the building.
+const NEWCOMERS := 4 ## Items and monsters changed in one go.
 const LEVELS_SEEN := 1.6 ## Storeys above and below the camera.
 const LARGE := 220 ## Square metres from which a room takes the large furniture plan.
 const STEEL_DOOR := Vector3(-3.70, 0, 3.5) ## On the lowest landing, in shaft space.
@@ -48,6 +49,7 @@ var _encounter: BlackApparitionEncounter
 var _lit_stairs := true
 var _inside := false ## The camera stands in a whole room.
 var _eyes: NightVisionEffect
+var _guests := {} ## Item or monster in a whole room -> what it wore before.
 var moving_in := false ## The rooms still come in; open() starts the station after the last one.
 
 ## Runs off the scene tree, so a worker can do it.
@@ -380,12 +382,13 @@ func _connect_station(network: DispatchNetwork, chunk: ChunkGenerator = null) ->
 	for room in rooms:
 		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
 		MegashelterInteriorLighting.apply(room, null, room != _dispatch and (not powered or str(room.name) in dark))
+		_clear_lamps(room) # A failing tube keeps a copy of its glass.
 		BunkerLighting.add_faults(room, layout.seed, str(room.name))
 	for storey in _stairs:
 		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
 		MegashelterInteriorLighting.apply(storey, null, not powered)
+		_clear_lamps(storey)
 	_lit_stairs = powered
-	_clear_lamps()
 	if chunk != null: await chunk._pause()
 	station = RelayStation.new()
 	station.name = "RelayStation"
@@ -394,10 +397,12 @@ func _connect_station(network: DispatchNetwork, chunk: ChunkGenerator = null) ->
 	station.setup(self, desk, network)
 	await _clear_fog(_dispatch, chunk)
 	station.wire()
+	for index in rooms.size():
+		if station.ducts.has(rooms[index]) and not places.rooms[index].torn: _keep_out_fog(station.ducts[rooms[index]])
 
 ## The lamps change their glass as the power comes and goes.
-func _clear_lamps() -> void:
-	for tube: MeshInstance3D in find_children("LampTube*", "MeshInstance3D", true, false):
+func _clear_lamps(room: PoiRoom) -> void:
+	for tube: MeshInstance3D in room.find_children("LampTube*", "MeshInstance3D", true, false):
 		if tube.material_override != null: tube.material_override = _dry(tube.material_override)
 		if tube.has_meta(&"powered_material"): tube.set_meta(&"powered_material", _dry(tube.get_meta(&"powered_material")))
 
@@ -415,6 +420,7 @@ func _show_near() -> void:
 	var reach := LEVELS_SEEN * StationLayout.RISE
 	for entry in _shown: entry.node.visible = entry.always or (near and at.y > entry.low - reach and at.y < entry.high + reach)
 	_look_from(at.is_finite() and contains(camera.global_position))
+	if near: _dry_guests()
 	for mouth in _mouths: # An open door shows what lies behind it from far off.
 		if not mouth.door.open or near: continue
 		for entry in _shown:
@@ -430,8 +436,61 @@ func _look_from(inside: bool) -> void:
 	if not is_instance_valid(_eyes): _eyes = NightVisionEffect.find_for(self)
 	if is_instance_valid(_eyes): _eyes.profile = INDOOR_EYES if inside else NightVisionEffect.DEFAULT_PROFILE
 
+## Whatever comes in would glow in the dark from afar, grey with the distance fog of the
+## world outside. It loses the fog while it is in a whole room and gets it back on leaving.
+func _dry_guests() -> void:
+	for guest in _guests.keys():
+		if not is_instance_valid(guest): _guests.erase(guest)
+		elif not contains(guest.global_position): _give_back(guest)
+	var left := NEWCOMERS
+	for group: StringName in [Groups.ITEMS, Groups.PURSUERS, Groups.CORPSES]:
+		for node in get_tree().get_nodes_in_group(group):
+			var guest := node as Node3D
+			if guest == null or _guests.has(guest) or not WorldEntities.same_world(self, guest) or not contains(guest.global_position): continue
+			if guest is Item and guest.is_being_placed: continue
+			_guests[guest] = _take_fog(guest)
+			left -= 1
+			if left == 0: return
+
+func _take_fog(guest: Node3D) -> Array[Dictionary]:
+	var worn: Array[Dictionary] = []
+	for visual: MeshInstance3D in guest.find_children("*", "MeshInstance3D", true, false):
+		if visual.mesh == null: continue
+		var whole := visual.material_override != null
+		for surface in 1 if whole else visual.mesh.get_surface_count():
+			var own := visual.material_override if whole else visual.get_surface_override_material(surface)
+			var material := own if own != null else visual.mesh.surface_get_material(surface)
+			if material == null: continue
+			# A script holds on to a material it made, so that one changes where it is.
+			if own != null and own.resource_path.is_empty():
+				if own is BaseMaterial3D and not own.disable_fog:
+					own.disable_fog = true
+					worn.append({"made": own})
+				elif own is ShaderMaterial and not "fog_disabled" in own.shader.code:
+					worn.append({"made": own, "shader": own.shader})
+					own.shader = _dry_shader(own.shader)
+				continue
+			var dry := _dry(material)
+			if dry == material: continue
+			worn.append({"visual": visual, "surface": -1 if whole else surface, "was": own, "dry": dry})
+			if whole: visual.material_override = dry
+			else: visual.set_surface_override_material(surface, dry)
+	return worn
+
+func _give_back(guest: Node3D) -> void:
+	for entry in _guests[guest]:
+		if entry.has("shader"): entry.made.shader = entry.shader
+		elif entry.has("made"): entry.made.disable_fog = false
+		elif not is_instance_valid(entry.visual): continue
+		elif entry.surface < 0:
+			if entry.visual.material_override == entry.dry: entry.visual.material_override = entry.was
+		elif entry.visual.get_surface_override_material(entry.surface) == entry.dry: entry.visual.set_surface_override_material(entry.surface, entry.was)
+	_guests.erase(guest)
+
 func _exit_tree() -> void:
 	if _inside: _look_from(false)
+	for guest in _guests.keys():
+		if is_instance_valid(guest): _give_back(guest)
 
 func _physics_process(_delta: float) -> void:
 	if station == null: return
