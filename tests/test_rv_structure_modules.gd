@@ -127,6 +127,8 @@ func _run() -> void:
 	player.position = Vector3(10, 0, 0)
 	for frame in ceili(75 * Engine.physics_ticks_per_second / 60.0): await physics_frame
 	check(rear.angles[1] > 1.6, "Right rear leaf opens outward")
+	await _exercise_opening_player_contact(side, false)
+	await _exercise_opening_player_contact(side, true)
 	# Check the whole swept path, not only its final pose.
 	var crate := obstacle(side.to_global(Vector3(0, -0.1, 0.55)))
 	await physics_frame
@@ -264,6 +266,26 @@ func _run() -> void:
 	if failures.is_empty(): print("PASS: independent fixed structures, door obstruction, tablet immunity, support drop, persistent chassis floor and cabin mirror")
 	for failure in failures: push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+func _exercise_opening_player_contact(door: RVDoor, player_in_sweep_at_start: bool) -> void:
+	door.restore_angles([0.0])
+	var clear_position := player.global_position
+	var sweep_position := door.to_global(Vector3(0, -1.0, 0.55))
+	if player_in_sweep_at_start:
+		player.global_position = sweep_position
+		await physics_frame
+	check(door.toggle_leaf(0) == "Door opening", "Opening can begin with a player farther along the sweep")
+	if not player_in_sweep_at_start:
+		for frame in ceili(4 * Engine.physics_ticks_per_second / 60.0): await physics_frame
+		player.global_position = sweep_position
+	for frame in ceili(75 * Engine.physics_ticks_per_second / 60.0): await physics_frame
+	check(door.angles[0] < 0.0 and door.angles[0] > -1.6 and door.targets[0] < -1.6,
+		"An opening leaf waits at player contact with its opening target still set")
+	player.global_position = clear_position
+	for frame in ceili(75 * Engine.physics_ticks_per_second / 60.0): await physics_frame
+	check(door.angles[0] < -1.6, "An opening leaf finishes without pressing E again when the player clears it")
+	door.restore_angles([0.0])
+	await physics_frame
 
 ## The digital cabin mirror hangs from the front wall, faces the driver, views rearward,
 ## never sees the complete player model and renders only while driven or looked at.

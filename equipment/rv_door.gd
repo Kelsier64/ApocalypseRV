@@ -54,17 +54,18 @@ func _physics_process(delta: float) -> void:
 	for index in range(angles.size()):
 		if is_equal_approx(angles[index], targets[index]): continue
 		var next := move_toward(angles[index], targets[index], minf(delta * 1.7, 0.06))
-		var reason := swing_blocker(index, angles[index], next)
-		if not reason.is_empty():
+		var blocker := _swing_blocker(index, angles[index], next)
+		if blocker != null:
+			if open_requested[index] and blocker.is_in_group(Groups.PLAYER): continue
 			targets[index] = angles[index]
-			blocked_message = "Door blocked by " + reason + ". Clear it and press E again."
+			blocked_message = "Door blocked by " + PlacementRules.object_name(blocker) + ". Clear it and press E again."
 			get_connected_rv().feedback(BLOCKED_SOUND, position)
 			continue
 		angles[index] = next
 		if is_equal_approx(next, targets[index]): _play_motion(index, not is_zero_approx(next), false)
 	_sync_leaves()
 
-func swing_blocker(index: int, start: float, finish: float) -> String:
+func _swing_blocker(index: int, start: float, finish: float, ignore_player: bool = false) -> Node3D:
 	var collider: CollisionShape3D = get_node("LeafCollision" + str(index))
 	var box := collider.shape.duplicate() as BoxShape3D
 	# Extra depth covers the tiny arcs between angular samples.
@@ -82,8 +83,9 @@ func swing_blocker(index: int, start: float, finish: float) -> String:
 		var hits := get_world_3d().direct_space_state.intersect_shape(query, 32)
 		for hit in hits:
 			if hit.collider == vehicle and RVHullCollision.slot_for(vehicle, hit.shape) == mount_slot: continue
-			return PlacementRules.object_name(hit.collider)
-	return ""
+			if ignore_player and hit.collider.is_in_group(Groups.PLAYER): continue
+			return hit.collider
+	return null
 
 func aimed_leaf(player: Node3D) -> int:
 	var ray := player.get_node_or_null("Camera3D/InteractRay") as RayCast3D
@@ -103,9 +105,9 @@ func toggle_leaf(index: int) -> String:
 	# A partly blocked leaf can be reversed by the next press.
 	var opening := not open_requested[index]
 	var goal := (-1.0 if index == 0 else 1.0) * deg_to_rad(100.0) if opening else 0.0
-	var blocker := swing_blocker(index, angles[index], goal)
-	if not blocker.is_empty():
-		blocked_message = "Door blocked by " + blocker + ". Move it or step back."
+	var blocker := _swing_blocker(index, angles[index], goal, opening)
+	if blocker != null:
+		blocked_message = "Door blocked by " + PlacementRules.object_name(blocker) + ". Move it or step back."
 		return blocked_message
 	blocked_message = ""
 	targets[index] = goal
