@@ -141,7 +141,7 @@ The 4:3 glass on either tablet shows observed terrain, the RV arrow, trail, pins
 
 ### Field terminal
 
-Hold it to see the on-foot map. Find one on the RV's right rear wall at the start, craft it at the workbench, or look in a megashelter or deep bunker. It uses no power. Press RMB to search the [manual](opening.md).
+Hold it to see the on-foot map. Find one in the RV's item box at the start, craft it at the workbench, or look in a megashelter or deep bunker. It uses no power. Press RMB to search the [manual](opening.md).
 
 - The player stays in the middle of the glass, facing up. `VIEW_M` in the [screen](../../props/field_terminal_screen.gd) is the width it covers, and N marks north. The header shows the outdoor world's time and the distance to the RV.
 - Within `PlayerNavigation.LINK` of the RV, the terminal takes its position, heading and the ground its [roof receiver](rv.md#survey-antenna) has observed. The position needs neither the receiver nor power. Farther out, the marker turns hollow, the header reads LAST RV, and both stay at the last report even if the RV moves. Off the map, the marker becomes an arrow at the edge.

@@ -2,7 +2,7 @@ class_name OpeningRun
 extends Node3D
 ## Production only. The demo supplies its own vehicle, walk, survey and orders.
 const PARTS := "Replacement parts at the station. Follow the red lights."
-const TERMINAL := "Take the field terminal from the rear wall. It tracks the vehicle."
+const TERMINAL := "Take the field terminal from the item box. It tracks the vehicle."
 ## Farther from the RV than this, the player has left without it.
 const TERMINAL_RANGE := 15.0
 const EXTRAS := ["lighting/chemical_lightstick", "lighting/road_flare", "repair/duct_tape", "medical/painkillers"]
@@ -59,7 +59,7 @@ func setup(world: Node, fresh: bool) -> void:
 
 func _stock() -> void:
 	var dice := (field.opening.plan as SitePlan).rng("driver_box", 1)
-	for path in ["flashlight", "food/canned_food", "food/energy_bar", "medical/bandage",
+	for path in ["field_terminal", "flashlight", "food/canned_food", "food/energy_bar", "medical/bandage",
 			"recovery_jack", "gas_can_empty", EXTRAS[dice.randi_range(0, EXTRAS.size() - 1)]]:
 		var prop: Item = load("res://props/%s.tscn" % path).instantiate()
 		prop.presentation_only = true
@@ -68,10 +68,6 @@ func _stock() -> void:
 		rv.stored_items.append({"name": prop.item_name, "is_large": prop.is_large,
 			"scene_path": prop.scene_file_path, "state": prop.capture_item_state()})
 		prop.free()
-	var reader := preload("res://props/field_terminal.tscn").instantiate() as FieldTerminal
-	rv.add_child(reader)
-	reader.confirm_placement(rv.global_transform * Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(1.745, 1.54, 2.55)),
-		rv, rv.get_node("RightRear"))
 
 
 func _ready_for_play(fresh: bool) -> void:

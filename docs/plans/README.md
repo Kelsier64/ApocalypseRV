@@ -102,7 +102,7 @@
 | 比人高的草 | 草叢從遠處看像不像成片的草原、邊緣與踩過的小徑自不自然；走進去擋視線的程度會不會太煩，貼近鏡頭的草葉會不會怪；蹲在裡面躲巨人有沒有效、好不好懂；沙沙的腳步聲（剪自樹林風聲）像不像草；開車壓過留下的倒伏痕跡。用 [grid_streaming_playground](../../tests/playgrounds/grid_streaming_playground.tscn) 的 `--seed=42 --at=215,-702` 直接到草叢邊 |
 | 夜裡的車窗訪客 | 拍窗聲夠不夠輕、聽不聽得出方向；轉頭看到臉時嚇不嚇人、會不會太亮或太暗；退走的速度；早上的手印明不明顯。用 [window_scare_playground](../../tests/playgrounds/window_scare_playground.tscn)：Esc → Playground 選窗，按 Visit 或 Prints only，關選單後轉頭看，再按 Morning 看手印、開 Heavy rain 看它洗掉（先開 Run the clock） |
 | 死亡掉落背包物品 | 回到倒下的地方逐件撿回物品好不好玩，還是太費事；濃霧和黑暗中好不好找；物品會不會散得太遠。從標題畫面派出單位，或在 [派遣試玩版](../../tests/playgrounds/dispatch_demo_playground.tscn) 中確認掉落 |
-| 手持導航終端 | 從主選單開新局。看得懂第一道指令、找得到後牆上的終端嗎；走到中繼站再走回來，只靠它找不找得到 RV；連線距離外的空心標記與 LAST RV 看不看得懂；夜裡和手電筒輪流拿會不會太煩；下車前會不會想先掃描地形；地圖寬 200 公尺夠不夠。數值在 [player_navigation.gd](../../player/player_navigation.gd) 與 [field_terminal_screen.gd](../../props/field_terminal_screen.gd) |
+| 手持導航終端 | 從主選單開新局。看得懂第一道指令、找得到物品箱裡的終端嗎；走到中繼站再走回來，只靠它找不找得到 RV；連線距離外的空心標記與 LAST RV 看不看得懂；夜裡和手電筒輪流拿會不會太煩；下車前會不會想先掃描地形；地圖寬 200 公尺夠不夠。數值在 [player_navigation.gd](../../player/player_navigation.gd) 與 [field_terminal_screen.gd](../../props/field_terminal_screen.gd) |
 
 ## 待辦
 

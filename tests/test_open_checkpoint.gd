@@ -115,9 +115,10 @@ func _opening(checkpoint: Node) -> bool:
 	check(get_nodes_in_group(Groups.MONSTERS).all(func(actor): return not world.is_ancestor_of(actor)), "No outdoor enemy before ignition")
 	var cab := rv.get_node("DispatchSpeaker") as DispatchSpeaker
 	check(rv.current_fuel == 0 and not rv.has_working_engine() and not rv.set_engine_running(true), "A dry, broken van")
-	check(rv.stored_items.size() == 7 and rv.stored_items[0].state.flashlight.charge == Flashlight.FULL_CHARGE / 2, "The driver's box")
-	var terminals := rv.get_equipment().filter(func(item): return item is FieldTerminal)
-	check(terminals.size() == 1, "Mounted terminal")
+	var boxed := func(path: String) -> Array: return rv.stored_items.filter(func(item): return item.scene_path == path)
+	var lamps: Array = boxed.call("res://props/flashlight.tscn")
+	check(rv.stored_items.size() == 8 and lamps.size() == 1 and lamps[0].state.flashlight.charge == Flashlight.FULL_CHARGE / 2, "The driver's box")
+	check(boxed.call(FieldTerminal.SCENE).size() == 1 and not rv.get_equipment().any(func(item): return item is FieldTerminal), "The terminal waits in the box, not on a wall")
 	check(player.health_bar.feed.order.text == OpeningRun.TERMINAL, "The first order is to take the terminal")
 	check(await WAIT.until(self, func(): return cab.speaking() and cab.speaker.stream == OpeningBriefing.CLIP), "The original tape plays")
 	var before := clock.capture()
