@@ -52,7 +52,9 @@ func _init(source: Dictionary) -> void:
 	for index in bites.size(): _section(index)
 	for volume in _boxes: _storeys(volume)
 	for prism in _prisms: _deck(prism)
-	for drum in _drums: _hollow(drum)
+	for drum in _drums:
+		if StationLayout.supports(plan): _drum_floors(drum)
+		else: _hollow(drum)
 	for heap: Dictionary in plan.ruin.heaps: _heap(heap)
 	for scree: Dictionary in plan.ruin.scree: _scree(scree.at, scree.radius)
 
@@ -114,6 +116,9 @@ func _solid(p: Vector3) -> float:
 		nearest = minf(nearest, maxf(out.x, maxf(out.y, out.z)))
 	for drum in _drums:
 		var radial := Vector2(p.x, p.z).distance_to(drum.at)
+		if StationLayout.supports(plan): # Cast through, but for the round rooms cut from it.
+			nearest = minf(nearest, maxf(radial - drum.radius + 0.1, p.y - drum.height))
+			continue
 		nearest = minf(nearest, maxf(absf(radial - drum.radius + SHELL * 0.5 + 0.1) - SHELL * 0.5, p.y - drum.height))
 		nearest = minf(nearest, maxf(radial - drum.radius + 0.1, absf(p.y - drum.height + 0.2) - 0.7))
 	for prism in _prisms: nearest = minf(nearest, maxf(_facet(prism, p), maxf(prism.low - p.y, p.y - prism.high)))
@@ -312,6 +317,11 @@ func _hang(edge: Vector3, out: Vector3) -> void:
 	var length := rng.randf_range(1.8, 3.6)
 	_paint(0.95)
 	_box(_along(edge + way * (length * 0.5 + 0.2), way), Vector3(rng.randf_range(1.6, 3.4), 0.42, length))
+
+func _drum_floors(drum: Dictionary) -> void:
+	var round_plate := {"at": drum.at, "apothem": drum.radius - 0.3, "sides": 24}
+	for level in range(1, roundi(drum.height / FLOOR)):
+		_floor(level * FLOOR + StationLayout.LIFT + 0.01 - FLOOR_THICK * 0.5, float(level), AABB(), round_plate)
 
 ## The bare inside of a burst drum, with what is left of its grain.
 func _hollow(drum: Dictionary) -> void:

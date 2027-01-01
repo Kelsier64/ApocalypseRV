@@ -69,7 +69,6 @@ func _build() -> void:
 	_room_visuals.add_child(ceiling)
 	_collider(ceiling.position, slab.size)
 	for side in 4:
-		var side_name: String = ["north", "east", "south", "west"][side]
 		var angle := -PI * 0.5 * side
 		var span := footprint.x if side % 2 == 0 else footprint.y
 		var depth := half.y if side % 2 == 0 else half.x
@@ -77,36 +76,7 @@ func _build() -> void:
 		pose.origin = pose.basis * Vector3(0, 0, -depth)
 		var openings := _openings(side)
 		_wall(pose, span, openings, side)
-		for index in openings.size():
-			var middle: float = openings[index].get_center().x
-			var size: Vector2 = openings[index].size
-			var tag := "" if index == 0 else "_%d" % index
-			var socket := PoiDoorSocket.new()
-			socket.name = side_name.capitalize() + tag
-			socket.socket_id = StringName(side_name + tag)
-			socket.interface_type = &"shelter_280"
-			socket.opening = size
-			socket.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle, 0, 0))
-			get_node("DoorSockets").add_child(socket)
-			for x in [-size.x * 0.5 - 0.09, size.x * 0.5 + 0.09]:
-				var trim := MeshInstance3D.new()
-				trim.name = "DoorTrim_%d_%s%s" % [side, str(x), tag]
-				var mesh := BoxMesh.new()
-				mesh.size = Vector3(0.16, size.y + 0.12, 0.34)
-				trim.mesh = mesh
-				trim.material_override = _material(2)
-				trim.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle + x, size.y * 0.5 + 0.06, 0.19))
-				_room_visuals.add_child(trim)
-				socket.frame_nodes.append(socket.get_path_to(trim))
-			var lintel := MeshInstance3D.new()
-			lintel.name = "DoorHeader_%d%s" % [side, tag]
-			var header := BoxMesh.new()
-			header.size = Vector3(size.x + 0.34, 0.17, 0.34)
-			lintel.mesh = header
-			lintel.material_override = _material(2)
-			lintel.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle, size.y + 0.08, 0.19))
-			_room_visuals.add_child(lintel)
-			socket.frame_nodes.append(socket.get_path_to(lintel))
+		for index in openings.size(): _frame(pose, openings[index], side, "" if index == 0 else "_%d" % index)
 		if function_id != "reception" or side != 2: _detail_wall(pose, span, side)
 	# Thick perimeter piers and downstand beams leave the centre of every door clear.
 	for x in [-half.x + 0.47, half.x - 0.47]:
@@ -143,6 +113,38 @@ func _build() -> void:
 		pedestrian.set_meta("opening", Vector2(0.94, 2.2))
 		get_node("Walkway").add_child(pedestrian)
 	_batches.clear()
+
+## The socket and the steel frame of a doorway.
+func _frame(pose: Transform3D, opening: Rect2, side: int, tag: String) -> void:
+	var middle := opening.get_center().x
+	var size := opening.size
+	var side_name: String = ["north", "east", "south", "west"][side]
+	var socket := PoiDoorSocket.new()
+	socket.name = side_name.capitalize() + tag
+	socket.socket_id = StringName(side_name + tag)
+	socket.interface_type = &"shelter_280"
+	socket.opening = size
+	socket.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle, 0, 0))
+	get_node("DoorSockets").add_child(socket)
+	for x in [-size.x * 0.5 - 0.09, size.x * 0.5 + 0.09]:
+		var trim := MeshInstance3D.new()
+		trim.name = "DoorTrim_%d_%s%s" % [side, str(x), tag]
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.16, size.y + 0.12, 0.34)
+		trim.mesh = mesh
+		trim.material_override = _material(2)
+		trim.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle + x, size.y * 0.5 + 0.06, 0.19))
+		_room_visuals.add_child(trim)
+		socket.frame_nodes.append(socket.get_path_to(trim))
+	var lintel := MeshInstance3D.new()
+	lintel.name = "DoorHeader_%d%s" % [side, tag]
+	var header := BoxMesh.new()
+	header.size = Vector3(size.x + 0.34, 0.17, 0.34)
+	lintel.mesh = header
+	lintel.material_override = _material(2)
+	lintel.transform = pose * Transform3D(Basis.IDENTITY, Vector3(middle, size.y + 0.08, 0.19))
+	_room_visuals.add_child(lintel)
+	socket.frame_nodes.append(socket.get_path_to(lintel))
 
 ## Doorways in a wall as seen from inside, from left to right: x from its middle, y from the floor.
 func _openings(side: int) -> Array[Rect2]:
@@ -287,27 +289,31 @@ func _ceiling_services() -> void:
 		var wire: Array[Dictionary] = []
 		FITTINGS.pipe(wire, at+Vector3(-0.65, 0.05, 0), Vector3(-0.65, clear_height-0.12, z), 0.012, 4)
 		_append_pieces(Transform3D.IDENTITY, wire)
-		var lamp := MeshInstance3D.new()
-		lamp.name = "LampTube%d" % i
-		var tube := BoxMesh.new()
-		tube.size = Vector3(1.4, 0.035, 0.26)
-		lamp.mesh = tube
-		lamp.position = at - Vector3(0, 0.08, 0)
-		var glow := StandardMaterial3D.new()
-		glow.albedo_color = Color("a4ad99")
-		glow.emission_enabled = true
-		glow.emission = Color("a4ad99")
-		glow.emission_energy_multiplier = 1.6
-		lamp.material_override = glow
-		_room_visuals.add_child(lamp)
-		var light := OmniLight3D.new()
-		light.name = "EmergencyLight%d" % i
-		light.position = at - Vector3(0, 0.35, 0)
-		light.light_color = Color("bbc5b1")
-		light.light_energy = 2.3
-		light.omni_range = 10 if function_id == "common_hall" else 7.5
-		light.shadow_enabled = true
-		_room_visuals.add_child(light)
+		_tube_light(at, i)
+
+## The tube of a fixture and its light.
+func _tube_light(at: Vector3, index: int) -> void:
+	var lamp := MeshInstance3D.new()
+	lamp.name = "LampTube%d" % index
+	var tube := BoxMesh.new()
+	tube.size = Vector3(1.4, 0.035, 0.26)
+	lamp.mesh = tube
+	lamp.position = at - Vector3(0, 0.08, 0)
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = Color("a4ad99")
+	glow.emission_enabled = true
+	glow.emission = Color("a4ad99")
+	glow.emission_energy_multiplier = 1.6
+	lamp.material_override = glow
+	_room_visuals.add_child(lamp)
+	var light := OmniLight3D.new()
+	light.name = "EmergencyLight%d" % index
+	light.position = at - Vector3(0, 0.35, 0)
+	light.light_color = Color("bbc5b1")
+	light.light_energy = 2.3
+	light.omni_range = 14 if function_id == "bin" else 10 if function_id == "common_hall" else 7.5
+	light.shadow_enabled = true
+	_room_visuals.add_child(light)
 
 func _lamp_positions() -> Array[Vector3]:
 	if function_id == "dispatch": return [] # The network hung its own lamp there.

@@ -45,13 +45,15 @@ func tear(bites: Array[Dictionary], at: Vector3, level: int) -> void:
 		visual.free() # Lamps and stencilled trim went with the power and the ceiling.
 	for light in _room_visuals.find_children("*", "Light3D", true, false): light.free()
 	for shape: CollisionShape3D in _room_collision.get_children():
-		if shape.shape is BoxShape3D and is_zero_approx(fposmod(shape.rotation.y + 0.001, PI * 0.5) - 0.001) and absf(shape.basis.y.y) > 0.999: _break_collider(shape, bites, at, level)
+		if shape.shape is BoxShape3D and absf(shape.basis.y.y) > 0.999: _break_collider(shape, bites, at, level)
 	for piece: Node3D in _furnishings.get_children():
 		if MegashelterRuin.distance(bites, at + piece.position + Vector3.UP * 0.5) < 0.16: piece.free()
 
 func _break_collider(shape: CollisionShape3D, bites: Array[Dictionary], at: Vector3, level: int) -> void:
 	var box := shape.transform * AABB(shape.shape.size * -0.5, shape.shape.size)
 	if MegashelterRuin.reach(bites, AABB(box.position + at, box.size)) > 1.0 + MegashelterRuin.ROUGH: return
+	var pose := shape.transform
+	box = AABB(shape.shape.size * -0.5, shape.shape.size) # Its own axes: the walls of a round room stand at any angle.
 	var flat := box.size.y < 0.6
 	var along := 0 if box.size.x >= box.size.z else 2
 	var across := 2 - along if flat else 1
@@ -65,6 +67,7 @@ func _break_collider(shape: CollisionShape3D, bites: Array[Dictionary], at: Vect
 				var middle := box.get_center()
 				middle[along] = box.position[along] + (column + 0.5) * step.x
 				middle[across] = box.position[across] + (row + 0.5) * step.y
+				middle = pose * middle
 				kept = MegashelterRuin.distance(bites, at + middle, float(level) if flat and middle.y < 1.0 else 0.0) + (MegashelterBreaks.FLOOR_KEEP if flat else 0.0) > 0.0
 			if kept and from < 0: from = column
 			elif not kept and from >= 0:
@@ -73,7 +76,7 @@ func _break_collider(shape: CollisionShape3D, bites: Array[Dictionary], at: Vect
 				part.size[along] = (column - from) * step.x
 				part.position[across] += row * step.y
 				part.size[across] = step.y
-				_collider(part.get_center(), part.size)
+				_collider(pose * part.get_center(), part.size, pose.basis)
 				from = -1
 	shape.free()
 

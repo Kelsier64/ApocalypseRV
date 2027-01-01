@@ -89,26 +89,26 @@ func _stepped(heavy: bool) -> void:
 		if _bite(fallen.at - Vector3(0, 2, 0), Vector3(8, 9, 8), false): return
 
 func _silo(heavy: bool) -> void:
-	# A front drum bursts, away from the entrance block that covers the middle ones.
-	var front: Array[Dictionary] = []
-	for drum in drums(plan):
-		if absf(drum.at.x) > 6.0: front.append(drum)
-	front.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at.y > b.at.y + 0.1 or (absf(a.at.y - b.at.y) < 0.1 and absf(a.at.x) > absf(b.at.x)))
-	front = front.slice(0, 2) if front.size() > 1 else front
-	if front.size() > 1 and rng.randf() < 0.5: front.reverse()
-	for drum in front:
-		var side := signf(drum.at.x)
-		var r: float = drum.radius
-		var h: float = drum.height
-		var at := Vector3(drum.at.x + side * r * 0.12, h * rng.randf_range(0.68, 0.76), drum.at.y + r * 0.85)
-		if not _bite(at, Vector3(r * 0.92, h * 0.38, r) if heavy else Vector3(r * 0.62, h * 0.2, r * 0.8), heavy, true): continue
-		if not heavy: return
-		# Another one loses its top.
-		for other in drums(plan):
-			if other == drum or Vector2(other.at.x, other.at.y).distance_to(Vector2(drum.at.x, drum.at.y)) < r * 1.5: continue
-			var away := signf(other.at.x) if absf(other.at.x) > 1.0 else -side
-			if _bite(Vector3(other.at.x + away * r * 0.4, other.height + 1.0, other.at.y + 2.0), Vector3(r * 1.15, 9, r * 1.1), false): return
+	# A front drum beside the entrance block bursts, over the storeys it shares with the block.
+	var block: AABB = plan.volumes[0]
+	var all := drums(plan)
+	var front: Array[int] = []
+	for index in all.size():
+		if absf(absf(all[index].at.x - block.get_center().x) - MegashelterFamilies.SILO_BLOCK + 1.0 - StationLayout.inside(all[index].radius)) < 0.1 and all[index].at.y > block.get_center().z - 4.0: front.append(index)
+	var chosen := front[rng.randi_range(0, front.size() - 1)]
+	var drum := all[chosen]
+	var r: float = drum.radius
+	var out := signf(drum.at.x - block.get_center().x)
+	if heavy:
+		var at := Vector3(drum.at.x + out * r * 0.1, block.end.y - 8.5, drum.at.y + r * 0.85)
+		if _bite(at, Vector3(r * 0.95, 9.0, r * 1.05), true, true): plan.ruin.burst = chosen
+	else:
+		_bite(Vector3(drum.at.x + out * r * 0.5, drum.height - 1.0, drum.at.y + r * 0.6), Vector3(r * 0.75, 7.0, r * 0.75), false, true)
 		return
+	# Another one loses its top.
+	for other in all:
+		if other == drum or Vector2(other.at.x, other.at.y).distance_to(Vector2(drum.at.x, drum.at.y)) < r * 1.5: continue
+		if _bite(Vector3(other.at.x + signf(other.at.x - block.get_center().x) * r * 0.4, other.height + 1.0, other.at.y + 2.0), Vector3(r * 1.15, 9, r * 1.1), false): return
 
 func _flak(heavy: bool) -> void:
 	# One of the two front nests shears off with its corner of the deck.

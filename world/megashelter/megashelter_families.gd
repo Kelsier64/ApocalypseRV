@@ -12,6 +12,9 @@ const DOOR := 27.0 ## Least height of the wall that carries the entrance and the
 const CODE := 6.4 ## Centre of the station code above the foot of its wall band.
 ## Grid cells a mass may occupy, inside the definition's building bounds.
 const REACH := Rect2i(-9, -7, 18, 16)
+const SILO_BLOCK := 16.0 ## Half the width of the block that carries the entrance of a silo.
+const SILO_OUT := 4.0 ## The front drums bulge past the facade, so a burst one shows from the yard.
+const SILO_WALL := 1.5 ## Between the round rooms of a drum and its face.
 const ANNEX_FRONT := 4 ## Cells: annexes stay this far back, behind the entrance wall.
 
 var volumes: Array[AABB] = []
@@ -25,10 +28,10 @@ var code_at := Vector3(0, DOOR * 0.5 + CODE, FRONT)
 var floor_area := 0.0
 var rng: RandomNumberGenerator
 
-func _init(family: int, random: RandomNumberGenerator) -> void:
+func _init(family: int, random: RandomNumberGenerator, entry := 0.0) -> void:
 	rng = random
 	match NAMES[family]:
-		&"silo": _silo()
+		&"silo": _silo(entry)
 		&"flak": _flak()
 		&"topheavy": _topheavy()
 		&"twin": _twin()
@@ -51,47 +54,55 @@ func _side() -> float:
 static func _cells(volume: AABB) -> Rect2i:
 	return Rect2i(roundi(volume.position.x / CELL), roundi(volume.position.z / CELL), roundi(volume.size.x / CELL), roundi(volume.size.z / CELL))
 
-## Rows of drums behind a square entrance block, with an elevator tower over them.
-func _silo() -> void:
-	var columns := rng.randi_range(3, 4)
-	var rows := 1 if rng.randf() < 0.35 else 2
-	var radius := rng.randf_range(8.4, 9.3) if columns == 3 else rng.randf_range(6.9, 7.7)
-	var height := rng.randi_range(8, 12) * FLOOR
-	var side := _side()
+## Drums on both sides of a square entrance block, or in a battery on one side of it, with an
+## elevator tower rising from the block. Drums share their walls with the block and with each
+## other, so StationLayout can lead from one round room into the next.
+func _silo(entry: float) -> void:
+	var battery := absf(entry) > 8.0
+	var left := entry - 16.0 # Of the block. The door stands off its middle, so the dispatch room fits beside the hall.
+	var side := -1.0 # Of the first column, which the hall leads to.
+	if fposmod(entry, 16.0) == 4.0:
+		left -= 4.0
+		side = 1.0
+	var middle := left + SILO_BLOCK
+	var inner := 8.0 if rng.randf() < 0.6 else 7.0
+	var radius := inner + SILO_WALL
+	var block := rng.randi_range(6, 7)
+	_mass(left, 4, left + SILO_BLOCK * 2.0, FRONT, 0, block * FLOOR)
+	var tall := rng.randi_range(block + 2, block + 4)
 	var stepped := rng.randf() < 0.45
-	var shift := (rng.randi_range(-1, 1) * 8.0) if columns == 4 else 0.0
-	var span := columns * radius * 2.0
-	var front := FRONT - 3.0
-	for row in rows:
-		for column in columns:
-			var rank := columns - 1 - column if side > 0.0 else column
-			var top := maxf(height - (rank * 2 - row) * FLOOR, DOOR) if stepped else height
-			drums.append({"center": Vector2(-shift + (column - (columns - 1) * 0.5) * radius * 2.0, front - radius - row * radius * 2.0),
-				"radius": radius, "height": top})
-	_mass(-8, 12, 8, FRONT, 0, DOOR + rng.randi_range(0, 1) * FLOOR)
-	# The tower stands among the end drums, or behind a single row of them.
-	var middle := -shift + side * (span * 0.5 - 6.0)
-	var x0 := clampf(snappedf(middle - 6.0, CELL), -36.0, 24.0)
-	var z0 := snappedf(front - radius * 2.0 - 8.0, CELL)
-	if z0 + 16.0 > 12.0: z0 = -4.0
-	var crown := height + rng.randi_range(4, 5) * FLOOR
-	var tower := _mass(x0, z0, x0 + 12.0, z0 + 16.0, 0, crown)
+	# The second column stands beside the first one or across the block.
+	var columns: Array[float] = [middle + side * (SILO_BLOCK - 1.0 + inner), middle + side * (SILO_BLOCK - 1.0 + inner * 3.0) if battery else middle - side * (SILO_BLOCK - 1.0 + inner)]
+	var deep: Array[int] = [2, rng.randi_range(1, 2)]
+	if battery and rng.randf() < 0.35: deep = [1, 2]
+	var front := FRONT + SILO_OUT - 1.5 - radius
+	for column in 2:
+		for row in deep[column]:
+			var top := (maxi(tall - column - row, block + 1) if stepped else tall) * FLOOR
+			drums.append({"center": Vector2(columns[column], front - row * inner * 2.0), "radius": radius, "height": top})
+	var x0 := left + rng.randi_range(0, 1) * CELL + (12.0 if side > 0.0 else 0.0)
+	var deck := (tall + 1) * FLOOR
+	var crown := (deck if not stepped else tall * FLOOR) + rng.randi_range(1, 2) * FLOOR
+	_mass(x0, -4, x0 + 16.0, 4, 0, block * FLOOR) # Behind the block, which carries the rest of the tower.
+	var tower := _mass(x0, -4, x0 + 16.0, 16, block * FLOOR, crown)
 	if not stepped:
 		# The conveyor gallery runs over the drums on short legs.
-		var deck := height + FLOOR
-		var far := clampf(snappedf(-shift - side * (span * 0.5 - 2.0), CELL), -36.0, 36.0)
-		var gallery := [far, tower.position.x] if side > 0.0 else [tower.end.x, far]
-		_mass(gallery[0], z0 + 4.0, gallery[1], z0 + 12.0, deck, deck + rng.randi_range(1, 2) * FLOOR)
-		for drum in drums:
-			if drum.center.x < gallery[0] + 1.0 or drum.center.x > gallery[1] - 1.0: continue
-			_fit("pier", Vector3(drum.center.x, height, z0 + 10.0), Vector3(1.8, FLOOR, 4.0))
-	floor_area = 192.0
-	for drum in drums: floor_area += PI * radius * radius
-	var body := Rect2i(ceili((-shift - span * 0.5 + radius) / CELL), ceili((front - rows * radius * 2.0 + radius * (rows - 1)) / CELL), 0, 0)
-	body.end = Vector2i(floori((-shift + span * 0.5 - radius) / CELL), floori((front - radius) / CELL))
-	anchors.append(body)
+		for way: float in [side] if battery else [side, -side]:
+			var outer := columns[1 if battery or way != side else 0]
+			var far := clampf(snappedf(outer + way * 2.0, CELL), -36.0, 36.0)
+			if way > 0.0: _mass(tower.end.x, 4, far, 16, deck, deck + FLOOR)
+			else: _mass(far, 4, tower.position.x, 16, deck, deck + FLOOR)
+			for drum in drums:
+				if signf(drum.center.x - middle) == way and drum.center.y == front: _fit("pier", Vector3(drum.center.x, drum.height, 12.0), Vector3(1.8, FLOOR, 4.0))
+	var house := x0 + rng.randi_range(0, 1) * CELL
+	_mass(house, -4, house + 12.0, 8, crown, crown + FLOOR)
+	code_at = Vector3(entry, DOOR * 0.5 + CODE, FRONT)
+	floor_area = SILO_BLOCK * 2.0 * 20.0
+	for drum in drums:
+		floor_area += PI * radius * radius
+		anchors.append(Rect2i(Vector2i((drum.center / CELL).round()) - Vector2i.ONE, Vector2i.ONE * 2))
 	anchors.append(_cells(tower))
-	_grow(rng.randi_range(2, 5), 3, 0.42 * height)
+	_grow(rng.randi_range(2, 4), 3, 0.42 * tall * FLOOR)
 
 ## A squat gun tower: a wide deck overhangs the walls and carries angular nests.
 func _flak() -> void:

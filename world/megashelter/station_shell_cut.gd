@@ -5,7 +5,8 @@ class_name StationShellCut
 const MOST := 32 ## Boxes the shader takes.
 
 ## The first `torn` holes are rooms a break runs through.
-static func bind(material: ShaderMaterial, holes: Array[AABB], torn := 0) -> void:
+## `rounded` holds 1 for every one that is the square around a round room.
+static func bind(material: ShaderMaterial, holes: Array[AABB], torn := 0, rounded := PackedInt32Array()) -> void:
 	var low := PackedVector3Array()
 	var high := PackedVector3Array()
 	for hole in holes.slice(0, MOST):
@@ -14,6 +15,8 @@ static func bind(material: ShaderMaterial, holes: Array[AABB], torn := 0) -> voi
 	low.resize(MOST)
 	high.resize(MOST)
 	material.set_shader_parameter("cut_count", mini(holes.size(), MOST))
+	rounded.resize(MOST)
+	material.set_shader_parameter("cut_round", rounded)
 	material.set_shader_parameter("cut_torn", torn)
 	material.set_shader_parameter("cut_low", low)
 	material.set_shader_parameter("cut_high", high)
@@ -50,6 +53,12 @@ static func carve_turned(turned: Dictionary, holes: Array[AABB]) -> Array[Packed
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		var p := pose * Vector3(corner.x * half.x, 0, corner.y * half.z)
 		outline.append(Vector2(p.x, p.z))
+	return carve_outline(outline, bounds.position.y, bounds.end.y, holes)
+
+## The parts of an upright body outside every hole.
+static func carve_outline(outline: PackedVector2Array, low: float, high: float, holes: Array[AABB]) -> Array[PackedVector3Array]:
+	var bounds := AABB(Vector3(outline[0].x, low, outline[0].y), Vector3(0, high - low, 0))
+	for point in outline: bounds = bounds.expand(Vector3(point.x, low, point.y))
 	var result: Array[PackedVector3Array] = []
 	for part in carve(bounds, holes):
 		var a := part.position

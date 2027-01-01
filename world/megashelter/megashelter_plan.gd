@@ -23,9 +23,14 @@ static func generate(seed_value: int, profile: MegashelterProfile = null, family
 
 ## The road planner only needs the entrance wall, even for an unloaded station.
 static func door(seed_value: int) -> Vector2:
-	if family_of(seed_value) != 0: return Vector2(0, MegashelterFamilies.FRONT)
+	if family_of(seed_value) != 0: return Vector2(_entry(seed_value, family_of(seed_value)), MegashelterFamilies.FRONT)
 	var layout := _stepped_layout(seed_value, MegashelterProfile.new())
 	return Vector2(layout.entry_x, layout.depth * 0.5)
+
+## The entrance of silos. At 0 and 4 they stand on both sides of its block, otherwise in one battery.
+static func _entry(seed_value: int, family: int) -> float:
+	if FAMILIES[family] != &"silo": return 0.0
+	return [0.0,4.0,16.0,-12.0][_rng(seed_value,"entry").randi_range(0,3)]
 
 const ENTRY_EDGE := 10.0 ## From the door of stepped blocks to the near edge of their front block.
 const HOUSE := 12.0 ## Side of the stair house on a roof.
@@ -134,11 +139,12 @@ static func _begin(seed_value: int, family: int, size: Vector3, entry_x: float, 
 ## Silo, flak, topheavy and twin: boxes on the grid, round and polygonal bodies,
 ## and the family's own parts.
 static func _massed(seed_value: int, family: int, ruined: bool) -> Dictionary:
-	var massing := MegashelterFamilies.new(family,_rng(seed_value,"family"))
+	var entry := _entry(seed_value,family)
+	var massing := MegashelterFamilies.new(family,_rng(seed_value,"family"),entry)
 	var rng := _rng(seed_value,"architecture")
 	var top := 0.0
 	for volume in massing.volumes: top = maxf(top,volume.end.y)
-	var plan := _begin(seed_value,family,Vector3(64,top,MegashelterFamilies.FRONT*2.0),0.0,massing.volumes,rng)
+	var plan := _begin(seed_value,family,Vector3(64,top,MegashelterFamilies.FRONT*2.0),entry,massing.volumes,rng)
 	plan.growth_steps = massing.annexes
 	plan.floor_area = clampf(massing.floor_area,900.0,2600.0) # The interior was built for this range.
 	plan.code_point = massing.code_at+Vector3(0,0,1.0)
@@ -150,6 +156,7 @@ static func _massed(seed_value: int, family: int, ruined: bool) -> Dictionary:
 		var size := Vector3(drum.radius*2.0,drum.height+2.4,drum.radius*2.0)
 		_add(plan,"drum",Vector3(drum.center.x,0,drum.center.y+drum.radius),size,0,0)
 		_round_collision(plan,drum.center,drum.radius*0.985,12,0.0,drum.height)
+		for index in range(1,7): plan.turned_boxes[-index].drum = plan.rounds.size()
 		plan.rounds.append(Vector3(drum.center.x,drum.center.y,drum.radius))
 	for strut in massing.struts: _strut(plan,strut)
 	for part in massing.fittings:

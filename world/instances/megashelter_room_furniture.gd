@@ -65,6 +65,7 @@ const ROOMS := {
 		"extras": [[WORKBENCH], [SHELF], [CRATE_STACK], [PUMP], [LOCKER], [SWITCHGEAR]], "extra_count": Vector2i(2, 4)},
 	&"services_large": {"rows": [[SWITCHGEAR, SWITCHGEAR, SWITCHGEAR], [GENERATOR], [GENERATOR], [PUMP, PUMP]], "ranks": [{"scene": FILTERS, "count": Vector2i(5, 8), "run": 2}],
 		"extras": [[WORKBENCH], [WORKBENCH], [SHELF, SHELF], [CRATE_STACK], [PUMP], [LOCKER], [SWITCHGEAR]], "extra_count": Vector2i(3, 5)},
+	&"bin": {"rows": [[CRATE_STACK]], "extras": [[BEDROLL], [LUGGAGE], [CRATE], [RATIONS], [CRATE], [CHAIR]], "extra_count": Vector2i(3, 5)},
 	&"sanitary": {"rows": [[LOCKER, LOCKER, LOCKER]], "extras": [[LOCKER, LOCKER], [CHAIR], [TABLE], [CRATE], [LUGGAGE]], "extra_count": Vector2i(2, 4),
 		"islands": [TABLE, CRATE_STACK, CHAIR], "island_count": Vector2i(1, 2)},
 	&"sanitary_large": {"rows": [[LOCKER, LOCKER, LOCKER, LOCKER], [LOCKER, LOCKER, LOCKER]], "extras": [[LOCKER, LOCKER], [CHAIR], [TABLE], [CRATE], [LUGGAGE], [CHAIR]], "extra_count": Vector2i(3, 5),

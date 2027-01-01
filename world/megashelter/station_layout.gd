@@ -27,6 +27,7 @@ const PARAPET := 0.73
 const BALCONY := Vector3(5.0, 3.3, FACADE + 0.1) ## Open bay in the facade of a bridge, from the face of the mass.
 const INNER := 13 ## The walls of twin towers that face each other, as grid lines.
 const LINKED := 6 ## Storeys of the block between twin towers.
+const BINS := 0.75 ## Share of whole silos with an empty drum.
 const DISPATCH := 6.8
 const SOLITUDE := 3.5 ## Nothing may stand behind the other walls of the dispatch room.
 const STEEL_DOOR := Vector2(1.06, 2.32) ## The way down to the underground.
@@ -50,17 +51,20 @@ var torn: Array[int] = [] ## Storeys open to the sky.
 var broken := {} ## The bite that opens them.
 var bridge := {} ## Of twin towers: {level, z, torn}
 var terrace := {} ## Of stepped blocks: {level, z: of the wall, x: {from, to} over the block}; then also at, the door to the roof of the front block.
+var drums: Array[Dictionary] = [] ## Of silos: {at, inner, height, from and to: storeys with a round room, lost: the break runs through it}
+var bin := {} ## The silo nobody filled: {drum, levels: with a gallery round it}
 var balconies: Array[Vector3] = [] ## Middle of the floor at the face of the mass; they look out to +Z.
-var rooms: Array[Dictionary] = [] ## {id, purpose, level, rect, clear, doors: [{side, at, leaf}], torn}
+var rooms: Array[Dictionary] = [] ## {id, purpose, level, rect, clear, doors: [{side, at, leaf, up: metres over the floor}], torn, round: radius inside a drum, rect then being the square around it}
 var passages: Array[Dictionary] = [] ## Ways through the shell: {at: inner end, size, hinge and reach: metres out to the door and the end of the cut, rise: of the floor on the way}
 var steel := Transform3D.IDENTITY ## The steel door's threshold, +Z into the room. Its room has {side, at} under steel; without one it is on the lowest landing.
 var solids: Array[Dictionary] = [] ## What is left of the shell for the colliders: {pose, size} or {points}, and low, its underside.
 var _masks := {}
 var _themed := 0
+var _entered: Array[int] = [] ## Whole storeys of silos below the gallery over the drums.
 static var _guard := Mutex.new()
 
 static func supports(source: Dictionary) -> bool:
-	return MegashelterPlan.FAMILIES[source.family] in [&"stepped", &"flak", &"twin"] and not source.get("instanced", false)
+	return MegashelterPlan.FAMILIES[source.family] in [&"stepped", &"silo", &"flak", &"twin"] and not source.get("instanced", false)
 ## The layout belongs to the plan: workers and the scene read the same one.
 static func of(source: Dictionary) -> StationLayout:
 	if not supports(source): return null
@@ -77,6 +81,11 @@ func _init(source: Dictionary) -> void:
 		_place_towers()
 		_ground()
 		_cross()
+	elif MegashelterPlan.FAMILIES[plan.family] == &"silo":
+		_read_drums()
+		_place_shaft()
+		_silo_ground()
+		_silo_storeys()
 	else:
 		_place_shaft()
 		_ground()
@@ -88,10 +97,14 @@ func _init(source: Dictionary) -> void:
 
 ## Carving is slow where a break runs through the floors, so the worker that plans the tile does it.
 func _hollow() -> void:
-	var holes := cuts() + voids()
+	var holes := voids()
+	for room in rooms: holes.append_array(hollows_of(room))
+	holes.append_array(cuts().slice(rooms.size()))
+	for index in drums.size(): _hollow_drum(index, holes)
 	for bounds: AABB in plan.collision_boxes + roof():
 		for part in StationShellCut.carve(bounds, holes): solids.append({"pose": Transform3D(Basis.IDENTITY, part.get_center()), "size": part.size, "low": part.position.y})
 	for turned: Dictionary in plan.turned_boxes:
+		if turned.has("drum"): continue
 		var bounds := MegashelterPlan._turned_bounds(turned)
 		if not holes.any(func(hole: AABB) -> bool: return hole.intersects(bounds)):
 			solids.append({"pose": turned.transform, "size": turned.size})
@@ -110,7 +123,7 @@ func _place_shaft() -> void:
 	for volume: AABB in plan.volumes:
 		if volume.end.y > crown.end.y: crown = volume
 	var side := 0 if rng.randf() < 0.5 else 1
-	if not plan.ruin.is_empty(): # The stairs stand in the corner that is left.
+	if not plan.ruin.is_empty() and drums.is_empty(): # The stairs stand in the corner that is left.
 		var lost := 0.0
 		for bite: Dictionary in plan.ruin.bites: lost += signf(bite.at.x - crown.get_center().x) * bite.size.x
 		side = 0 if lost > 0.0 else 1
@@ -121,7 +134,8 @@ func _place_shaft() -> void:
 		var tower: AABB = plan.volumes[1]
 		top = roundi(block.end.y / RISE)
 		terrace = {"level": top, "z": roundi(tower.end.z - SKIN), "from": maxf(block.position.x, tower.position.x) + 2.5, "to": minf(block.end.x, tower.end.x) - 2.5}
-	if not plan.ruin.is_empty() and plan.ruin.heavy: _find_ruin(plan.ruin.bites[0], 2, top, Rect2(-50, -50, 100, 100))
+	if not drums.is_empty(): _find_burst()
+	elif not plan.ruin.is_empty() and plan.ruin.heavy: _find_ruin(plan.ruin.bites[0], 2, top, Rect2(-50, -50, 100, 100))
 	if not torn.is_empty(): terrace = {} # The climb ends below it.
 	stairs.append(_flight(_stair_in(crown, side), 0, exit_level))
 
@@ -328,7 +342,7 @@ func _place_steel_door(rows: PackedInt64Array) -> void:
 	var spots: Array[Dictionary] = [{}]
 	for room in rooms:
 		if room.purpose in [&"dispatch", &"reception"]: continue
-		var walls := _steel_spots(room, rows)
+		var walls := _round_spots(room, rows) if room.has("round") else _steel_spots(room, rows)
 		if not walls.is_empty(): spots.append({"room": room, "walls": walls})
 	var chosen := spots[own.randi_range(0, spots.size() - 1)]
 	var rect: Rect2i = stairs[0].rect
@@ -363,6 +377,21 @@ static func _steel_spots(room: Dictionary, rows: PackedInt64Array) -> Array[Dict
 				Side.SOUTH: behind.position.y = rect.end.y
 				Side.WEST: behind.position.x = rect.position.x - STEEL_BEHIND
 			if _solid(rows, behind): result.append({"side": side, "at": at})
+	return result
+
+## The flat walls of a round room without a door, where the block or a drum nobody enters is behind.
+func _round_spots(room: Dictionary, rows: PackedInt64Array) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var middle: Vector2i = room.rect.get_center()
+	for side in 4:
+		if room.doors.any(func(door: Dictionary) -> bool: return door.side == side): continue
+		var out: Vector2i = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT][side]
+		var next := middle + out * roundi(room.round * 2.0)
+		var drum := drums.any(func(other: Dictionary) -> bool: return other.at == next) and not rooms.any(func(other: Dictionary) -> bool: return other.level == 0 and other.rect.has_point(next))
+		var edge := middle + out * roundi(room.round)
+		var across := Vector2i(out.y, out.x).abs()
+		var behind := Rect2i(edge - across, across * 2 + out * STEEL_BEHIND).abs()
+		if drum or _solid(rows, behind): result.append({"side": side, "at": 0.0})
 	return result
 
 static func _solid(rows: PackedInt64Array, rect: Rect2i) -> bool:
@@ -615,6 +644,232 @@ func _shuffle(values: Array) -> void:
 		values[index] = values[other]
 		values[other] = value
 
+# --- Silos ------------------------------------------------------------------------
+
+func _read_drums() -> void:
+	for body: Vector3 in plan.rounds: drums.append({"at": Vector2i(roundi(body.x), roundi(body.y)), "inner": roundi(inside(body.z)), "lost": false})
+	for turned: Dictionary in plan.turned_boxes:
+		if turned.has("drum"): drums[turned.drum - 1].height = turned.size.y
+
+func _block_top() -> int:
+	return roundi(plan.volumes[0].end.y / RISE)
+
+static func _square(drum: Dictionary) -> Rect2i:
+	return Rect2i(drum.at - Vector2i.ONE * int(drum.inner), Vector2i.ONE * int(drum.inner) * 2)
+
+## The storeys on which a burst drum stands open.
+func _find_burst() -> void:
+	if not plan.ruin.has("burst"): return
+	var drum := drums[plan.ruin.burst]
+	var bites: Array[Dictionary] = [plan.ruin.bites[0]]
+	for level in range(2, _block_top()):
+		var gone := 0
+		for x in range(-drum.inner, drum.inner):
+			for z in range(-drum.inner, drum.inner):
+				var at := Vector2(x + 0.5, z + 0.5)
+				if at.length() < drum.inner and MegashelterRuin.distance(bites, Vector3(drum.at.x + at.x, level * RISE + 1.0, drum.at.y + at.y)) < 0.0: gone += 1
+		if gone >= 16: torn.append(level)
+	while torn.size() > 3: torn.remove_at(0)
+	if torn.is_empty(): return
+	drum.lost = true
+	exit_level = torn[-1]
+	broken = plan.ruin.bites[0]
+	broken.floor = torn[0] * RISE + LIFT
+
+## Drums whose round room shares a wall with this rectangle or round room on this storey.
+func _beside_drums(room: Rect2i, level: int, used: Array[int]) -> Array[int]:
+	var result: Array[int] = []
+	for index in drums.size():
+		if index in used or not _whole(index, level): continue
+		var square := _square(drums[index])
+		var wall := _shared(square, room, 6)
+		if wall.is_empty(): continue
+		var middle: int = square.get_center().x if int(wall.side) % 2 == 0 else square.get_center().y
+		if middle - 2 >= wall.from and middle + 2 <= wall.to: result.append(index)
+	return result
+
+## Whether a round room fits into the drum here, or the break opens one.
+func _whole(index: int, level: int) -> bool:
+	var drum := drums[index]
+	if (level + 1) * RISE > float(drum.height) + 0.1: return false
+	if not bin.is_empty() and bin.drum == index: return level == 0 or level in bin.levels
+	if drum.lost: return level < torn[0] or level in torn
+	if plan.ruin.is_empty(): return true
+	var square := _square(drum)
+	var bites: Array[Dictionary] = []
+	bites.assign(plan.ruin.bites)
+	return MegashelterRuin.reach(bites, AABB(Vector3(square.position.x, level * RISE, square.position.y), Vector3(square.size.x, RISE, square.size.y))) > 1.0 + MegashelterRuin.ROUGH or MegashelterRuin.distance(bites, Vector3(drum.at.x, (level + 1) * RISE, drum.at.y)) > 1.0
+
+func _round_room(index: int, purpose: StringName, level: int, from: Dictionary) -> Dictionary:
+	var drum := drums[index]
+	var room := _add(purpose, level, _square(drum), CLEAR)
+	room.round = float(drum.inner)
+	room.torn = drum.lost and level in torn
+	_open_round(room, from, 0.0)
+	return room
+
+## A door on the axis of a round room. `up` leads onto the gallery round a deep one.
+func _open_round(room: Dictionary, from: Dictionary, up: float) -> void:
+	var wall := _shared(room.rect, from.rect, 6)
+	var deep: bool = from.has("round")
+	var square: Rect2i = room.rect
+	var at: float = square.get_center().x if int(wall.side) % 2 == 0 else square.get_center().y
+	room.doors.append({"side": wall.side, "at": 0.0, "leaf": true, "up": up})
+	var other := posmod(wall.side + 2, 4)
+	from.doors.append({"side": other, "at": 0.0 if deep else _along(from.rect, other, at), "leaf": false, "up": room.level * RISE if from.purpose == &"bin" else 0.0})
+
+## Lets the seed lead on from one round room into the next.
+func _chain(from: Dictionary, level: int, used: Array[int], purposes: Array, count: int) -> void:
+	for turn in count:
+		var next := _beside_drums(from.rect, level, used)
+		if next.is_empty(): return
+		var index := next[rng.randi_range(0, next.size() - 1)]
+		used.append(index)
+		from = _enter(index, level, from, purposes)
+
+## The round room of this drum, or the gallery of the deep one.
+func _enter(index: int, level: int, from: Dictionary, purposes: Array) -> Dictionary:
+	if bin.is_empty() or bin.drum != index: return _round_room(index, purposes.pop_front(), level, from)
+	for room in rooms:
+		if room.purpose != &"bin": continue
+		_open_round(room, from, level * RISE)
+		return room
+	var made := _add(&"bin", 0, _square(drums[index]), bin.levels.max() * RISE + CLEAR)
+	made.round = float(drums[index].inner)
+	_open_round(made, from, 0.0)
+	return made
+
+func _silo_ground() -> void:
+	var top := _block_top()
+	# The drum the hall leads to can stand empty, with galleries high up inside. In a battery
+	# they are the way to all the others, so every storey gets one.
+	var battery := drums.all(func(drum: Dictionary) -> bool: return signi(drum.at.x - roundi(plan.volumes[0].get_center().x)) == signi(drums[0].at.x - roundi(plan.volumes[0].get_center().x)))
+	var free: Array[int] = []
+	for level in range(2, torn[0] if not torn.is_empty() else top):
+		if _whole(0, level): free.append(level)
+	var wanted := mini(rng.randi_range(2, 3) if torn.size() < 2 else 1, free.size())
+	for index in wanted:
+		var from := index * free.size() / wanted
+		_entered.append(free[rng.randi_range(from, maxi(from, (index + 1) * free.size() / wanted - 1))])
+	if not drums[0].lost and wanted > 0 and rng.randf() < BINS: bin = {"drum": 0, "levels": _entered.duplicate() if battery else [_entered[-1]]}
+	var shaft: Rect2i = stairs[0].rect
+	var rows := mask(0, 2).duplicate()
+	_take(rows, shaft)
+	var front := _front(rows)
+	var middle := shaft.get_center().x
+	var door := roundi(plan.access_point.x)
+	var none: Array[int] = []
+	var halls := _options(rows, Vector2i(16, 12), Vector2i(20, 16), func(rect: Rect2i) -> bool:
+		var gap := front - rect.end.y
+		if rect.position.y != shaft.end.y or rect.position.x > middle - 3 or rect.end.x < middle + 3 or rect.position.x > door - 7 or rect.end.x < door + 3 or gap != 0 and gap < 4: return false
+		var beside := _beside_drums(rect, 0, none)
+		return not beside.is_empty() and (bin.is_empty() or bin.drum in beside))
+	var hall := {}
+	while hall.is_empty() and not halls.is_empty():
+		var chosen := _pick(halls, 0.7)
+		var left := mask(0, 1).duplicate()
+		_take(left, shaft)
+		_take(left, chosen)
+		if chosen.end.y < front: _take(left, Rect2i(door - 7, chosen.end.y, 10, front - chosen.end.y))
+		if _dispatch_places({"rect": chosen}, left).is_empty(): halls.erase(chosen)
+		else: hall = _add(&"common_hall", 0, chosen, HALL_CLEAR)
+	if hall.is_empty():
+		push_error("No place for the hall of station %d" % plan.seed)
+		return
+	_door_to_stairs(hall, stairs[0])
+	rows = mask(0, 1).duplicate()
+	_take(rows, shaft)
+	_take(rows, hall.rect)
+	if hall.rect.end.y < front:
+		var porch := _add(&"reception", 0, Rect2i(door - 7, hall.rect.end.y, 10, front - hall.rect.end.y), CLEAR)
+		_take(rows, porch.rect)
+		_connect(porch, hall, false)
+	_dispatch(hall, rows)
+	var uses: Array = [&"sleeping", &"medical", &"storage", &"canteen", &"services"]
+	_shuffle(uses)
+	var used: Array[int] = []
+	_chain(hall, 0, used, uses, rng.randi_range(2, 3))
+	_place_steel_door(rows)
+
+func _silo_storeys() -> void:
+	for level in _entered + torn: _silo_storey(level)
+	# The conveyor gallery over the drums, where the building has one.
+	for level in range(_block_top(), exit_level):
+		if not torn.is_empty(): break
+		var rows := mask(level, 1).duplicate()
+		_take(rows, stairs[0].rect)
+		var halls := _options(rows, Vector2i(20, 8), Vector2i(70, 8), func(rect: Rect2i) -> bool: return rect.position.y == stairs[0].rect.end.y and rect.intersects(stairs[0].rect.grow(1)))
+		if halls.is_empty(): continue
+		_door_to_stairs(_add(&"storage", level, _pick(halls, 0.95), CLEAR), stairs[0])
+		break
+
+func _silo_storey(level: int) -> void:
+	var shaft: Rect2i = stairs[0].rect
+	var rows := mask(level, 1).duplicate()
+	_take(rows, shaft)
+	var middle := shaft.get_center().x
+	var need := -1
+	if level in torn: need = plan.ruin.burst
+	elif not bin.is_empty() and level in bin.levels: need = bin.drum
+	var none: Array[int] = []
+	var halls := _options(rows, Vector2i(12, 8), Vector2i(30, 16), func(rect: Rect2i) -> bool:
+		if rect.position.y != shaft.end.y or rect.position.x > middle - 3 or rect.end.x < middle + 3: return false
+		var beside := _beside_drums(rect, level, none)
+		return not beside.is_empty() and (need < 0 or need in beside))
+	if halls.is_empty():
+		push_error("Storey %d of station %d leads to no silo" % [level, plan.seed])
+		return
+	var theme: Array = THEMES.values()[_theme()].duplicate()
+	var others: Array = [&"sleeping", &"medical", &"storage", &"canteen", &"services"].filter(func(purpose: StringName) -> bool: return purpose not in theme)
+	_shuffle(others)
+	for index in range(1, theme.size()): # Rooms in a drum have no washroom.
+		if theme[index] == &"sanitary": theme[index] = others.pop_front()
+	var hall := _add(theme.pop_front(), level, _pick(halls, 0.55), CLEAR)
+	_door_to_stairs(hall, stairs[0])
+	_take(rows, hall.rect)
+	theme.append(others.pop_front())
+	var used: Array[int] = []
+	var beside := _beside_drums(hall.rect, level, used)
+	if need >= 0: # First the one this storey is there for.
+		beside.erase(need)
+		beside.push_front(need)
+	for index in beside.slice(0, 2):
+		used.append(index)
+		var room := _enter(index, level, hall, theme)
+		if not room.torn and used.size() < 3 and theme.size() > 0 and (room.purpose == &"bin" or rng.randf() < 0.6): _chain(room, level, used, theme, 1)
+	if used.size() == 1 and level not in torn: _attach(hall, theme.pop_front(), rows)
+
+## The body of a drum without its rooms, for the colliders: solid storeys, and a ring where a room is.
+func _hollow_drum(index: int, holes: Array[AABB]) -> void:
+	const SIDES := 16
+	var drum := drums[index]
+	var middle := Vector2(drum.at)
+	var radius: float = (drum.inner + MegashelterFamilies.SILO_WALL) * 0.985
+	var edges: Array[float] = [0.0, drum.height]
+	var hollow: Array[AABB] = []
+	for room in rooms:
+		if not room.has("round") or room.rect != _square(drum): continue
+		var box := box_of(room)
+		hollow.append(box)
+		edges.append_array([maxf(box.position.y, 0.0), box.end.y])
+	edges.sort()
+	var outline := PackedVector2Array()
+	for side in SIDES: outline.append(middle + Vector2.from_angle(TAU * (side + 0.5) / SIDES) * radius / cos(PI / SIDES))
+	for step in edges.size() - 1:
+		var low := edges[step]
+		var high := edges[step + 1]
+		if high - low < 0.01: continue
+		var shapes: Array[PackedVector2Array] = [outline]
+		if hollow.any(func(box: AABB) -> bool: return box.position.y < high - 0.01 and box.end.y > low + 0.01):
+			shapes = []
+			for side in SIDES:
+				var ring := PackedVector2Array()
+				for corner: Vector2 in [Vector2(-0.5, drum.inner), Vector2(0.5, drum.inner), Vector2(0.5, radius), Vector2(-0.5, radius)]:
+					ring.append(middle + Vector2.from_angle(TAU * (side + corner.x) / SIDES) * corner.y / cos(PI / SIDES))
+				shapes.append(ring)
+		for shape in shapes:
+			for points in StationShellCut.carve_outline(shape, low, high, holes): solids.append({"points": points, "low": points[0].y})
+
 # --- Ways through the shell -------------------------------------------------------
 
 func _ways_out() -> void:
@@ -672,6 +927,30 @@ func roof() -> Array[AABB]:
 		for far in 2:
 			result.append(AABB(at + Vector3(far * (volume.size.x - 0.36), ROOF, 0), Vector3(0.36, PARAPET - ROOF, volume.size.z)))
 			result.append(AABB(at + Vector3(0, ROOF, far * (volume.size.z - 0.36)), Vector3(volume.size.x, PARAPET - ROOF, 0.36)))
+	return result
+
+## Which cuts are round, in their order.
+func round_cuts() -> PackedInt32Array:
+	var result := PackedInt32Array()
+	for open: bool in [true, false]:
+		for room in rooms:
+			if room.torn == open: result.append(int(room.has("round")))
+	return result
+
+static func inside(radius: float) -> float:
+	return radius - MegashelterFamilies.SILO_WALL
+
+## A room as boxes for the colliders. Those of a round one end inside the wall of its drum.
+static func hollows_of(room: Dictionary) -> Array[AABB]:
+	var box := box_of(room)
+	if not room.has("round"): return [box]
+	var result: Array[AABB] = []
+	var r := int(room.round)
+	var middle := box.get_center()
+	for z in range(-r, r):
+		var near := float(z if z >= 0 else -z - 1)
+		var half := sqrt(r * r - near * near)
+		result.append(AABB(Vector3(middle.x - half, box.position.y, middle.z + z), Vector3(half * 2.0, box.size.y, 1.0)))
 	return result
 
 static func box_of(room: Dictionary) -> AABB:

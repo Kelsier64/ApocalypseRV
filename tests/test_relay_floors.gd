@@ -12,7 +12,7 @@ func check(ok: bool, message: String) -> void:
 
 func run() -> void:
 	_check_other_stations()
-	for family: StringName in [&"stepped", &"flak", &"twin"]: await _check_family(family)
+	for family: StringName in [&"stepped", &"silo", &"flak", &"twin"]: await _check_family(family)
 	for failure in failures: push_error("FAIL: " + failure)
 	if failures.is_empty(): print("PASS: relay floors: layout, routes, supplies, doors, daylight and breaks")
 	quit(int(not failures.is_empty()))
@@ -49,13 +49,14 @@ func _outline(chosen: int, ruined: bool) -> String:
 		check(not room.doors.is_empty(), label + "%s has a door" % room.id)
 		for other in places.rooms:
 			check(other == room or other.level != room.level or not room.rect.intersects(other.rect), label + "%s and %s do not overlap" % [room.id, other.id])
-		check(room.torn == (room.level in places.torn or room.purpose == &"bridge" and places.bridge.torn), label + "only the storeys at the break are open")
+		if places.drums.is_empty(): check(room.torn == (room.level in places.torn or room.purpose == &"bridge" and places.bridge.torn), label + "only the storeys at the break are open")
 	check(purposes.has(&"dispatch") and places.rooms.any(func(room: Dictionary) -> bool: return room.level == 0 and str(room.purpose).begins_with("common_hall")), label + "the ground floor keeps its hall and its dispatch room")
 	var upper := storeys.keys().filter(func(level: int) -> bool: return level > 0)
 	check(upper.size() >= 2 and upper.size() <= 4 + places.torn.size(), label + "two to four storeys can be entered above, plus the break")
 	for level in upper: check(storeys[level] <= (4 if places.bridge.is_empty() or level != places.bridge.level else 7), label + "storey %d stays a few large rooms" % level)
 	for level in places.torn: check(level <= places.exit_level and level in upper, label + "the break is reached from the stairs")
 	if not ruined: check(places.torn.is_empty() and places.passages.size() == (2 if places.bridge.is_empty() and places.terrace.is_empty() else 3), label + "an intact station leads to its roof, and to a balcony or a terrace on the way")
+	if not places.drums.is_empty(): _check_silos(places, label)
 	if not places.bridge.is_empty():
 		var spans := places.rooms.filter(func(room: Dictionary) -> bool: return room.purpose == &"bridge")
 		check(spans.size() == 1 and spans[0].doors.size() >= 2 and places.stairs.size() == 2 and places.stairs.all(func(flight: Dictionary) -> bool: return places.bridge.level in flight.doors), label + "a bridge joins the stairs of both towers")
@@ -66,6 +67,20 @@ func _outline(chosen: int, ruined: bool) -> String:
 	var torn := places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).map(StationLayout.box_of)
 	check(places.cuts().slice(0, torn.size()) == torn, label + "the torn rooms lead the cuts")
 	return str(places.rooms.map(func(room: Dictionary) -> Array: return [room.purpose, room.level, room.rect]))
+
+## Round rooms fill the drums, and the break opens the one that burst.
+func _check_silos(places: StationLayout, label: String) -> void:
+	var circles := places.rooms.filter(func(room: Dictionary) -> bool: return room.has("round"))
+	check(circles.size() >= 3 and circles.any(func(room: Dictionary) -> bool: return room.level == 0), label + "round rooms lead off the hall and the storeys above")
+	for room: Dictionary in circles:
+		check(places.drums.any(func(drum: Dictionary) -> bool: return drum.at == room.rect.get_center() and drum.inner == room.round and (room.level * StationLayout.RISE + room.clear) < drum.height), label + "%s fits into its drum" % room.id)
+		check(room.doors.all(func(door: Dictionary) -> bool: return door.at == 0.0), label + "the doors of %s stand where its wall is flat" % room.id)
+	for level in places.torn: check(places.rooms.filter(func(room: Dictionary) -> bool: return room.torn and room.level == level).size() == 1, label + "the burst drum is open on storey %d" % level)
+	check(places.rooms.all(func(room: Dictionary) -> bool: return not room.torn or room.has("round") and room.level in places.torn), label + "the halls beside the burst drum are whole")
+	if places.bin.is_empty(): return
+	var deep: Dictionary = circles.filter(func(room: Dictionary) -> bool: return room.purpose == &"bin")[0]
+	for level in places.bin.levels: check(deep.doors.any(func(door: Dictionary) -> bool: return door.up == level * StationLayout.RISE), label + "storey %d opens onto a gallery in the empty silo" % level)
+	check(deep.doors.any(func(door: Dictionary) -> bool: return door.up == 0.0), label + "the empty silo can be entered at its foot")
 
 ## The use of the room with the steel door to the underground, or nothing for the landing.
 func _steel_room(places: StationLayout) -> StringName:
@@ -99,7 +114,7 @@ func _check_steel(station: ModularMegashelter, places: StationLayout, label: Str
 func _check_other_stations() -> void:
 	for family in MegashelterPlan.FAMILIES.size():
 		var plan := MegashelterPlan.generate(MegashelterPlan.seed_for(5, family))
-		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] in [&"stepped", &"flak", &"twin"]), "Stepped blocks, flak and twin towers have real floors so far")
+		check(StationLayout.supports(plan) == (MegashelterPlan.FAMILIES[family] in [&"stepped", &"silo", &"flak", &"twin"]), "All but the top-heavy stations have real floors so far")
 		plan.instanced = true
 		check(StationLayout.of(plan) == null, "The opening station keeps its instance")
 
@@ -157,6 +172,9 @@ func _check_station(chosen: int, ruined: bool) -> void:
 		goals[room.id] = Vector3(middle.x, room.level * StationLayout.RISE + 0.1, middle.y)
 	if places.torn.is_empty(): goals["the roof"] = Vector3(Rect2(places.stairs[-1].rect).get_center().x, places.exit_level * StationLayout.RISE + 0.3, places.stairs[-1].rect.end.y + 8)
 	if places.terrace.has("at"): goals["the terrace"] = places.terrace.at + Vector3(0, 0.3, 6)
+	if not places.bin.is_empty():
+		var drum: Dictionary = places.drums[places.bin.drum]
+		for level: int in places.bin.levels: goals["the gallery on storey %d" % level] = Vector3(drum.at.x + (drum.inner - 1.3) * sqrt(0.5), level * StationLayout.RISE + 0.1, drum.at.y + (drum.inner - 1.3) * sqrt(0.5))
 	for at in places.balconies: goals["the balcony"] = at + Vector3(0, 0.1, 1.6)
 	for goal in goals:
 		for back in [false, true]: # Nobody is trapped up there either.
@@ -262,7 +280,7 @@ func _check_collapse(station: ModularMegashelter, places: StationLayout, map: RI
 			if MegashelterRuin.distance([bite] as Array[Dictionary], top) > 0.0: continue
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(top, top + Vector3.DOWN * 30.0))
 			if hit.is_empty() or hit.normal.y < 0.7: continue
-			if not station.exterior_plan.volumes.any(func(volume: AABB) -> bool: return Rect2(volume.position.x, volume.position.z, volume.size.x, volume.size.z).has_point(Vector2(top.x, top.z))): continue # Out of the building.
+			if not station.exterior_plan.volumes.any(func(volume: AABB) -> bool: return Rect2(volume.position.x, volume.position.z, volume.size.x, volume.size.z).has_point(Vector2(top.x, top.z))) and not station.exterior_plan.rounds.any(func(drum: Vector3) -> bool: return Vector2(top.x - drum.x, top.z - drum.y).length() < drum.z): continue # Out of the building.
 			var path := NavigationServer3D.map_get_path(map, hit.position, front, true)
 			if not path.is_empty() and path[-1].distance_to(front) < 2.0: back += 1
 			else: lost += 1

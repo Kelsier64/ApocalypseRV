@@ -4,6 +4,7 @@ class_name StationFloors
 ## Takes the place of a PoiInterior for the RelayStation that runs them. Only the
 ## steel door on the ground floor leads to another World3D.
 const Room := preload("res://world/megashelter/station_room.gd")
+const RoundRoom := preload("res://world/megashelter/station_round_room.gd")
 const Shaft := preload("res://world/megashelter/station_shaft.gd")
 const Passage := preload("res://world/megashelter/station_passage.gd")
 const Balcony := preload("res://world/megashelter/station_balcony.gd")
@@ -19,6 +20,7 @@ const RUIN_SUPPLIES := 1.5 ## An abandoned station holds more.
 const NEAR := 26.0 ## The rooms are shown this close to the building.
 const NEWCOMERS := 4 ## Items and monsters changed in one go.
 const LEVELS_SEEN := 1.6 ## Storeys above and below the camera.
+const DEEP_SEEN := 9.0 ## From further off, no other storey shows through the door to an empty silo.
 const LARGE := 220 ## Square metres from which a room takes the large furniture plan.
 
 var layout := {"seed": 0, "rooms": []}
@@ -34,6 +36,8 @@ var _stairs: Array[PoiRoom] = []
 var _shown: Array[Dictionary] = [] ## {node, low, high, always}
 var _bounds := AABB()
 var _boxes: Array[AABB] = []
+var _deep := AABB() ## The empty silo.
+var _curves: Array[float] = [] ## The radius of each that is the box around a round room.
 var _mouths: Array[Dictionary] = [] ## Doors to the outside: {door, level}
 var _indoor := {}
 static var _dried := {}
@@ -138,7 +142,7 @@ func _build_room(data: Dictionary, plan: Dictionary) -> void:
 		at += room.basis * Vector3(0, 0, data.rect.size.x * 0.5 - room.footprint.y * 0.5)
 		_dispatch = room
 	else:
-		room = Room.new()
+		room = RoundRoom.new() if data.has("round") else Room.new()
 		var large: bool = data.rect.get_area() >= LARGE and mini(data.rect.size.x, data.rect.size.y) >= 12
 		room.assemble(data, "_large" if large and data.purpose != &"reception" else "")
 		if data.has("steel"): _add_steel_door(room, at)
@@ -157,8 +161,9 @@ func _build_room(data: Dictionary, plan: Dictionary) -> void:
 		if not door.leaf: continue
 		var angle := -PI * 0.5 * int(door.side)
 		var half := room.footprint * 0.5
+		if data.has("round"): half = Vector2.ONE * float(data.round)
 		var pose := Transform3D(Basis(Vector3.UP, angle), Vector3.ZERO)
-		pose.origin = pose.basis * Vector3(door.at, 0, -(half.y if int(door.side) % 2 == 0 else half.x))
+		pose.origin = pose.basis * Vector3(door.at, door.get("up", 0.0), -(half.y if int(door.side) % 2 == 0 else half.x))
 		_hang(room, pose, StationLayout.DOOR, ("leaf:%d:%s" % [plan.seed, data.id]).hash() % 3 == 0)
 
 func _place(room: PoiRoom, at: Vector3, torn: bool, deep := 0.0) -> void:
@@ -166,13 +171,20 @@ func _place(room: PoiRoom, at: Vector3, torn: bool, deep := 0.0) -> void:
 	add_child(room)
 	if not torn and deep == 0.0: _keep_out_fog(room)
 	var size := Vector3(room.footprint.x, room.clear_height, deep if deep > 0.0 else room.footprint.y)
+	var curve: float = room.radius if room is RoundRoom else 0.0
+	if curve > 0.0: size = Vector3(curve * 2.0, size.y, curve * 2.0)
 	var box := room.transform * AABB(Vector3(-size.x * 0.5, 0, 0 if room.get_script() == Passage else -size.z * 0.5), size)
+	if curve > 0.0 and room.function_id == "bin": _deep = box
 	_boxes.append(box)
+	_curves.append(curve)
 	_bounds = box if _bounds.size == Vector3.ZERO else _bounds.merge(box)
 	_shown.append({"node": room, "low": box.position.y, "high": box.end.y, "torn": torn, "always": torn or deep > 0.0})
 	if torn: return
 	# The stairs are one room, and a passage ends at the leaf of its door, whose far side stands in daylight.
-	if room.get_script() != Shaft: _shade(AABB(box.position - Vector3(0.15, 0.25, 0.15), box.size + Vector3(0.3, 0.5, 0.15 if deep > 0.0 else 0.3)))
+	if curve > 0.0: # Boxes that fill the circle and stay within the wall of the drum.
+		for part: Vector2 in [Vector2(1.0, 0.6), Vector2(0.6, 1.0), Vector2(0.8, 0.8)]:
+			_shade(AABB(box.get_center() - Vector3(part.x * curve, size.y * 0.5 + 0.25, part.y * curve), Vector3(part.x * curve * 2.0, size.y + 0.5, part.y * curve * 2.0)))
+	elif room.get_script() != Shaft: _shade(AABB(box.position - Vector3(0.15, 0.25, 0.15), box.size + Vector3(0.3, 0.5, 0.15 if deep > 0.0 else 0.3)))
 	_clear_air(room, size)
 
 func _hang(room: PoiRoom, pose: Transform3D, opening: Vector2, ajar: bool) -> StationDoor:
@@ -209,6 +221,7 @@ func _clear_air(room: PoiRoom, size: Vector3) -> void:
 	air.name = "ClearAir"
 	air.position = Vector3(0, size.y * 0.5, size.z * 0.5 if room.get_script() == Passage else 0.0)
 	air.size = size + Vector3(0.2, 0.2, 0.2)
+	if room is RoundRoom: air.shape = RenderingServer.FOG_VOLUME_SHAPE_CYLINDER
 	var clear := FogMaterial.new()
 	clear.density = -1.0
 	clear.edge_fade = 0.01
@@ -280,7 +293,9 @@ func _furnish(room: PoiRoom, data: Dictionary, plan: Dictionary) -> void:
 	set_of.extras = set_of.rows + set_of.extras
 	set_of.extra_count = set_of.extra_count + Vector2i.ONE * set_of.rows.size()
 	set_of.rows = []
-	Furniture.arrange(room, set_of, "station-furniture-v1:%d:%s" % [plan.seed, data.id], geometry)
+	var key := "station-furniture-v1:%d:%s" % [plan.seed, data.id]
+	if room is RoundRoom: room.furnish(furnished[room.room_id], key, geometry)
+	else: Furniture.arrange(room, set_of, key, geometry)
 	room.set_meta(&"geometry", geometry)
 	if not data.torn: _keep_out_fog(room)
 
@@ -357,7 +372,9 @@ func contains(point: Vector3) -> bool:
 	var local := to_local(point) + Vector3.UP * 0.4
 	if not _bounds.has_point(local): return false
 	for index in _boxes.size():
-		if not _shown[index].torn and _boxes[index].has_point(local): return true
+		if _shown[index].torn or not _boxes[index].has_point(local): continue
+		var middle := _boxes[index].get_center()
+		if _curves[index] == 0.0 or Vector2(local.x - middle.x, local.z - middle.z).length() < _curves[index]: return true
 	return false
 
 ## The station whose storeys or roof hold this place. Its tile keeps what lies there,
@@ -437,8 +454,18 @@ func _show_near() -> void:
 	var at := to_local(camera.global_position) if camera != null else Vector3.INF
 	var near := at.is_finite() and Vector2(at.x, at.z).distance_to(Vector2(clampf(at.x, _bounds.position.x, _bounds.end.x), clampf(at.z, _bounds.position.z, _bounds.end.z))) < NEAR
 	var reach := LEVELS_SEEN * StationLayout.RISE
-	for entry in _shown: entry.node.visible = entry.always or (near and at.y > entry.low - reach and at.y < entry.high + reach)
-	_look_from(at.is_finite() and contains(camera.global_position))
+	var inside := at.is_finite() and contains(camera.global_position)
+	# The galleries of an empty silo look up and down on the doors of every storey around it.
+	# These rooms join one at a time: the first drawing of many at once halts the game.
+	var deep := inside and _deep.has_volume() and _deep.grow(DEEP_SEEN).has_point(at)
+	var added := false
+	for entry in _shown:
+		var shown: bool = entry.always or (near and at.y > entry.low - reach and at.y < entry.high + reach)
+		if not shown and deep and entry.low >= _deep.position.y - 1.0 and entry.low < _deep.end.y:
+			shown = entry.node.visible or not added
+			added = added or not entry.node.visible
+		entry.node.visible = shown
+	_look_from(inside)
 	if near: _dry_guests()
 	for mouth in _mouths: # An open door shows what lies behind it from far off.
 		if not mouth.door.open or near: continue

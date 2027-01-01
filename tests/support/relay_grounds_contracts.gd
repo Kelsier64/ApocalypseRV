@@ -501,6 +501,15 @@ static func _swept(field: WorldField, grounds: RelayGrounds, label: String, chec
 					if not grid.probe(at.x, at.y): continue
 					highest = maxf(highest, grid.height - level)
 					probed += 1
+		if StationLayout.supports(grounds.plan): # Of silos: each drum holds a round room.
+			for drum: Vector3 in grounds.plan.rounds:
+				var reach := StationLayout.inside(drum.z)
+				for x in range(-int(reach), int(reach) + 1, 2):
+					for z in range(-int(reach), int(reach) + 1, 2):
+						var at := grounds.world(Vector2(drum.x + x, drum.y + z))
+						if Vector2(x, z).length() > reach or not grid.probe(at.x, at.y): continue
+						highest = maxf(highest, grid.height - level)
+						probed += 1
 	check.call(probed > 100 and highest < StationLayout.LIFT, "Sand stays out of the rooms: %s (%.2f m)" % [label, highest])
 
 ## Sand banks against every wall but leaves the way in and the court drivable.
