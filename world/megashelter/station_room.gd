@@ -6,6 +6,7 @@ const TORN := preload("res://world/megashelter/station_torn_surface.gdshader")
 const LAMP_PITCH := 9.0
 const HANG := 4.3 ## Lamps of a tall hall hang this high.
 var data: Dictionary
+var _leaves := {} ## Materials of the doors, which stay whole in a torn room.
 
 func assemble(room: Dictionary, size_class: String) -> void:
 	data = room
@@ -145,6 +146,18 @@ func _ceiling_services() -> void:
 	if clear_height < HANG + 0.5: return
 	for at in _lamp_positions():
 		for x: float in [-0.65, 0.65]: _piece(Vector3(at.x + x, (at.y + clear_height) * 0.5, at.z), Vector3(0.03, clear_height - at.y, 0.03), 2)
+
+## A leaf has a frame of its own, so the bites of a torn room would fall anywhere on it.
+func leaf_material(index: int) -> Material:
+	if not data.get("torn", false): return _material(index)
+	if not _leaves.has(index):
+		_leaves[index] = _material(index).duplicate()
+		_leaves[index].shader = SURFACE
+	return _leaves[index]
+
+## Doors to daylight lie in the outdoor fog as long as they are seen from outside.
+func face_weather(outside: bool) -> void:
+	for material: ShaderMaterial in _leaves.values(): material.shader = SURFACE if outside else INDOOR
 
 func _material(index: int) -> Material:
 	var made := not _materials.has(index)

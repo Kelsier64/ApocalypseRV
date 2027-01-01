@@ -149,6 +149,7 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	_check_doors(station, label)
 	await _check_push(station, label)
 	_check_fog(station, places, label)
+	_check_leaves(station, label)
 	_check_shelter(station, places, label)
 	var leaves := station.floors.find_children("Leaf", "CollisionObject3D", true, false)
 	for leaf: CollisionObject3D in leaves: leaf.collision_layer = 0
@@ -186,6 +187,15 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	if not places.torn.is_empty(): _check_collapse(station, places, map, label)
 	station.free()
 	for frame in 8: await physics_frame
+
+## The leaves of a torn room are whole: a hole in one shines into the dark room behind it.
+func _check_leaves(station: ModularMegashelter, label: String) -> void:
+	for inside: bool in [true, false]:
+		station.floors._look_from(inside)
+		for door: StationDoor in station.floors.find_children("*", "StationDoor", true, false):
+			for visual: MeshInstance3D in door.find_children("*", "MeshInstance3D", true, false):
+				check(not "#define RUINED" in visual.get_active_material(0).shader.code, label + "%s is whole" % station.floors.get_path_to(door))
+			if inside: check(_fogged(door).is_empty(), label + "%s keeps the fog out of the dark" % station.floors.get_path_to(door))
 
 func _check_doors(station: ModularMegashelter, label: String) -> void:
 	var space := root.get_world_3d().direct_space_state

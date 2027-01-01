@@ -190,7 +190,7 @@ func _place(room: PoiRoom, at: Vector3, torn: bool, deep := 0.0) -> void:
 func _hang(room: PoiRoom, pose: Transform3D, opening: Vector2, ajar: bool) -> StationDoor:
 	var door := StationDoor.new()
 	door.name = "Door%d" % room.get_child_count()
-	door.setup(opening, room._material, ajar)
+	door.setup(opening, room.leaf_material, ajar)
 	door.transform = pose
 	room.add_child(door)
 	return door
@@ -478,7 +478,7 @@ func _look_from(inside: bool) -> void:
 	if inside == _inside: return
 	_inside = inside
 	for way in get_children():
-		if way is Passage: way.face_weather(not inside)
+		if way is Room: way.face_weather(not inside)
 	if not is_instance_valid(_eyes): _eyes = NightVisionEffect.find_for(self)
 	if is_instance_valid(_eyes): _eyes.profile = INDOOR_EYES if inside else NightVisionEffect.DEFAULT_PROFILE
 
