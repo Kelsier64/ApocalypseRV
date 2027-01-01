@@ -22,6 +22,8 @@ const SALVAGE := [
 
 ## On the cabin floor beside the side door, in chassis space.
 const PLANT_POT := Vector3(1.5, 0.5, 1.6)
+## On the right wall behind the side door, in chassis space, turned as placement turns it.
+const WALL_DOCK := Transform3D(Basis(Vector3.UP, Vector3.LEFT, Vector3.BACK), Vector3(1.788, 1.45, 2.5))
 
 var controls := PlaygroundControls.new()
 var player: CharacterBody3D
@@ -225,8 +227,8 @@ func _setup_charging_dock() -> void:
 	for frame in Engine.physics_ticks_per_second: await get_tree().physics_frame
 	var dock := (load("res://equipment/charging_dock.tscn") as PackedScene).instantiate() as ChargingDock
 	rv.add_child(dock)
-	dock.confirm_placement(rv.global_transform * Transform3D(Basis(Vector3.UP, -PI / 2.0), PLANT_POT), rv, rv)
-	player = PlaygroundStage.player(self, rv.to_global(PLANT_POT + Vector3(-1.1, 0.05, 0.1)))
+	dock.confirm_placement(rv.global_transform * WALL_DOCK, rv, rv.get_node("RightRear"))
+	player = PlaygroundStage.player(self, rv.to_global(Vector3(0.75, 0.55, 2.5)))
 	# Aim once the player stands on the cabin floor; the dock is a small target.
 	for frame in 30: await get_tree().physics_frame
 	var aim := dock.to_global(Vector3(0.03, 0.03, 0))
@@ -235,12 +237,12 @@ func _setup_charging_dock() -> void:
 	player.camera.look_at(aim)
 	for share: float in [0.2, 0.0]:
 		player.add_item(ItemNames.FLASHLIGHT, false, "res://props/flashlight.tscn", {"flashlight": {"charge": Flashlight.FULL_CHARGE * share, "on": false}})
-	controls.note("Aim at the dock. E lays the held flashlight in it and takes it back. Hold F to lift the dock and mount it elsewhere.")
+	controls.note("Aim at the dock. E lays the held flashlight in it and takes it back. Hold F to lift the dock and mount it on another wall, the floor or a table.")
 	controls.readout("Dock", func(): return dock.readout() if is_instance_valid(dock) else "Carried")
 	controls.readout("RV battery", func(): return "%.1f / %.0f" % [rv.current_power, rv.max_power])
 	controls.buttons([
-		["Charge 30 s", func():
-			if is_instance_valid(dock): dock.step_work(30.0)],
+		["Charge 10 s", func():
+			if is_instance_valid(dock): dock.step_work(10.0)],
 		["Empty RV battery", func(): rv.energy.battery.charge = 0.0],
 		["Fill RV battery", func(): rv.energy.battery.charge = rv.energy.battery.capacity],
 	])

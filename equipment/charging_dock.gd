@@ -7,9 +7,11 @@ class_name ChargingDock
 const READOUT := preload("res://core/item_readout.gd")
 const LAMP_COLOR := Color(0.95, 0.5, 0.1)
 const LAMP_ENERGY := 2.5
+## From the seat to the inside of the tray's rims.
+const TRAY_REACH := Vector3(0.134, 0.0, 0.066)
 
 ## RV charge per second. An item's recharge cost over this is its full charging time.
-@export var output_per_second: float = 0.05
+@export var output_per_second: float = 0.2
 
 var charging := false
 var _supplied := false
@@ -84,7 +86,8 @@ func _dock_held(player: Node3D) -> bool:
 	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), item)
 	return true
 
-## Lays the item on the mat: longest side along the tray, thinnest side up, centred.
+## Lays the item on the mat: longest side along the tray, thinnest side up. It is centred on
+## a level dock and rests against the lowest rim of one mounted on a wall.
 func seat_pose(item: Item) -> Transform3D:
 	var bounds := item.get_placement_bounds()
 	var longest := bounds.size.max_axis_index()
@@ -96,7 +99,13 @@ func seat_pose(item: Item) -> Transform3D:
 	turn[3 - longest - thinnest] = Vector3.BACK
 	if turn.determinant() < 0.0: turn[3 - longest - thinnest] = Vector3.FORWARD
 	var origin := -(turn * bounds.get_center()) + Vector3.UP * bounds.size[thinnest] * 0.5
-	return ($Seat as Marker3D).global_transform * Transform3D(turn, origin)
+	var seat := ($Seat as Marker3D).global_transform
+	var rv := get_connected_rv()
+	var down := seat.basis.inverse() * -(rv.global_basis.y if rv != null else Vector3.UP)
+	var half := (turn * bounds.size).abs() * 0.5
+	for axis: int in [Vector3.AXIS_X, Vector3.AXIS_Z]:
+		if absf(down[axis]) > 0.3: origin[axis] += signf(down[axis]) * maxf(0.0, TRAY_REACH[axis] - half[axis])
+	return seat * Transform3D(turn, origin)
 
 func _holds_rechargeable(player: Node3D) -> bool:
 	var held := player.held_item_node as Item

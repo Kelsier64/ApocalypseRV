@@ -4,6 +4,8 @@ const DOCK := "res://equipment/charging_dock.tscn"
 const FLASHLIGHT := "res://props/flashlight.tscn"
 const BANDAGE := "res://props/medical/bandage.tscn"
 const AT := Vector3(1.5, 0.5, 1.6)
+## A clear stretch of the cabin's right wall, in chassis space.
+const WALL := Vector3(1.8, 1.45, 2.5)
 
 ## A future rechargeable item: the dock must need nothing but these overrides.
 class Gadget extends Item:
@@ -61,6 +63,7 @@ func run() -> void:
 	check_taking()
 	await check_any_item()
 	await check_losing_the_dock()
+	await check_wall()
 	check(SaveSceneCatalog.resolve(DOCK, "item") != null, "Registered: " + DOCK)
 	check(RecipeCatalog.find("charging_dock").scene_path == DOCK, "The dock is crafted")
 
@@ -172,3 +175,36 @@ func check_losing_the_dock() -> void:
 		await ticks(3)
 		check(is_instance_valid(item) and not item.is_fixed and item.charge >= charge, "The flashlight drops with its charge, destroyed=%s" % destroyed)
 		item.free()
+
+func check_wall() -> void:
+	clear_hands()
+	actor.add_item("Charging Dock", false, DOCK)
+	actor.global_position = rv.to_global(Vector3(0.75, 0.55, WALL.z))
+	actor.camera.look_at(rv.to_global(WALL))
+	var placement: EquipmentPlacement = actor.placement
+	check(placement.begin_from_inventory(actor), "The held dock starts placement")
+	placement.update_ghost(actor)
+	check(placement.can_place_equipment, "The dock fits a wall without changing mode: " + placement.rejection_reason)
+	var ghost := placement.placing_equipment as Item
+	var ceiling := Transform3D(rv.global_basis * Basis(Vector3.RIGHT, PI), ghost.global_position)
+	check(not PlacementRules.can_place(ghost, placement.target_support, ceiling), "A dock cannot hang upside down")
+	check(placement.commit(actor), "The dock mounts on the wall")
+	await physics_frame
+	dock = null
+	for child in rv.get_children():
+		if child is ChargingDock and child.is_fixed: dock = child
+	check(dock != null and dock.can_operate(), "The wall dock works")
+	if dock == null: return
+	var local := rv.global_basis.inverse() * dock.global_basis
+	check(local.y.dot(Vector3.LEFT) > 0.99 and local.x.dot(Vector3.UP) > 0.99, "It lies flat on the wall, supply down: " + str(local))
+
+	hold_flashlight(0.25)
+	dock.interact(actor)
+	var item := dock.docked_item() as Flashlight
+	check(item != null, "E docks a flashlight on the wall")
+	if item == null: return
+	var lying: AABB = (dock.get_node("Seat") as Marker3D).global_transform.affine_inverse() * item.global_transform * item.get_placement_bounds()
+	check(absf(lying.position.x + ChargingDock.TRAY_REACH.x) < 0.002 and absf(lying.get_center().z) < 0.002, "It stands on the supply: " + str(lying))
+	check(absf(lying.position.y) < 0.002, "It lies against the mat: " + str(lying))
+	await ticks(3)
+	check(dock.charging and item.charge_share() > 0.25, "It charges on the wall")

@@ -8,6 +8,6 @@ type_id = "charging_dock"
 display_name = "Charging Dock"
 weight = 2.5
 health = 60.0
-requires_upright = true
+requires_upright = false
 is_large = false
 scrap_yields = {"Electronic Scrap": Vector2(2, 3), "Metal Parts": Vector2(1, 2)}
