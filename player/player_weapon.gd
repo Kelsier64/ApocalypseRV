@@ -141,6 +141,7 @@ func _complete_reload() -> void:
 		if next[index].get("scene_path", "") == PistolRules.PISTOL_SCENE and next[index].state.id == _reload_id:
 			next[index].state.pistol.loaded_rounds = loaded_rounds() + transferred
 			actor.inventory.items.assign(next)
+			actor.inventory.trim_empty_slots()
 			actor.inventory.active_slot = index
 			break
 	_reload_id = ""

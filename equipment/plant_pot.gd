@@ -113,7 +113,7 @@ func interaction_hint(player: Node3D) -> String:
 	return "Water plant" if _holds(player, definition.water_scenes) else "Check plant"
 
 func _harvest(player: Node3D) -> String:
-	if player.inventory.items.size() + 2 > PlayerInventory.MAX_SLOTS: return "Free two inventory slots to harvest"
+	if player.inventory.item_count() + 2 > PlayerInventory.MAX_SLOTS: return "Free two inventory slots to harvest"
 	for scene: PackedScene in [definition.crop_scene, definition.seed_scene]:
 		var sample := scene.instantiate() as Item
 		player.add_item(sample.definition.display_name, sample.definition.is_large, scene.resource_path)

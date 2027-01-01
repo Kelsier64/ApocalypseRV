@@ -750,7 +750,8 @@ func _guide(delta: float) -> void:
 	var salvaged := _salvaged.size()
 	for item: Dictionary in player.inventory.items:
 		if DispatchNetwork.powers(item): _had_battery = true
-		if item.scene_path in [CAR_BATTERY, TELEPHONE]: _salvaged[item.scene_path] = true
+		var path: String = item.get("scene_path", "")
+		if path in [CAR_BATTERY, TELEPHONE]: _salvaged[path] = true
 	if _walked < MOVEMENT_LESSON_DISTANCE and player.get_player_mode() == player.PlayerMode.NORMAL and not player.is_gameplay_input_blocked():
 		if Input.get_vector("move_left", "move_right", "move_forward", "move_back").length_squared() > 0.0:
 			_walked += player.velocity.slide(Vector3.UP).length() * delta
@@ -869,7 +870,7 @@ func _key_hints(seated: bool) -> Dictionary:
 		return {"W A S D": "Move", "Shift": "Sprint"}
 	if manager.active_id in [STAIRS, BUNKER] and not _used_flashlight:
 		if player.held_item_node is Flashlight: return {"RMB": "Turn on"}
-		if not player.inventory.items.is_empty() and player.inventory.items[0].scene_path == TORCH:
+		if not player.inventory.items.is_empty() and player.inventory.items[0].get("scene_path") == TORCH:
 			return {"1": "Take flashlight"}
 	return {}
 
@@ -1118,7 +1119,7 @@ func _walk() -> void:
 	if scenario == WAKE:
 		await get_tree().create_timer(2.5).timeout
 		await _shoot("01_wake")
-		print("DISPATCH_DEMO %s: the player wakes empty-handed with the flashlight stowed" % ("ok" if player.held_item_node == null and player.inventory.items.any(func(item: Dictionary) -> bool: return item.scene_path == TORCH) else "FAIL"))
+		print("DISPATCH_DEMO %s: the player wakes empty-handed with the flashlight stowed" % ("ok" if player.held_item_node == null and player.inventory.items.any(func(item: Dictionary) -> bool: return item.get("scene_path") == TORCH) else "FAIL"))
 		await _expect(func() -> bool: return _announced and _listed(), "the order lists the dead station", 5.0)
 		await _check_briefing(cab)
 		var duplicate_dsp: bool = player.health_bar.feed.lines.any(func(line: Dictionary) -> bool: return line.source == "DSP")
@@ -1198,7 +1199,7 @@ func _walk() -> void:
 		await _face(loot[0].global_position, "03b_tape")
 		for item in loot.duplicate(): item.interact(player)
 		await _expect(func() -> bool: return KEY_LOOT.all(func(path: String) -> bool:
-			return player.inventory.items.filter(func(item: Dictionary) -> bool: return item.scene_path == path).size() >= KEY_LOOT.count(path)), "everything needed is carried out of one room", 5.0)
+			return player.inventory.items.filter(func(item: Dictionary) -> bool: return item.get("scene_path") == path).size() >= KEY_LOOT.count(path)), "everything needed is carried out of one room", 5.0)
 		print("DISPATCH_DEMO %s: the Raker sleeps on while the player is at the loot" % ("ok" if sleeps.call() else "FAIL"))
 		player.global_position = manager.interior.to_global(Vector3(0.6, -4.4, 11.5)) # At the door to the flood.
 		player.rotation = Vector3(0, PI * 0.5, 0)
@@ -1340,7 +1341,7 @@ func _capture_crafting() -> void:
 	var recycled := [0]
 	recycler.recycle_committed.connect(func(_rv: String, _item: String, _amounts: Dictionary) -> void: recycled[0] += 1)
 	for path in [TELEPHONE, CAR_BATTERY]:
-		var slot: int = player.inventory.items.find_custom(func(item: Dictionary) -> bool: return item.scene_path == path)
+		var slot: int = player.inventory.items.find_custom(func(item: Dictionary) -> bool: return item.get("scene_path") == path)
 		if slot < 0:
 			push_error("FAIL: salvage missing: " + path)
 			return
@@ -1351,7 +1352,7 @@ func _capture_crafting() -> void:
 		var previous: int = recycled[0]
 		await _press_key(KEY_G)
 		await _expect(func() -> bool: return recycled[0] > previous, "G drops the salvage into the powered recycler", 10.0)
-	player._set_active_slot(player.inventory.items.size()) # An empty slot keeps the aim prompts clear.
+	player._set_active_slot(player.inventory.first_free_slot()) # An empty slot keeps the aim prompts clear.
 	var radar: SurveyTablet = rv.get_node("DashTablet")
 	await _aim_in_cabin(radar.global_position, Vector3(0.25, 0.57, -3.9))
 	await _expect(func() -> bool: return player.interaction.repair_label.text == "Radar", "aiming names the radar", 2.0)

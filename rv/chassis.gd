@@ -416,8 +416,7 @@ func store_player_item(player: Node3D, index: int) -> bool:
 		player._set_flashlight_off_at(index)
 		item = player.inventory.items[index]
 	if not burns_away: stored_items.append(item.duplicate(true))
-	player.inventory.items.remove_at(index)
-	player.inventory.active_slot = mini(player.inventory.active_slot, maxi(0, player.inventory.items.size() - 1))
+	player.inventory.remove_slot(index)
 	player.refresh_inventory()
 	return true
 
@@ -776,9 +775,9 @@ func install_wheel_from_player(player: Node3D, slot: int = -1) -> bool:
 	if slot < 0 or slot >= 4 or installed_wheels[slot] != null:
 		return false
 	var state: Dictionary = player.inventory.active_item().get("state", {})
-	var item_count: int = player.inventory.items.size()
+	var item_count: int = player.inventory.item_count()
 	player.consume_active_item()
-	if player.inventory.items.size() != item_count - 1:
+	if player.inventory.item_count() != item_count - 1:
 		return false
 	wheel_health[slot] = clampf(float(state.get("condition", WHEEL_MAX_HEALTH)), 0.0, WHEEL_MAX_HEALTH)
 	wheel_ids[slot] = state.get("id", InstanceIds.create())

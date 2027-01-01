@@ -4,11 +4,19 @@ class_name PlayerInventory
 
 const MAX_SLOTS := 6
 const MAX_LARGE_ITEMS := 1
+## Interior vacancies are empty dictionaries. Vacant slots at the end are implicit.
 var items: Array[Dictionary] = []
 var active_slot: int = 0
 
+func item_count() -> int:
+	return items.size() - items.count({})
+
+func first_free_slot() -> int:
+	var vacancy := items.find({})
+	return items.size() if vacancy == -1 else vacancy
+
 func can_add_item(is_large: bool) -> bool:
-	return items.size() < MAX_SLOTS and (not is_large or _large_count(items) < MAX_LARGE_ITEMS)
+	return item_count() < MAX_SLOTS and (not is_large or _large_count(items) < MAX_LARGE_ITEMS)
 
 static func fits(entries: Array) -> bool:
 	return entries.size() <= MAX_SLOTS and _large_count(entries) <= MAX_LARGE_ITEMS
@@ -22,9 +30,14 @@ static func _large_count(entries: Array) -> int:
 func add_item(item_name: String, is_large: bool, scene_path: String, state: Dictionary = {}) -> bool:
 	if not can_add_item(is_large):
 		return false
-	items.append({"name": item_name, "is_large": is_large, "scene_path": scene_path, "state": state.duplicate(true)})
+	var slot := first_free_slot()
+	var entry := {"name": item_name, "is_large": is_large, "scene_path": scene_path, "state": state.duplicate(true)}
+	if slot == items.size():
+		items.append(entry)
+	else:
+		items[slot] = entry
 	if is_large:
-		active_slot = items.size() - 1
+		active_slot = slot
 	return true
 
 func select_slot(index: int) -> bool:
@@ -51,11 +64,24 @@ func discard_stowed_flares() -> bool:
 		items.remove_at(index)
 		if selected_item and index < active_slot: active_slot -= 1
 		changed = true
+	if changed: trim_empty_slots()
 	return changed
 
 func consume_active() -> bool:
 	if active_item().is_empty():
 		return false
-	items.remove_at(active_slot)
-	active_slot = mini(active_slot, maxi(0, items.size() - 1))
+	remove_slot(active_slot)
 	return true
+
+func remove_slot(index: int) -> void:
+	items.remove_at(index)
+	trim_empty_slots()
+	active_slot = mini(active_slot, maxi(0, items.size() - 1))
+
+func drop_active() -> void:
+	items[active_slot] = {}
+	trim_empty_slots()
+
+func trim_empty_slots() -> void:
+	while not items.is_empty() and items.back().is_empty():
+		items.pop_back()

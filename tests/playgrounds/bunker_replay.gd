@@ -19,7 +19,7 @@ func frames(count: int) -> void:
 	for i in count: await interior.get_tree().physics_frame
 func clear_blocking_prop(prop: Item) -> bool:
 	Input.action_release("move_forward")
-	if not check(player.inventory.items.size() < PlayerInventory.MAX_SLOTS, "Blocked by %s but inventory is full" % prop.persistent_id): return false
+	if not check(player.inventory.item_count() < PlayerInventory.MAX_SLOTS, "Blocked by %s but inventory is full" % prop.persistent_id): return false
 	var identity := prop.persistent_id
 	player.look_at(Vector3(prop.global_position.x, player.global_position.y, prop.global_position.z))
 	player.camera.look_at(prop.global_position)
@@ -91,12 +91,12 @@ func run(inside: PoiInterior, actor: CharacterBody3D, callback := Callable()) ->
 	cargo_id = cargo.persistent_id
 	cargo.interact(player)
 	await frames(2)
-	check(player.inventory.items.any(func(item): return item.is_large), "Carry large engine")
+	check(player.inventory.items.any(func(item): return item.get("is_large", false)), "Carry large engine")
 	for i in inside.rooms.size():
 		report("Walking %s / %d rooms / %d floors" % [inside.layout.rooms[i].id,inside.rooms.size(),InteriorLayout.floor_count(inside.layout)])
 		if not await route(inside.navigation_anchor(i)): return false
 	if not await route(inside.spawn_transform().origin): return false
-	check(player.inventory.items.any(func(item): return item.is_large), "Cargo survives complete route")
+	check(player.inventory.items.any(func(item): return item.get("is_large", false)), "Cargo survives complete route")
 	player.drop_item()
 	await frames(15)
 	check(inside.entities.get_child_count() == initial_count - collected_loose_props + 1,"Replay cargo and remaining bunker content keep exact ownership")

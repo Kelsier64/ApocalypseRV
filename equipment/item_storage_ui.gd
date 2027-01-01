@@ -124,7 +124,7 @@ func _refresh() -> void:
 	# A vehicle with more than four rows needs room for the scroll bar.
 	var overflow := storage_grid.get_child_count() > STORAGE_COLUMNS * STORAGE_ROWS
 	storage_scroll.custom_minimum_size.x = _span(STORAGE_COLUMNS) + (12 if overflow else 0)
-	_count(inventory_count, carried.size(), PlayerInventory.MAX_SLOTS)
+	_count(inventory_count, user.inventory.item_count(), PlayerInventory.MAX_SLOTS)
 	_count(storage_count, rv.stored_items.size(), rv.item_capacity)
 	_describe()
 
@@ -217,7 +217,7 @@ func _refusal(item: Dictionary, deposit: bool) -> String:
 		if rv.stored_items.size() >= rv.item_capacity and not DisposableLight.lit_flare(item): return "Storage full"
 		return ""
 	if not user.can_use_hands(2 if item.is_large else 1): return "Arms unavailable"
-	if user.inventory.items.size() >= PlayerInventory.MAX_SLOTS: return "Inventory full"
+	if user.inventory.item_count() >= PlayerInventory.MAX_SLOTS: return "Inventory full"
 	if not user.inventory.can_add_item(item.is_large): return "Already carrying a large item"
 	return ""
 
@@ -228,7 +228,7 @@ func _transfer(cell: Button, index: int, deposit: bool) -> void:
 	var source: Array = user.inventory.items if deposit else rv.stored_items
 	_feedback = ""
 	# The item may have moved or burned out since the cell was drawn.
-	if index >= source.size() or source[index].state.id != expected:
+	if index >= source.size() or source[index].get("state", {}).get("id") != expected:
 		_feedback = "Items changed. Select again."
 	else:
 		var okay: bool = rv.store_player_item(user, index) if deposit else rv.take_stored_item(user, index)

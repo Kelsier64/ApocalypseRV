@@ -259,7 +259,9 @@ func validation_error(data: Dictionary) -> String:
 	if not player.get("crouching") is bool: return "player.crouching"
 	if not CheckpointSchema.valid_transform(player.get("transform")): return "player.transform"
 	for i in range(player.items.size()):
-		if not VehicleSnapshot.valid_item(player.items[i]): return "player.items[%d]" % i
+		var slot: Variant = player.items[i]
+		if slot is Dictionary and slot.is_empty(): continue
+		if not VehicleSnapshot.valid_item(slot): return "player.items[%d]" % i
 	if not PlayerInventory.fits(player.items): return "player.items.capacity"
 	var vehicle_ids := {}
 	for i in range(data.vehicles.size()):

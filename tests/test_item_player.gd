@@ -310,6 +310,41 @@ func clear_bag() -> void:
 	actor.inventory.active_slot = 0
 	actor.refresh_inventory()
 
+func check_drop_keeps_slot() -> void:
+	clear_bag()
+	const SCRAP := "res://props/scrap.tscn"
+	for index in PlayerInventory.MAX_SLOTS:
+		check(actor.add_item("Scrap", false, SCRAP), "Fill a hotbar slot for the drop test")
+	var drop := InputEventAction.new()
+	drop.action = &"drop_item"
+	drop.pressed = true
+	var middle := floori(PlayerInventory.MAX_SLOTS / 2.0)
+	var last := PlayerInventory.MAX_SLOTS - 1
+	var original: Array[Dictionary] = actor.inventory.items.duplicate(true)
+	actor._set_active_slot(middle)
+	actor._unhandled_input(drop)
+	var released := find_item(original[middle].state.id)
+	var slot: Control = actor.inventory_ui.slots_container.get_child(middle)
+	check(actor.inventory.active_slot == middle and actor.inventory.active_item().is_empty()
+		and actor.held_item_node == null, "Dropping from a middle slot leaves that slot selected and the player's hands empty")
+	check(slot.get_node("Selection").visible and slot.get_node("EmptyMark").visible,
+		"The HUD highlights the vacated slot")
+	for index in PlayerInventory.MAX_SLOTS:
+		if index != middle:
+			check(actor.inventory.items[index] == original[index], "Dropping leaves the other items at their original indices")
+	actor._unhandled_input(drop)
+	check(actor.inventory.item_count() == last, "Dropping again from the empty slot keeps the remaining items")
+	check(released != null and released.pickup(actor).begins_with("Picked up")
+		and actor.inventory.active_item().get("state", {}).get("id") == original[middle].state.id
+		and actor.held_item_node != null, "A pickup can refill and equip the vacated slot in an otherwise full bag")
+	actor._set_active_slot(last)
+	actor._unhandled_input(drop)
+	check(actor.inventory.active_slot == last and actor.inventory.active_item().is_empty()
+		and actor.held_item_node == null, "Dropping from the last slot keeps its selection")
+	var last_item := find_item(original[last].state.id)
+	if last_item != null: last_item.queue_free()
+	clear_bag()
+
 func check_corpse_preview_and_release() -> void:
 	const CORPSE := "res://props/corpse.tscn"
 	var corpse := make_item(CORPSE, actor.global_position + Vector3.RIGHT * 3.0) as CorpseProp
@@ -1783,14 +1818,15 @@ func check_disposable_lights(wall: StaticBody3D) -> void:
 		check(thrown._hiss != null and not thrown._hiss.playing, "Burnout ends the hiss")
 		check(thrown.is_queued_for_deletion() and not thrown.emitter.visible, "A thrown flare disappears at the end of its original burn")
 
+	actor._set_active_slot(1)
 	var stick := actor.held_item_node as DisposableLight
 	check(stick != null and not stick.emitter.visible, "Flare use leaves the lightstick unlit")
 	actor._unhandled_input(right_mouse_event(true))
 	var stick_id := stick.persistent_id
 	actor.add_item("Road Flare", false, DisposableLight.FLARE)
-	actor._set_active_slot(1)
-	actor._unhandled_input(right_mouse_event(true))
 	actor._set_active_slot(0)
+	actor._unhandled_input(right_mouse_event(true))
+	actor._set_active_slot(1)
 	check(actor.inventory.items.size() == 1 and actor.inventory.active_item().state.id == stick_id, "Switching items consumes the lit flare and selects the intended item")
 	actor._set_active_slot(2)
 	actor._advance_disposable_lights(DisposableLight.LIGHTSTICK_SECONDS / 2.0)
@@ -2343,6 +2379,7 @@ func run() -> void:
 	world.add_child(wall)
 	wall.position = Vector3(0, 2, 0)
 	await steps()
+	check_drop_keeps_slot()
 	check_survival()
 	await check_san_effects()
 	await check_medium_san_vision()

@@ -10,16 +10,15 @@ func interact(player: Node3D) -> String:
 	# The can conversion must succeed before the chassis receives any fuel.
 	# Retain the original records and selection so failed grants lose nothing.
 	var previous_items: Array[Dictionary] = player.inventory.items.duplicate(true)
+	var previous_count: int = player.inventory.item_count()
 	var previous_slot: int = player.inventory.active_slot
 	var can_id: String = player.inventory.active_item().get("state", {}).get("id", "")
 	if not player.inventory.consume_active(): return "Held Gasoline Can unavailable"
-	if not player.add_item(ItemNames.GAS_CAN_EMPTY, false, "res://props/gas_can_empty.tscn"):
+	var return_slot: int = player.inventory.first_free_slot()
+	if not player.add_item(ItemNames.GAS_CAN_EMPTY, false, "res://props/gas_can_empty.tscn") or player.inventory.item_count() != previous_count:
 		_restore_inventory(player, previous_items, previous_slot)
 		return "Empty can could not be created; fuel can retained"
-	if player.inventory.items.size() != previous_items.size():
-		_restore_inventory(player, previous_items, previous_slot)
-		return "Empty can could not be created; fuel can retained"
-	var empty: Dictionary = player.inventory.items.back()
+	var empty: Dictionary = player.inventory.items[return_slot]
 	var empty_id: String = empty.get("state", {}).get("id", "")
 	if empty.get("scene_path", "") != "res://props/gas_can_empty.tscn" or empty_id.is_empty():
 		_restore_inventory(player, previous_items, previous_slot)

@@ -31,6 +31,7 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 ### Inventory
 
 - The inventory has `PlayerInventory.MAX_SLOTS` slots. Each item takes one slot and items cannot stack.
+- Dropping with G leaves the same slot selected and the player empty-handed. Other items keep their slots, and pickups fill the first free slot.
 - Items are small or large. Large items take both hands, and the inventory can hold at most one. Picking it up selects it automatically and locks slot changes until it is thrown, used, or stored.
 - Holding a large item prevents climbing and driving. Receiving one during a climb safely detaches the player and returns them to normal movement.
 - Size comes from `ItemDefinition.is_large` or the scene's exported `is_large` when no definition is supplied. Oil barrels, engines, bodies, the large-capacity battery, and most equipment are large. Tires, standard batteries, and the Training Terminal are small.

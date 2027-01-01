@@ -129,10 +129,10 @@ func commit(player: Node) -> bool:
 	player.get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), item)
 	var committed_id := item.persistent_id
 	var committed_rv_id: String = rv.persistent_id if rv else ""
-	var inventory_count: int = player.inventory.items.size()
+	var inventory_count: int = player.inventory.item_count()
 	cancel(player)
 	player.consume_active_item()
-	if player.inventory.items.size() != inventory_count - 1:
+	if player.inventory.item_count() != inventory_count - 1:
 		item.prepare_pickup()
 		item.queue_free()
 		return false

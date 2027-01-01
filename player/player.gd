@@ -186,13 +186,14 @@ func add_item(item_name: String, is_large: bool, scene_path: String, state: Dict
 	var canonical := _create_granted_item_state(scene_path, state)
 	if canonical.is_empty(): return false
 	var previous_slot := inventory.active_slot
+	var added_slot := inventory.first_free_slot()
 	if not inventory.add_item(item_name, is_large, scene_path, canonical):
 		return false
 	_abort_climb_if_holding_large_item()
 	if inventory.active_slot != previous_slot:
 		_set_flashlight_off_at(previous_slot)
 	_update_inventory_display()
-	if inventory.active_slot == inventory.items.size() - 1:
+	if inventory.active_slot == added_slot:
 		_equip_active_slot()
 	return true
 
@@ -339,10 +340,10 @@ func _equip_active_slot():
 		held_item_node.hide()
 		held_item_node.queue_free()
 		held_item_node = null
-	if not can_use_hands(2 if inventory.active_item().get("is_large", false) else 1): return
+	var item_data := inventory.active_item()
+	if not can_use_hands(2 if item_data.get("is_large", false) else 1): return
 		
-	if inventory.active_slot < inventory.items.size() and inventory.active_slot >= 0:
-		var item_data = inventory.items[inventory.active_slot]
+	if not item_data.is_empty():
 		var scene: PackedScene = load(item_data["scene_path"])
 		if scene:
 			held_item_node = scene.instantiate()
@@ -606,7 +607,8 @@ func restore_checkpoint_state(state: Dictionary) -> void:
 	crouching = state.crouching and not is_crawling()
 	inventory.items.assign(state.items.duplicate(true))
 	for item in inventory.items:
-		item.name = ItemNames.from_saved_name(item.name)
+		if not item.is_empty(): item.name = ItemNames.from_saved_name(item.name)
+	inventory.trim_empty_slots()
 	inventory.active_slot = state.slot
 	current_player_health = state.health
 	survival.restore(state.survival)
@@ -676,10 +678,10 @@ func drop_item():
 	consumables.cancel()
 	if is_grabbed() or is_gameplay_input_blocked(): return
 	if is_placing_equipment(): cancel_equipment_placement()
-	if inventory.active_slot < 0 or inventory.active_slot >= inventory.items.size(): return
+	if inventory.active_item().is_empty(): return
 	weapon.cancel_actions()
 	_sync_held_item_state()
-	var item_data = inventory.items[inventory.active_slot]
+	var item_data := inventory.active_item()
 	var held_frame := held_item_node.global_transform if is_instance_valid(held_item_node) else Transform3D.IDENTITY
 	var dropping_held_item := is_instance_valid(held_item_node)
 	var dropping_corpse := dropping_held_item and held_item_node is CorpseProp
@@ -704,7 +706,8 @@ func drop_item():
 	if dropped_item is OilBarrel or dropping_corpse: toss += _barrel_release_velocity(drop_transform.origin)
 	_spawn_dropped_item(dropped_item, drop_transform, toss, WorldEntities.get_container(self))
 	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), self, camera.position)
-	consume_active_item()
+	inventory.drop_active()
+	refresh_inventory()
 
 func _spawn_dropped_item(prop: Node3D, pose: Transform3D, motion: Vector3, parent: Node3D) -> void:
 	prop.transform = parent.global_transform.affine_inverse() * pose
@@ -1682,7 +1685,7 @@ func _player_die(sudden := false, reason := DeathReason.ORDINARY):
 		if reason == DeathReason.ORDINARY:
 			_sync_held_item_state()
 			_set_flashlight_off_at(inventory.active_slot)
-			dropped.assign(inventory.items)
+			dropped.assign(inventory.items.filter(func(item: Dictionary) -> bool: return not item.is_empty()))
 		inventory.items.clear()
 		inventory.active_slot = 0
 		_equip_active_slot()

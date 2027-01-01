@@ -173,6 +173,15 @@ func _run() -> void:
 	for i in PlayerInventory.MAX_SLOTS:
 		empty.player.items.append({"name": "Scrap", "is_large": false, "scene_path": "res://props/scrap.tscn",
 			"state": {"id": "inventory-capacity-%d" % i, "condition": 100.0}})
+	var with_gap := empty.duplicate(true)
+	with_gap.player.slot = 1
+	with_gap.player.items[1] = {}
+	check(checkpoint.validation_error(with_gap).is_empty(), "Player inventory accepts a dropped slot between occupied slots")
+	flying_player.restore_checkpoint_state(with_gap.player)
+	check(flying_player.inventory.active_slot == 1 and flying_player.held_item_node == null
+		and flying_player.inventory.items[2] == with_gap.player.items[2],
+		"Restoring a vacant selection keeps the player's hands empty and nearby items in place")
+	flying_player.restore_checkpoint_state(saved.player)
 	empty.player.items[0].is_large = true
 	check(checkpoint.validation_error(empty).is_empty(), "A full backpack can contain one large item")
 	empty.player.items[1].is_large = true

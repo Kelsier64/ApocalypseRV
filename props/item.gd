@@ -136,11 +136,7 @@ func can_pickup(player: Node3D) -> bool:
 	if player.is_gameplay_input_blocked() or player.get_player_mode() != player.PlayerMode.NORMAL: return false
 	if not player.can_use_hands(2 if is_large else 1): return false
 	if "current_driver" in self and is_instance_valid(get("current_driver")): return false
-	if player.inventory.items.size() >= PlayerInventory.MAX_SLOTS: return false
-	if is_large:
-		for entry: Dictionary in player.inventory.items:
-			if entry.get("is_large", false): return false
-	return true
+	return player.inventory.can_add_item(is_large)
 
 func pickup(player: Node3D) -> String:
 	if not can_pickup(player): return "Cannot pick up. Inventory full, arms unavailable, or item in use."

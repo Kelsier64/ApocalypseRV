@@ -187,11 +187,11 @@ func _step_engine(player: Node3D, candidate: Node, delta: float) -> void:
 	progress += delta
 	message = "Repair %.0f%%" % minf(100.0, progress / 3.0 * 100.0)
 	if progress >= 3.0:
-		var item_count: int = player.inventory.items.size()
+		var item_count: int = player.inventory.item_count()
 		var original_health: float = _original_engine.health
 		if candidate.repair_requirement(player).is_empty() and candidate.installed_engine == _original_engine and player.inventory.active_item().get("state", {}).get("id", "") == repair_item_id and player.inventory.consume_active():
 			candidate.repair_health(150.0)
-			if candidate.installed_engine == _original_engine and _original_engine.health > original_health and player.inventory.items.size() == item_count - 1:
+			if candidate.installed_engine == _original_engine and _original_engine.health > original_health and player.inventory.item_count() == item_count - 1:
 				candidate.rv.engine_repair_committed.emit(repaired_engine_id, repair_item_id)
 			candidate.rv.feedback(REPAIR_SOUND, candidate.rv.to_local(candidate.global_position))
 			player.refresh_inventory()

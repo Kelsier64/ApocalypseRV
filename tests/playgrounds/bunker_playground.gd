@@ -392,8 +392,9 @@ func _hold_supply(scene: PackedScene) -> void:
 	player.close_settings()
 	if player.inventory.is_holding_large_item() and player.inventory.active_item().scene_path != scene.resource_path:
 		player.drop_item()
-	var slot: int = player.inventory.items.find_custom(func(item): return item.scene_path == scene.resource_path)
+	var slot: int = player.inventory.items.find_custom(func(item): return item.get("scene_path") == scene.resource_path)
 	if slot < 0:
+		slot = player.inventory.first_free_slot()
 		var supply := scene.instantiate() as Item
 		inside.entities.add_child(supply)
 		supply.global_position = player.global_position + Vector3.UP
@@ -401,7 +402,6 @@ func _hold_supply(scene: PackedScene) -> void:
 		if not supply.is_queued_for_deletion():
 			status.text = "Inventory full. The supply is at your feet."
 			return
-		slot = player.inventory.items.size() - 1
 	player._set_active_slot(slot)
 
 func _spawn_behavior(apparition: bool, patrolling: bool) -> bool:

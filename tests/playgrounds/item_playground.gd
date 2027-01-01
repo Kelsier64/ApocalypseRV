@@ -46,7 +46,7 @@ func _process(_delta: float) -> void:
 	var data: Dictionary = player.inventory.active_item()
 	var text := "ITEM: wall → fall → E pickup → F preview → place / G drop\nF2 destroy wall | F3 focus loose workbench | F4 outside camera | F5 aim ground | F6 restore wall\n"
 	text += "F7 focus recycler | F8 replay hold E (1.2 s)\n"
-	text += "Inventory %d/6 | two hands: %s | preview: %s" % [player.inventory.items.size(), data.get("is_large", false), player.is_placing_equipment()]
+	text += "Inventory %d/6 | two hands: %s | preview: %s" % [player.inventory.item_count(), data.get("is_large", false), player.is_placing_equipment()]
 	text += " | metal: %d | queue: %d" % [rv.get_item_count(ItemNames.METAL_PARTS), rv.get_node("Scrapper").props_being_crushed.size()]
 	if is_instance_valid(sample): text += "\nWorkbench fixed: %s | HP: %.1f | service: %s" % [sample.is_fixed, sample.current_health, sample.can_operate()]
 	elif not data.is_empty(): text += "\nHeld: %s | condition: %.1f%%" % [data.name, data.state.get("condition", 100.0)]
