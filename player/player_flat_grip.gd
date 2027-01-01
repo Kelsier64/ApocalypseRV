@@ -18,6 +18,7 @@ const PALM_HEIGHT := .0145
 const CUFF_FRONT := -.018
 const DIGIT_RADIUS := .0125
 const HAND_LENGTH := .16
+const NEIGHBOR_BEND := .12
 
 func _init(item: Item, box: AABB, meshes: Array[MeshInstance3D], side: String, joints: Dictionary) -> void:
 	# A packet authored standing up shows its front along +Z. Fit it lying on
@@ -100,21 +101,34 @@ func _fit_cradle(box: AABB, side: String, joints: Dictionary) -> void:
 	var edge := span * .5
 	var resting := AABB(Vector3(edge - span, CUFF_FRONT, PALM_HEIGHT), Vector3(span, length, box.size.y))
 	palm = box.get_center() - radial * (edge - span * .5) - forward * (CUFF_FRONT + length * .5) - Vector3.UP * (PALM_HEIGHT + box.size.y * .5)
-	for digit: String in joints:
-		cradle[digit] = _rest_thumb(resting, joints[digit]) if digit == "thumb" else _curl_finger(resting, joints[digit])
+	cradle["thumb"] = _rest_thumb(resting, joints["thumb"])
+	_curl_fingers(resting, joints, .45, 1.2)
 
-## Close a finger one joint at a time until it meets the box.
-func _curl_finger(box: AABB, joint: Array) -> Array[Vector3]:
+## Close the fingers outward from the middle one. A finger beside a narrow item
+## follows its neighbor instead of curling up on its own.
+func _curl_fingers(box: AABB, joints: Dictionary, most_first: float, most_second: float) -> void:
+	var bends := {}
+	for digit: String in ["middle", "index", "ring", "pinky"]:
+		var limit := Vector2(most_first, most_second)
+		if digit != "middle":
+			limit = limit.min(bends["ring" if digit == "pinky" else "middle"] + Vector2.ONE * NEIGHBOR_BEND)
+		bends[digit] = _curl_finger(box, joints[digit], limit)
+		var link: Vector3 = joints[digit][1] - joints[digit][0]
+		var flat := Vector3(link.x, link.y, 0).normalized()
+		cradle[digit] = [flat * cos(bends[digit].x) + Vector3.BACK * sin(bends[digit].x), flat * cos(bends[digit].x + bends[digit].y) + Vector3.BACK * sin(bends[digit].x + bends[digit].y)]
+
+## Bend one joint at a time until it meets the box. Returns both joint angles.
+func _curl_finger(box: AABB, joint: Array, limit: Vector2) -> Vector2:
 	var start: Vector3 = joint[0]
 	var link: Vector3 = joint[1] - start
 	var flat := Vector3(link.x, link.y, 0).normalized()
 	var bend := func(angle: float) -> Vector3: return flat * cos(angle) + Vector3.BACK * sin(angle)
 	var first := -.35
-	while first < .45 and _clearance(box, start, start + bend.call(first + .03) * link.length()) >= 0.0: first += .03
+	while first + .03 <= limit.x and _clearance(box, start, start + bend.call(first + .03) * link.length()) >= 0.0: first += .03
 	var knuckle: Vector3 = start + bend.call(first) * link.length()
-	var second := first - .35
-	while second < first + 1.2 and _clearance(box, knuckle, knuckle + bend.call(second + .03) * link.length()) >= 0.0: second += .03
-	return [bend.call(first), bend.call(second)]
+	var second := -.35
+	while second + .03 <= limit.y and _clearance(box, knuckle, knuckle + bend.call(first + second + .03) * link.length()) >= 0.0: second += .03
+	return Vector2(first, second)
 
 ## Lay the thumb against the near side of the box, as close to rest as possible.
 func _rest_thumb(box: AABB, joint: Array) -> Array[Vector3]:
