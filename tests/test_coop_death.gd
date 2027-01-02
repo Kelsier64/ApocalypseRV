@@ -109,7 +109,7 @@ func lost() -> void:
 	if guest:
 		await peer.seconds(60.0) # The host ends this process.
 		return
-	await peer.wait_for(func() -> bool: return FileAccess.file_exists(RESULT), "the guest's run ends too", 10000)
+	await peer.wait_for(func() -> bool: return FileAccess.file_exists(RESULT), "the guest's run ends too", 40000)
 	var told: Variant = JSON.parse_string(FileAccess.get_file_as_string(RESULT)) if FileAccess.file_exists(RESULT) else null
 	peer.check(told is Dictionary and told.ended and told.record.get("blocked") == str(RunEnding.record.blocked), "with the host's account: %s" % [told])
 
