@@ -33,6 +33,7 @@ const BARREL := "res://assets/models/oil_barrel/oil_barrel.glb"
 var creatures := {
 	"Player": {"model": "res://assets/models/player_test_v020/player_export_test_v020.glb", "clip": "idle", "indoor": true, "fog": 15.0},
 	"Raker": {"model": "res://assets/models/raker/raker_mask.glb", "scale": 1.2, "clip": "idle", "indoor": true},
+	"BronzeStatue": {"model": "res://assets/models/bronze_statue/bronze_statue.glb", "indoor": true, "close": 1.08, "focus_height": 1.56},
 	"BarrelMan": {"model": "res://assets/models/barrel_man/barrel_man.glb", "clip": "idle", "indoor": true, "fog": 15.0, "close": 1.6},
 	"SlenderSpeaker": {"model": "res://assets/models/slender_speaker/slender_speaker_rigged.glb", "clip": "idle_play", "fog": 45.0, "close": 9.0},
 	"LighthouseGiant": {"model": "res://assets/models/lighthouse_giant/lighthouse_giant.glb", "clip": "idle", "fog": 45.0, "close": 9.0},
@@ -268,7 +269,7 @@ func _creature(creature: String, report: Dictionary) -> Dictionary:
 		camera.position = Vector3(0.0, EYE, INDOOR_DISTANCE)
 		camera.look_at(Vector3(0.0, EYE - 0.2, 0.0))
 		shots.bunker = await _shoot()
-		_face(actor, setup.get("close", GRAB_DISTANCE))
+		_face(actor, setup.get("close", GRAB_DISTANCE), setup.get("focus_height", 0.0))
 		shots.close = await _shoot()
 	if setup.has("fog"):
 		var actor := _fog(setup)
@@ -283,8 +284,8 @@ func _creature(creature: String, report: Dictionary) -> Dictionary:
 	return shots
 
 
-func _face(actor: Node3D, distance: float) -> void:
-	var target := Vector3(0.0, _bounds(actor).end.y * 0.92, 0.0)
+func _face(actor: Node3D, distance: float, focus_height: float) -> void:
+	var target := Vector3(0.0, focus_height if focus_height > 0.0 else _bounds(actor).end.y * 0.92, 0.0)
 	for skeleton: Skeleton3D in actor.find_children("*", "Skeleton3D", true, false):
 		var bone := skeleton.find_bone("head")
 		if bone >= 0: target = skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
@@ -310,6 +311,7 @@ func _spawn(setup: Dictionary, parent: Node3D = stage) -> Node3D:
 		var barrel := (load(BARREL) as PackedScene).instantiate() as Node3D
 		attachment.add_child(barrel)
 		barrel.basis = skeleton.get_bone_global_rest(skeleton.find_bone("barrel")).basis.inverse()
+	if not setup.has("clip"): return actor
 	var players := actor.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
 		push_warning("%s has no AnimationPlayer; shown in its rest pose" % setup.model)

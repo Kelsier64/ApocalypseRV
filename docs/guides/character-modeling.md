@@ -2,7 +2,7 @@
 
 How the player and every monster should look, how one gets made, and the contracts a rigged model must keep in the game. The masked Raker is the first close-range example of the look standard. Its 11,984 triangles fit the 6,000–12,000 range.
 
-[Player model](../../assets/models/player_test_v020/README.md) · [Player animations](../../assets/models/player_animations_v021/README.md) · [Player dismemberment](../../assets/models/player_dismemberment/README.md) · [Raker model](../../assets/models/raker/README.md) · [Monster design intent](../../GDD.md#section-8)
+[Player model](../../assets/models/player_test_v020/README.md) · [Player animations](../../assets/models/player_animations_v021/README.md) · [Player dismemberment](../../assets/models/player_dismemberment/README.md) · [Raker model](../../assets/models/raker/README.md) · [Bronze statue](../../art_source/bronze_statue/README.md) · [Monster design intent](../../GDD.md#section-8)
 
 ## 1. Look standard
 
@@ -34,6 +34,8 @@ The user makes the key design choices and judges results: they approve the desig
 6. **Finish.** Run the review again, land the model and send the images. The user asks for changes if something is off. Update the asset README and the numbers here.
 
 ### Review images
+
+The bronze statue has 8,818 triangles and moves as one rigid object. Use `--only=BronzeStatue` for stills. The close shot frames the palm and face together below the pot. There are no clips to play in the clip viewer.
 
 ```console
 uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd -- --only=Raker
