@@ -6,27 +6,27 @@ How the player and every monster should look, how one gets made, and the contrac
 
 ## 1. Look standard
 
-The target is the set of [seven monster concepts](../reference/ref_picture/monsters/index.html): faceted forms, one large piece of worn equipment, broad dirty color areas. The [monster art study](../reference/research/lethal-company/monster-art.md) holds the measurements behind the numbers.
+The [seven monster concepts](../reference/ref_picture/monsters/index.html) illustrate the target style of faceted forms and broad areas of weathered color. The [monster art study](../reference/research/lethal-company/monster-art.md) holds the measurements behind the numbers.
 
 | Topic | Everyone | Player | Monsters |
 | --- | --- | --- | --- |
-| Identity | Recognizable from the outline alone, and not to be confused with another creature | An intact dispatch worker: green uniform, white mask | The wartime department shows at a glance. One large tool, machine or uniform replaces or covers part of the body |
+| Identity | Recognizable from the outline alone, and not to be confused with another creature | An intact dispatch worker: green uniform, white mask | Distinctive proportions, pose or other large shapes |
 | Shape | Few large forms, visible flat faces, clear bends at the joints. Detail goes to the head, the hands and whatever attacks | Clean and complete | Exaggerated proportions and some asymmetry |
 | Thin parts | Fingers, straps and cables stay readable at 5 m under the default ink outline, which swallows anything thinner. Merge or thicken them | | |
-| Color | Low saturation, two or three large areas. The body is clearly lighter or darker than concrete and than fog | Uniform green, mask white, dark gloves and boots | One skin tone plus one faded equipment color |
+| Color | Low saturation, two or three large areas. The body is clearly lighter or darker than concrete and than fog | Uniform green, mask white, dark gloves and boots | One dominant body tone and a faded accent |
 | Surface | Matt. Paint structure and large stains first, then a little wear at edges and joints. No even mottling over the whole body | | Gloss only on small wet or glass parts |
 | Triangles | Set by how close the camera gets | The current model is accepted as it is | 3,000–6,000 in general, 6,000–12,000 when it grabs or bites in the player's face, 5,000–10,000 for a giant |
 
 - Texture size does not decide the style. Record it, and judge the contrast instead.
 - Bunkers render at native resolution and the outdoors at about 540 lines, so an indoor monster gets no help from low resolution.
-- The white and black apparitions and the Overprint have looks of their own and are exempt from the equipment, color and triangle rules.
+- The white and black apparitions and the Overprint have looks of their own and are exempt from the color and triangle rules.
 - The player model is the reference for color areas. Its triangle count is above the monster range, but dismemberment, animations and the ragdoll depend on it, so it is not up for replacement.
 
 ## 2. Making one
 
 The user makes the key design choices and judges results: they approve the design, the blockout and the motion. Agents do every model operation with scripts and the background Blender CLI. Never ask the user to open Blender or fix a mesh by hand. **A problem with the shape or the idea goes back to step 2 or 3. Never answer it with more surface detail.** After two rejected rounds at one step, go back a step instead of trying a third variation.
 
-1. **Brief.** Half a page: department and job, what the player does about it, where and from how far it is seen, how close it gets, height and collision, and what must survive (skeleton, clips, contact points, sounds). For a replacement, take these from the sections below and the asset README.
+1. **Brief.** In half a page, describe how the player recognizes and responds to the creature, where and from how far it is seen, how close it gets, height and collision, and what must survive (skeleton, clips, contact points, sounds). For a replacement, take these from the sections below and the asset README.
 2. **Reference image. The user approves the design.** Write the prompt in the style of the [concept prompts](../reference/ref_picture/monsters/prompts.txt). Codex generates the image itself; Claude uses the `codex` skill's image mode. The image shows the whole body from a three-quarter front view on plain grey, without text.
 3. **Blockout. The user approves how it looks in the game.** Large forms only, plain grey, on the final skeleton and at final size. Send the [review images](#review-images) and a [review video](#review-video) of idle, the main movement and the attack, both with `--model`. Keep it uncommitted until it is approved.
 4. **Final mesh.** Triangles, UVs, skin weights and textures, built by scripts as in the [Blender guide](blender-authoring.md), whose audit checks the triangle budget and the weights.

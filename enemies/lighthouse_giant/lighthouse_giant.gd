@@ -581,8 +581,9 @@ func _sweep_lamp(pace: float, delta: float) -> void:
 	_drive_lamp(Vector2(clampf((_sweep_goal - at) * settings.lamp_eagerness, -rate, rate), pitch), delta)
 	if absf(_sweep_goal - at) < deg_to_rad(1.0): _next_swing()
 
-## Picks where the lamp wanders next: anywhere around the front, now and then beside
-## a survivor. It never turns to someone behind it and never aims at anyone.
+## Picks where the lamp wanders next: anywhere around the front, now and then across a
+## survivor and on to a place beside them. It never turns to someone behind it, and never
+## slows down or stops on anyone.
 func _next_swing() -> void:
 	var limit := deg_to_rad(settings.sweep_degrees)
 	_sweep_rest = randf_range(settings.sweep_rest_range.x, settings.sweep_rest_range.y)
@@ -591,16 +592,18 @@ func _next_swing() -> void:
 	# At least a third of the arc away, so it keeps travelling instead of fidgeting.
 	_sweep_goal = wrapf(angle_difference(rotation.y, aim_yaw) + randf_range(limit * 2.0 / 3.0, limit * 4.0 / 3.0), -limit, limit)
 	if phase != Phase.PATROL or randf() >= settings.sweep_near_chance: return
-	var bearing := _open_bearing()
-	if absf(bearing) > limit: return
+	var survivor := _open_bearing()
+	if absf(survivor.x) > limit: return
 	var miss := deg_to_rad(randf_range(settings.sweep_near_miss_degrees.x, settings.sweep_near_miss_degrees.y))
-	if randf() < 0.5: miss = -miss
-	# At the end of the arc only the inner side is left.
-	_sweep_goal = bearing + miss if absf(bearing + miss) <= limit else bearing - miss
+	# Ends on their far side. At the end of the arc only the inner side is left.
+	if survivor.x < angle_difference(rotation.y, aim_yaw): miss = -miss
+	_sweep_goal = survivor.x + miss if absf(survivor.x + miss) <= limit else survivor.x - miss
+	_sweep_pitch = survivor.y + deg_to_rad(randf_range(-settings.sweep_near_tilt_degrees, settings.sweep_near_tilt_degrees))
 
-## Direction of the nearest survivor or occupied RV in plain view, against the body. INF without one.
-func _open_bearing() -> float:
-	var bearing := INF
+## Direction of the nearest survivor or occupied RV in plain view, against the body, and the
+## lamp's tilt to them. INF without one.
+func _open_bearing() -> Vector2:
+	var bearing := Vector2.INF
 	var nearest := settings.beam_range
 	for player in get_tree().get_nodes_in_group(Groups.PLAYER):
 		if not player is Node3D or not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: continue
@@ -611,7 +614,7 @@ func _open_bearing() -> float:
 		if distance >= nearest or not _clear_sight(target, point): continue
 		nearest = distance
 		var offset := point - beam.global_position
-		bearing = angle_difference(rotation.y, atan2(-offset.x, -offset.z))
+		bearing = Vector2(angle_difference(rotation.y, atan2(-offset.x, -offset.z)), atan2(offset.y, offset.slide(Vector3.UP).length()))
 	return bearing
 
 ## Turns the beam to a point, at most this fast. The lamp has weight: it lags behind and overshoots.

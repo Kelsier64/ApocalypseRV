@@ -31,6 +31,8 @@ func begin(script: String, count: int, world_seed: int, port: int) -> bool:
 	if is_guest():
 		session = CoopSession.open(false, "127.0.0.1", int(option.port))
 	else:
+		# Several checkouts of this project may run the same test at once.
+		port += absi(hash(ProjectSettings.globalize_path("res://"))) % 300 * 100
 		session = CoopSession.open(true, "", port)
 		if session == null: return false
 		for index in count:

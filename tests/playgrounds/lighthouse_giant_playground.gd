@@ -19,6 +19,7 @@ const LEVEL_META := &"lighthouse_giant_level"
 ## Slider rows: label, setting, minimum, maximum, step.
 const DIFFICULTY_SLIDERS := [
 	["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0],
+	["Swings across a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05],
 	["Notice light or sound, near (s)", &"notice_near_seconds", 0.1, 3.0, 0.05],
 	["Notice light or sound, far (s)", &"notice_far_seconds", 0.5, 6.0, 0.1],
 	["Beam stops on dark (s)", &"suspect_dark_seconds", 0.02, 1.0, 0.02],
@@ -38,7 +39,7 @@ const DIFFICULTY_SLIDERS := [
 	["Roof damage", &"stomp_panel_damage", 20.0, 240.0, 10.0],
 ]
 const SHARED_SLIDERS := [
-	["Swings beside a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05],
+	["Lamp turn to each side (deg)", &"sweep_degrees", 60.0, 180.0, 5.0],
 	["Light view to each side (deg)", &"light_view_degrees", 20.0, 180.0, 5.0],
 	["Stomp wind-up (s)", &"stomp_windup", 0.6, 2.5, 0.05],
 ]

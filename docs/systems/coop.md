@@ -13,7 +13,10 @@ Up to four players, one of whom hosts. Design intent is in [GDD section 9](../..
 
 - Joining is possible only before the host dispatches. A mismatched version, a full run or a departed one is refused with a reason.
 - Every machine waits until all worlds can be played, then everyone wakes together. The host wakes on the print bed, the others beside it.
-- Losing the host ends the run. A teammate who leaves drops what they carried.
+- Losing the host ends the run and returns everyone to the title. A teammate who leaves drops what they carried.
+- A dead teammate is printed in the RV as in solo play. When nothing can print, they watch a living teammate (mouse to look around, the interact key for the next one) and the order is placed as soon as a station can take it.
+- The run is lost for everyone at once: when all are dead and nothing can print, when everyone is dead and one of them gives up a stalled print, or by the final strike.
+- A guest keeps looking for its host while on the title screen, so the windows may open in any order.
 - Players pass through each other, and a teammate's body never pushes the RV.
 
 ## Implementation contracts
@@ -28,6 +31,8 @@ Up to four players, one of whom hosts. Design intent is in [GDD section 9](../..
 - **Bodies.** A `puppet` is a Player moved by its owner's machine. A `mirrored` Player shows the host's word on health, items and seats and changes none of it. On the host a teammate is a puppet only, so the simulation treats it like any player. On a guest every Player is mirrored.
 - **Poses** travel relative to the ground, the RV or an interior, stamped with physics ticks. A change of frame is taken whole.
 - **Who moves a teammate.** Their own machine does, except while `held_by_host()`: a seat, a hold, a bed, death. When the host moves a teammate itself, `CoopBodies` notices the difference, raises the epoch and tells the owner. Poses from an older epoch are ignored.
+- **Death.** The host runs [body_recovery.gd](../../player/body_recovery.gd) for every player. `Player.net_state()` carries its phase, and the owner's machine plays the fall, the record, the view of the bed and the wake-up from it. `WAITING` exists in co-op only.
+- **The end.** `RunEnding.begin()` on the host tells every guest, with the host's account of the run.
 - **Key presses** go to the host with the view they were made from, and run through `Player.feed_input`. Code that handles keys checks `acts_on_keys()`. Climbing is the owner's own movement and stays on their machine.
 - **State.** A node takes part by having `net_state()` and `apply_net_state()`; `coop_state.gd` lists the rest of the contract. The host compares each node five times a second and sends what changed.
 - **Replicas.** The host creates every Item and Monster. One that a guest creates itself is removed with a warning. `_physics_process` stops on a replica unless it has `const NET_TICKS := true`.

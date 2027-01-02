@@ -31,6 +31,7 @@ The runner discovers Godot through [development tools](../README.md#development-
 | [plant_pot](test_plant_pot.gd) | Planting, growth by game time with light and water, window, lamp and rain sources, pause and recovery, harvest, carrying a planted pot, and seed loot tables |
 | [item_catalog](test_item_catalog.gd) | Item names, scene whitelist, icons, recipes, food and loot consistency |
 | [item_player](test_item_player.gd), [item_persistence](test_item_persistence.gd) | Production player pickup and placement, item IDs, ownership, persistence and compass LCD clearance at distant coordinates. With a renderer, `test_item_player` also checks the first frame after equipping the compass |
+| [coop_death](test_coop_death.gd) | Two processes: a guest dies and is printed again, waits and watches while nothing can print, and the run is lost for both at once |
 | [coop_run](test_coop_run.gd) | Two processes from the title into one generated world over a delayed link: equipment, bodies, a picked-up and dropped item, and a guest driving the host |
 | [remote_player](test_remote_player.gd) | A teammate's body beside the local player: its own controls, items, driving and hidden HUD, and this screen's view and mouse left alone |
 | [difficulty](test_difficulty.gd) | Factors per level, normal unchanged, seeded supplies and encounters, the hard supply guarantee |
