@@ -31,12 +31,19 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Both the default cadence and a later real-time retry passed the outdoor regression.
 - **Unknown.** Whether the timeout occurs outside the real-time runner or whether the guest received the dispatch before the loading barrier stalled.
 
-## The co-op death test can miss the guest's end report
+## The co-op death test can miss the host's run ending
 
-- **Symptom.** The host returns to the title, but the guest's result file does not appear before the host's test deadline. The test reports a missing guest ending and a null run account.
-- **Reproduction.** At `132d271c` with outdoor replication, run `uv run scripts/test.py --test-filter 'test_coop_death.gd,test_coop_run.gd,test_coop_world.gd' --smoke --keep-going`. The first check timed out at seed 4242.
-- **Attempts.** `test_coop_death.gd` passed when rerun alone on the same code. The co-op driving and outdoor checks and main-scene smoke passed in the combined run.
-- **Unknown.** Whether the guest missed the end notification or had yet to write its result when the host checked.
+- **Symptom.** The host returns to the title. The guest either does not write its result before the host's deadline or writes `ended: false` with an empty run account.
+- **Reproduction.** Run `uv run scripts/test.py --test-filter test_coop_death.gd` at seed 4242. The missing result occurred at `132d271c` with outdoor replication. A selected run at `649edada` reported `ended: false`.
+- **Attempts.** Isolated retries passed after both failures. With the host's result-file wait extended to 40 seconds, the host read a result at `649edada`, but the guest still timed out waiting for the ending in the selected suite.
+- **Unknown.** Whether the guest receives the end notification and whether this occurs outside the test.
+
+## Held movement sometimes stalls when entering a bunker in the transition test
+
+- **Symptom.** `test_poi_transition_persistence.gd` reports `Entering keeps a held movement key working (0.00 m)` after entering the bunker. The held-movement check on exit passes in the same run.
+- **Reproduction.** The Windows Godot CI run at `3d2f1867` failed in part 2. Run `uv run scripts/test.py --test-filter test_poi_transition_persistence.gd` to select the same check. The held-key fixture enters a two-room bunker with seed 913.
+- **Attempts.** The preceding Godot CI run at `caa9a0c9`, the failed job's retry at `3d2f1867`, and the local check at `649edada` all passed.
+- **Unknown.** Whether the held input, the player's first movement steps, or another part of the transition causes the stall, and whether it happens in play.
 
 ## The belted driver sometimes takes full crash damage in the injury test
 
