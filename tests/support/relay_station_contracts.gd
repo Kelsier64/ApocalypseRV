@@ -40,16 +40,28 @@ static func _wire(tree: SceneTree, arena: Node3D, player: CharacterBody3D, id: S
 	wire.setup({"id": id, "path": path, "drop": PackedVector3Array([path[0] + Vector3.UP * 8.0, path[0]])}, true)
 	var health: float = player.current_player_health
 	player.damage_cooldown = 0.0
+	var mate := _mate(arena, player.global_position + Vector3(1, 0, 0))
 	arena.add_child(wire)
 	check.call(wire.touches(player) and wire.path.size() == 3, "The wire at the player's feet touches them, its far end up the pole does not count")
 	for i in 5: await tree.physics_frame
 	check.call(wire.live == powered, "The wire outside a station carries power only while the station does")
 	check.call((player.current_player_health < health) == powered, "Only a live wire hurts who touches it")
+	check.call((mate.current_player_health < mate.max_player_health) == powered, "And everyone who touches it at once")
+	mate.free()
 	player.current_player_health = health
 	player.global_position += Vector3(0, 0, 1.5)
 	check.call(not wire.touches(player), "A step beside the wire is safe")
 	player.global_position -= Vector3(0, 0, 1.5)
 	wire.free()
+
+static func _mate(parent: Node, at: Vector3) -> CharacterBody3D:
+	var mate := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	mate.controls = RemoteControls.new()
+	parent.add_child(mate)
+	mate.set_physics_process(false)
+	mate.global_position = at
+	return mate
+
 
 static func _enter(arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, id: String, check: Callable) -> Node3D:
 	player.inventory.items.clear()
@@ -162,6 +174,15 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(lamp.visible, "Repairing a station lights its door")
 	quota.restored.disconnect(network._restored)
 	apron.free()
+	await _teammate(tree, arena, manager.interior, station, check)
+	# A teammate already outside is enough for the roof to speak. Owe it again for the player.
+	horns.stop()
+	var mate := _mate(arena, Vector3(0, 1, 0))
+	limit = Engine.get_physics_frames() + 10 * Engine.physics_ticks_per_second
+	while Engine.get_physics_frames() < limit and not horns.playing: await tree.physics_frame
+	check.call(horns.playing and network._owed.is_empty(), "The roof names the station to a teammate outdoors")
+	mate.free()
+	network.owe_sign_on(id)
 	horns.stop()
 	await manager.leave()
 	limit = Engine.get_physics_frames() + 10 * Engine.physics_ticks_per_second
@@ -177,6 +198,20 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(quota.phase == DispatchQuota.Phase.WAITING, "Its delivery resets the quota")
 	await manager.leave()
 	building.queue_free()
+
+
+## The machine and the map take in everyone in the building.
+static func _teammate(tree: SceneTree, arena: Node3D, interior: PoiInterior, station: RelayStation, check: Callable) -> void:
+	var mate := _mate(interior, station.room.global_transform * Vector3(0, 1, 0))
+	mate.current_player_health = mate.max_player_health * 0.2
+	for i in 3: await tree.process_frame
+	check.call(station._present and is_equal_approx(station.room.beats, lerpf(RelayStation.FAILING, RelayStation.CALM, 0.2)), "The beating line follows the nearest living player")
+	var far: int = interior.layout.rooms.find_custom(func(room: Dictionary) -> bool: return room.id not in interior.explored)
+	var marked := interior.current_room
+	mate.global_position = interior.navigation_anchor(far) + Vector3.UP * 0.1
+	for i in Engine.physics_ticks_per_second / 2: await tree.physics_frame
+	check.call(far >= 0 and interior.layout.rooms[far].id in interior.explored and interior.current_room == marked, "A teammate's rooms join the map, which still marks the local player's")
+	mate.free()
 
 
 static func _scene(item: String) -> String:

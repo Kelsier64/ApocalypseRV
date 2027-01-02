@@ -623,23 +623,29 @@ func _process(delta: float) -> void:
 	_sample_time += delta
 	if _sample_time < 0.2: return
 	_sample_time = 0
-	var player := get_node_or_null("Player") as Node3D
-	if player == null: return
-	current_floor = clampi(roundi(-player.position.y/layout.floor_spacing),0,InteriorLayout.floor_count(layout)-1)
+	# Everyone here fills in the map. Its floor and marked room follow the one whose screen it is on.
+	var mine := Players.local(self)
+	for player in Players.all(self):
+		if player.get_parent() != self: continue
+		if player == mine: current_floor = clampi(roundi(-player.position.y/layout.floor_spacing),0,InteriorLayout.floor_count(layout)-1)
+		var index := _room_of(player)
+		if index < 0: continue
+		if player == mine: current_room = index
+		var id: String = layout.rooms[index].id
+		if id not in explored: explored.append(id)
+	if _map.visible: _map.queue_redraw()
+
+func _room_of(player: Node3D) -> int:
 	for i in rooms.size():
 		var local := rooms[i].to_local(player.global_position)
 		var bounds: AABB = InteriorLayout.definition(layout, i, profile).describe().bounds
 		# Sample feet, not the below-floor origin; do not expand into another level.
-		if bounds.has_point(local + Vector3.UP * 0.3):
-			current_room = i
-			var id: String = layout.rooms[i].id
-			if id not in explored: explored.append(id)
-			break
-	if _map.visible: _map.queue_redraw()
+		if bounds.has_point(local + Vector3.UP * 0.3): return i
+	return -1
 
 func _input(event: InputEvent) -> void:
-	for actor in get_tree().get_nodes_in_group(Groups.PLAYER):
-		if actor.get_viewport() == get_viewport() and actor.has_method("is_gameplay_input_blocked") and actor.is_gameplay_input_blocked(): return
+	var mine := Players.local(self)
+	if mine != null and (mine.get_viewport() != get_viewport() or mine.has_method("is_gameplay_input_blocked") and mine.is_gameplay_input_blocked()): return
 	if not event is InputEventKey or not event.pressed or event.echo or _map == null: return
 	if event.keycode == KEY_M:
 		_map.visible = not _map.visible

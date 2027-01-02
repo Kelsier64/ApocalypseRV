@@ -108,6 +108,18 @@ func _exercise() -> void:
 				hazard._physics_process(0)
 				_check(player.current_player_health == before - hazard.SETTINGS.burn_damage and events.has(hazard.get_node("Sound").global_position),
 					"Venting uses player damage and indoor noise")
+				var mate: CharacterBody3D = preload("res://player/player.tscn").instantiate()
+				mate.controls = RemoteControls.new()
+				inside.add_child(mate)
+				mate.global_position = player.global_position
+				player.damage_cooldown = 0
+				before = player.current_player_health
+				hazard.cooldown = 0
+				hazard._physics_process(0)
+				_check(player.current_player_health == before - hazard.SETTINGS.burn_damage and mate.current_player_health == mate.max_player_health - hazard.SETTINGS.burn_damage,
+					"One jet burns everyone in it")
+				mate.remove_from_group(Groups.PLAYER)
+				mate.queue_free()
 				hazard.advance()
 				_check(hazard.phase == BunkerHazard.Phase.IDLE and not hazard.get_node("Particles").emitting, "Jet clears between cycles")
 			Kind.WATER:

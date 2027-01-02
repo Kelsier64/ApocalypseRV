@@ -51,17 +51,21 @@ func _physics_process(delta: float) -> void:
 	if kind == Kind.COLLAPSE: return
 	cooldown = maxf(0.0, cooldown - delta)
 	if cooldown > 0.0 or (kind == Kind.STEAM and phase != Phase.VENTING): return
-	var player := inside.get_node_or_null("Player") as CharacterBody3D
-	if player == null: return
+	# One burst reaches everyone in it, then the source rests.
+	for player in Players.all(self):
+		if player.get_parent() != inside or not _reaches(player): continue
+		player.blame("steam" if kind == Kind.STEAM else "electric shock")
+		player.take_damage(SETTINGS.burn_damage if kind == Kind.STEAM else SETTINGS.shock_damage)
+		cooldown = SETTINGS.damage_interval
+
+
+func _reaches(player: Node3D) -> bool:
+	if kind == Kind.WATER: return player.standing_water() == self
 	var collider := player.get_node("CollisionShape3D") as CollisionShape3D
 	var capsule := collider.shape as CapsuleShape3D
 	var center := to_local(collider.global_position)
 	var axis := global_basis.inverse() * collider.global_basis.y * (capsule.height / 2 - capsule.radius)
-	var hit: bool = player.standing_water() == self if kind == Kind.WATER else exposure.grow(capsule.radius).intersects_segment(center - axis, center + axis) != null
-	if hit:
-		player.blame("steam" if kind == Kind.STEAM else "electric shock")
-		player.take_damage(SETTINGS.burn_damage if kind == Kind.STEAM else SETTINGS.shock_damage)
-		cooldown = SETTINGS.damage_interval
+	return exposure.grow(capsule.radius).intersects_segment(center - axis, center + axis) != null
 
 
 func wets(local_feet: Vector3) -> bool:

@@ -52,12 +52,14 @@ func _physics_process(delta: float) -> void:
 		_remaining = _rng.randf_range(INTERVAL.x, INTERVAL.y)
 		if live: spark()
 	if not live or _cooldown > 0.0: return
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as CharacterBody3D
-	if player == null or player.seated_in != null or not WorldEntities.same_world(self, player) or not touches(player): return
+	var touching := Players.all(self).filter(func(player: Node3D) -> bool:
+		return player is CharacterBody3D and player.get("seated_in") == null and WorldEntities.same_world(self, player) and touches(player))
+	if touching.is_empty(): return
 	_cooldown = SETTINGS.damage_interval
 	spark()
-	player.blame("electric shock")
-	player.take_damage(SETTINGS.shock_damage)
+	for player: Node3D in touching:
+		player.blame("electric shock")
+		player.take_damage(SETTINGS.shock_damage)
 
 
 func touches(player: CharacterBody3D) -> bool:
