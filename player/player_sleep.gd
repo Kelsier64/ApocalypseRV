@@ -5,6 +5,7 @@ const SKIP_DURATION := 4.0
 const HOURS := [1, 3, 6]
 const POSE_COLLISION := Transform3D(Basis.IDENTITY, Vector3(0, 1.0, -0.25))
 const VIEW_PITCH := -PI / 7.0
+const WAITING := "Waiting for everyone to rest"
 
 var bed: Bed
 var clock: WorldClock
@@ -15,6 +16,7 @@ var _wake_requested := false
 var _skip_end := 0.0
 var _skip_span := 0.0
 var _skip_rate := 0.0
+var _shared := 0.0 ## Seconds a teammate's sleep has skipped for this player too.
 var _layer: CanvasLayer
 var _shade: ColorRect
 var _status: Label
@@ -60,6 +62,11 @@ func begin(player: Node3D, target: Bed) -> String:
 
 func request_skip(hours: int) -> void:
 	if not active() or _skip_end > 0.0 or not _clock_running() or hours not in HOURS: return
+	var others := _others(bed.occupant)
+	if others.any(func(mate: Node3D) -> bool: return mate.sleep.skipping()): return
+	if not others.all(_rests):
+		_status.text = WAITING
+		return
 	_skip_rate = maxf(0.0, hours * 3600.0 / SKIP_DURATION - clock.game_seconds_per_real_second())
 	# The supervisor wakes its unit at the deadline.
 	_skip_end = minf(clock.elapsed_seconds + hours * 3600.0, rest_until(bed.occupant))
@@ -69,6 +76,16 @@ func request_skip(hours: int) -> void:
 	_progress.show()
 	_options.hide()
 	_wake_button.grab_focus()
+
+func skipping() -> bool:
+	return active() and _skip_end > 0.0
+
+## Living teammates. Hours pass only while every one of them rests.
+static func _others(player: Node3D) -> Array[Node3D]:
+	return Players.living(player).filter(func(mate: Node3D) -> bool: return mate != player and mate.get("sleep") is PlayerSleep)
+
+static func _rests(mate: Node3D) -> bool:
+	return mate.sleep.active() or mate.sitting.active()
 
 func request_wake() -> void:
 	_wake_requested = true
@@ -80,7 +97,10 @@ func handle_input(player: Node3D, event: InputEvent) -> void:
 		player.get_viewport().set_input_as_handled()
 
 func advance(player: Node3D, delta: float) -> float:
-	if not active(): return delta
+	var aged := delta + _shared
+	var carried := _shared > 0.0
+	_shared = 0.0
+	if not active(): return aged
 	if not is_instance_valid(bed) or not bed.can_operate():
 		var exit := _bed_exit(player, true)
 		if not exit.is_finite():
@@ -88,24 +108,28 @@ func advance(player: Node3D, delta: float) -> float:
 			var nearby := [Vector3.ZERO, Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
 			exit = find_exit(player, frame, nearby, [player.get_rid()], _exit_yaw)
 		_stand_up(player, exit if exit.is_finite() else player.global_position)
-		return delta
+		return aged
 	if rest_until(player) <= 0.0: request_wake()
 	if _wake_requested:
 		_wake_requested = false
 		var exit := _bed_exit(player, false)
 		if exit.is_finite():
 			_stand_up(player, exit)
-			return delta
+			return aged
 		_status.text = "Clear the aisle to get up"
 	player.global_transform = bed.get_node("RestPose").global_transform.orthonormalized()
-	var skipping := _skip_end > 0.0 and _clock_running() and PlayerSurvival.simulation_active(player)
-	_shade.color.a = move_toward(_shade.color.a, 0.96 if skipping else 0.0, 3.5 * delta)
-	if not skipping:
+	var others := _others(player)
+	var waiting := not others.all(_rests)
+	var skips := _skip_end > 0.0 and not waiting and _clock_running() and PlayerSurvival.simulation_active(player)
+	_shade.color.a = move_toward(_shade.color.a, 0.96 if skips or carried else 0.0, 3.5 * delta)
+	if not skips:
+		if _skip_end > 0.0 and waiting: _status.text = WAITING
 		_skip_end = 0.0
-		if _status.text == "Sleeping…": _status.text = "Resting"
+		if carried: _status.text = "Sleeping…"
+		elif _status.text == "Sleeping…" or _status.text == WAITING and not waiting: _status.text = "Resting"
 		_progress.hide()
-		_options.visible = _clock_running()
-		return delta
+		_options.visible = _clock_running() and not carried
+		return aged
 	var remaining := _skip_end - clock.elapsed_seconds
 	var seconds := clampf(remaining, 0.0, _skip_rate * delta)
 	if seconds > 0.0: clock.advance_game_seconds(seconds, 0.0)
@@ -115,7 +139,9 @@ func advance(player: Node3D, delta: float) -> float:
 		_status.text = "Resting"
 		_options.show()
 		_progress.hide()
-	return delta + seconds / clock.game_seconds_per_real_second()
+	var slept := seconds / clock.game_seconds_per_real_second()
+	for mate in others: mate.sleep._shared += slept
+	return aged + slept
 
 ## Game time the network lets its unit sleep to, or 0 once the quota is overdue.
 static func rest_until(player: Node) -> float:

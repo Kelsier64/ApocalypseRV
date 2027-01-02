@@ -91,7 +91,7 @@ SAN runs from 100 down into debt below zero. [PlayerSanity](../../player/player_
 - **Falling:** slowest while driving by day, on a floor with power or in a powered station. Faster on foot by day, faster at night, fastest in an unlit bunker. Without a light it falls faster still, and in a bunker each floor down adds to it. Night driving wears it down more with the headlights off, whatever the cabin lights do. These losses stop at zero.
 - **Shocks:** being chased adds a large loss and stops every recovery. The first sight of each corpse costs a fixed amount, the player's own included. It has to be on screen, in range, lit and not behind a wall. Shocks continue into debt.
 - **Recovering up to half:** inside a parked RV with lit cabin and no missing or destroyed shell panel (open doors are fine), in the dispatch room of an online station, and in the [camp chair](#camp-chair). Above half, these places cost next to nothing.
-- **Recovering beyond half:** the RV bed, by game hour with an optional skip of 1, 3 or 6 hours, and food.
+- **Recovering beyond half:** the RV bed, by game hour with an optional skip of 1, 3 or 6 hours, and food. Hours pass only while every living player rests in a bed or a chair, and they pass for everyone.
 
 Looking straight at the White apparition also takes SAN, into debt.
 

@@ -2388,6 +2388,7 @@ func check_bed_rest() -> void:
 		await steps(132)
 		check(clock.day_number() == 2 and absf(clock.elapsed_seconds - time_before - 3600.0) < 45.0, "Sleep advances one hour across midnight")
 		check(absf(actor.survival.san - san_before - 10.0) < 0.2 and clock.weather.capture() != weather_before, "The skip advances weather and restores ten SAN per in-game hour")
+		await check_shared_sleep(clock)
 		var interrupt_time := clock.elapsed_seconds
 		actor.sleep.request_skip(6)
 		await steps(12)
@@ -2408,6 +2409,47 @@ func check_bed_rest() -> void:
 	rv.queue_free()
 	clock.queue_free()
 	await steps()
+
+## Hours pass only while everyone rests, and they pass for everyone.
+func check_shared_sleep(clock: WorldClock) -> void:
+	var sleep: PlayerSleep = actor.sleep
+	var mate := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	mate.controls = RemoteControls.new()
+	mate.position = Vector3(30, 0.1, 20)
+	world.add_child(mate)
+	var ground := StaticBody3D.new()
+	var slab := CollisionShape3D.new()
+	slab.shape = BoxShape3D.new()
+	slab.shape.size = Vector3(4, 0.2, 4)
+	ground.add_child(slab)
+	ground.position = Vector3(30, -0.1, 20)
+	world.add_child(ground)
+	var chair := preload("res://equipment/rest_chair.tscn").instantiate() as RestChair
+	chair.is_fixed = true
+	chair.freeze = true
+	chair.position = Vector3(30, 0, 21)
+	world.add_child(chair)
+	await steps(30)
+	sleep.request_skip(1)
+	await steps(2)
+	check(not sleep.skipping() and sleep._status.text == PlayerSleep.WAITING, "Nobody sleeps through hours a teammate is awake for")
+	var refused: String = mate.sitting.begin(mate, chair)
+	check(refused.is_empty(), "The teammate sits down: " + refused)
+	await steps(2)
+	check(sleep._status.text == "Resting", "The notice clears once everyone rests")
+	var hunger := Vector2(actor.survival.hunger, mate.survival.hunger)
+	var start := clock.elapsed_seconds
+	sleep.request_skip(1)
+	await steps(252)
+	check(clock.elapsed_seconds - start > 3500.0 and absf(clock.elapsed_seconds - start - 3600.0) < 45.0, "A teammate in a chair lets the hours pass once")
+	check(hunger.y - mate.survival.hunger > 1.0 and absf((hunger.x - actor.survival.hunger) - (hunger.y - mate.survival.hunger)) < 0.2, "Those hours make both hungry")
+	sleep.request_skip(6)
+	await steps(12)
+	mate.sitting.request_stand()
+	await steps(4)
+	check(not sleep.skipping() and sleep._status.text == PlayerSleep.WAITING, "Getting up stops the skip")
+	for node: Node in [mate, chair, ground]: node.queue_free()
+	await steps(2)
 
 func check_forced_bed_exit(chassis: Chassis, bed: Bed) -> void:
 	check(actor.begin_rest(bed).is_empty(), "Player can rest again after waking")
