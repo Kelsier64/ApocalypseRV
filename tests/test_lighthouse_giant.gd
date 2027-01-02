@@ -201,7 +201,7 @@ func check_suspicion() -> void:
 	check(closest > rules.beam_half_angle_degrees, "It does not follow someone who got away: %.1f degrees" % closest)
 	check(await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.PATROL, rules.suspect_seconds) < INF, "Then it gives up")
 
-## Patrol light wanders. It favours the surroundings of someone in the open, not the person.
+## Patrol light wanders. Now and then it passes across someone in the open, but never stops on them.
 func check_patrol_light() -> void:
 	player.position = Vector3(0, 0.05, -rules.beam_range * 0.4)
 	seed(1941)
@@ -211,15 +211,20 @@ func check_patrol_light() -> void:
 	check(rules.sweep_near_miss_degrees.x > rules.beam_half_angle_degrees, "A swing beside someone ends with them outside the light")
 	var chance := rules.sweep_near_chance
 	rules.sweep_near_chance = 1.0
-	var bearing := giant._open_bearing()
+	var bearing := giant._open_bearing().x
 	var misses := func() -> Array:
 		return range(200).map(func(_index: int) -> float:
 			giant._next_swing()
 			return absf(rad_to_deg(giant._sweep_goal - bearing)))
 	var open: Array = misses.call()
 	check(open.min() >= rules.sweep_near_miss_degrees.x - 0.01 and open.max() <= rules.sweep_near_miss_degrees.y + 0.01, "A favoured swing ends beside the player: %.1f to %.1f degrees" % [open.min(), open.max()])
+	for side: float in [-30.0, 30.0]:
+		giant.aim_yaw = giant.rotation.y + bearing + deg_to_rad(side)
+		giant._next_swing()
+		check((giant._sweep_goal - bearing) * side < 0.0, "It gets there by passing across them")
+		check(absf(rad_to_deg(giant._sweep_pitch - giant._open_bearing().y)) <= rules.sweep_near_tilt_degrees + 0.01, "Its light reaches about as far as they are")
 	giant.rotation.y += bearing + deg_to_rad(rules.sweep_degrees - 1.0)
-	var edge := giant._open_bearing()
+	var edge := giant._open_bearing().x
 	var inner: Array = range(200).map(func(_index: int) -> float:
 		giant._next_swing()
 		return absf(rad_to_deg(giant._sweep_goal - edge)))
