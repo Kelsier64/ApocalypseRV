@@ -8,8 +8,9 @@ const SAMPLES := [CHEST, PALM, Vector3(-0.16, 1.72, 0.27), Vector3(0, 0.4, 0),
 	Vector3(0.45, 1.22, 0), Vector3(-0.44, 1.26, 0.3), Vector3(-0.16, 2.07, 0.2)]
 const Perception := preload("res://core/apparition_perception.gd")
 const JUMP_INTERVAL := 0.3
-const PIANO_COOLDOWN := 4.0
+const PIANO_DISTANCE := 0.3
 const REVEAL_SAMPLES := 4
+@export var phrases: Array[AudioStream]
 @export var rush_speed := 4.0
 @onready var ladle: Node3D = $Model/Ladle
 var rushed := false
@@ -18,11 +19,11 @@ var _memory := 0.0
 var _goal := Vector3.ZERO
 var _swing: Tween
 var _replica := false
-var _unseen := 0.0
+var _rush_origin := Vector3.ZERO
 var _budget := 0.0
-var _travel := 0.0
-var _cooldown := 0.0
-var _piano := false
+var _remaining: Array[int] = []
+var _last_phrase := -1
+var _piano := -1
 var jump_stamp := -1.0
 var _synced := false
 var _stop_pose := Transform3D.IDENTITY
@@ -68,7 +69,6 @@ func _visible_samples(player: CharacterBody3D, pose: Transform3D, limit: int) ->
 	return count
 
 func _physics_process(delta: float) -> void:
-	_cooldown = maxf(0, _cooldown - delta)
 	var people := Players.here(self).filter(func(p): return p.has_method("turn_to_copper"))
 	if people.is_empty():
 		disengage()
@@ -107,7 +107,6 @@ func _physics_process(delta: float) -> void:
 			return
 	if _touch(people): return
 	if not seen:
-		_unseen += delta
 		_budget += rush_speed * delta
 		# Resolve contact during the blackout, even before a full jump is due.
 		if _budget + 0.00001 >= rush_speed * JUMP_INTERVAL or people.any(func(p):
@@ -192,9 +191,9 @@ func _jump(people: Array, reopening: bool) -> bool:
 		return false
 	_budget = 0.0
 	if spent <= 0.00001: return false
+	if not rushed: _rush_origin = global_position
 	global_transform = pose
 	reset_physics_interpolation()
-	_travel += spent
 	rushed = true
 	_stop_pose = transform
 	if Coop.hosting(): jump_stamp = Coop.session.bodies.clock
@@ -229,13 +228,20 @@ func _touch(people: Array, pose: Transform3D = global_transform) -> bool:
 				break
 	return killed
 
+func _next_phrase() -> int:
+	if _remaining.is_empty():
+		_remaining.assign(range(phrases.size()))
+		_remaining.shuffle()
+		if _remaining.back() == _last_phrase:
+			_remaining.reverse()
+	_last_phrase = _remaining.pop_back()
+	return _last_phrase
+
 func _end_rush() -> void:
-	if rushed:
-		_piano = _unseen + 0.00001 >= 0.3 and _travel >= 1.0 and _cooldown <= 0.0
-		if _piano: _cooldown = PIANO_COOLDOWN
-	_unseen = 0.0
-	_travel = 0.0
 	if not rushed: return
+	_piano = -1
+	if global_position.distance_to(_rush_origin) + 0.00001 >= PIANO_DISTANCE and not $Stop.playing:
+		_piano = _next_phrase()
 	rushed = false
 	stops += 1
 	_stop_pose = transform
@@ -246,12 +252,12 @@ func disengage() -> void:
 	target_player = null
 	_memory = 0.0
 	_budget = 0.0
-	_travel = 0.0
-	_unseen = 0.0
 	rushed = false
 
 func play_stop() -> void:
-	if _piano: $Stop.play()
+	if _piano >= 0 and not $Stop.playing:
+		$Stop.stream = phrases[_piano]
+		$Stop.play()
 	if _swing: _swing.kill()
 	_swing = create_tween()
 	_swing.tween_method(_swing_at, 0.0, 1.0, 0.93)

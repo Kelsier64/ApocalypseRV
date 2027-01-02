@@ -27,7 +27,7 @@ After first sight, the invulnerable statue slides straight ahead at 0.4 m/s whil
 
 While nobody sees it, the statue accumulates 4 m of travel per second. It jumps along the navigation path every 0.3 s. When eyes reopen, it spends any remainder straight ahead along its current heading. Sweeps check solid obstacles, floor support and lethal contact along the path, even during short blinks. At a corner the statue waits for at least four of seven body samples to clear cover. A narrow opening or blocked route can force a partial reveal after at most two jump intervals.
 
-After a jump, the statue resumes its slow glide immediately on sight and the ladle swings. The [three piano notes](../../assets/audio/bronze_statue_stop.wav) require at least 0.3 s unseen, 1 m travelled and 4 s since the previous cue.
+After a jump, the statue resumes its slow glide immediately on sight and the ladle swings. The piano plays on reveal after at least 0.3 m of net displacement from the first jump’s starting position, even during a short blink. An active cue suppresses the new one without queuing it. The [six phrases](../../art_source/bronze_statue/piano.py) play in shuffled rounds without consecutive repeats.
 
 A closed door blocks touch and motion. For up to four seconds after losing sight, the statue can follow the same target around bends on the same floor. [Copper death](player.md#copper-death) uses normal reprinting.
 
