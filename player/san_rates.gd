@@ -17,6 +17,7 @@ extends Resource
 @export var night_cabin_dark := 2.0 ## Parked at night with the cabin lights off.
 @export var driving_speed := 1.0 ## m/s from which a seated driver counts as driving.
 @export_group("Shocks")
+@export var bronze_gaze_per_second := 12.0 ## Points per second while the statue is visible.
 @export var chase := 16.0 ## On top of the place, and stops every recovery.
 @export var corpse := 5.0 ## Points, once for each corpse seen.
 @export var corpse_distance := 14.0 ## Metres.

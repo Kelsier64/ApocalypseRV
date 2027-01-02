@@ -6,6 +6,8 @@ class Witness extends CharacterBody3D:
 	var camera := Camera3D.new()
 	var is_player_dead := false
 	var closed := false
+	var lost_san := 0.0
+	func drain_san(amount: float) -> void: lost_san += amount
 	func _ready() -> void:
 		add_to_group(Groups.PLAYER)
 		add_child(camera)
@@ -46,16 +48,20 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	var dt := 0.1
+	var loss := PlayerSanity.RATES.bronze_gaze_per_second * dt
+	var initial_san: float = player.survival.san
 	player.camera.rotation.y = PI
 	statue._physics_process(dt)
 	check(statue.position.is_zero_approx(), "No surprise before first sight")
 	player.camera.rotation.y = 0
 	statue._physics_process(dt)
 	check(is_equal_approx(statue.position.z, statue.move_speed * dt), "Constant watched speed")
+	check(loss > 0 and is_equal_approx(initial_san - player.survival.san, loss), "Gaze drains immediately")
 	var start := statue.position.z
 	player.camera.rotation.y = PI
 	statue._physics_process(dt)
 	check(is_equal_approx(statue.position.z - start, statue.rush_speed * dt), "Unseen speed")
+	check(is_equal_approx(initial_san - player.survival.san, loss), "Looking away stops gaze drain")
 	player.camera.rotation.y = 0
 	start = statue.position.z
 	statue._physics_process(dt)
@@ -67,13 +73,19 @@ func run() -> void:
 	var witness := Witness.new()
 	witness.position = Vector3(0.6, 0, 6)
 	stage.add_child(witness)
-	player.camera.rotation.y = PI
-	start = statue.position.z
+	var before: float = player.survival.san
 	statue._physics_process(dt)
-	check(statue.target_player == witness and is_equal_approx(statue.position.distance_to(Vector3.BACK * start), statue.move_speed * dt), "Nearest target and teammate gaze")
+	check(is_equal_approx(before - player.survival.san, loss) and is_equal_approx(witness.lost_san, loss), "Both viewers pay independently")
+	before = player.survival.san
+	player.camera.rotation.y = PI
+	var previous := statue.position
+	statue._physics_process(dt)
+	check(statue.target_player == witness and is_equal_approx(statue.position.distance_to(previous), statue.move_speed * dt), "Nearest target and teammate gaze")
+	check(player.survival.san == before and is_equal_approx(witness.lost_san, 2 * loss), "Only the teammate watching loses SAN")
 	witness.closed = true
 	statue._physics_process(dt)
 	check(statue.rushed, "Last eyes closed")
+	check(is_equal_approx(witness.lost_san, 2 * loss), "Closed eyes stop gaze drain")
 	player.camera.rotation.y = 0
 	witness.free()
 	statue._physics_process(dt)
@@ -85,7 +97,9 @@ func run() -> void:
 	var wall := box(stage, Vector3(0, 1.5, 4), Vector3(8, 3, 0.1))
 	await physics_frame
 	check(not statue.watched(player), "Closed door blocks gaze")
+	before = player.survival.san
 	statue._physics_process(1.5)
+	check(player.survival.san == before, "Closed door blocks gaze drain")
 	check(statue.position.z < wall.position.z and not player.is_player_dead, "Sweep cannot cross closed door")
 	wall.free()
 	await physics_frame

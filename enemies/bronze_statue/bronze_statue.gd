@@ -57,7 +57,12 @@ func _physics_process(delta: float) -> void:
 	if people.is_empty():
 		disengage()
 		return
-	var seen := people.any(watched)
+	var seen := false
+	for viewer: CharacterBody3D in people:
+		if not watched(viewer): continue
+		seen = true
+		if PlayerSurvival.simulation_active(viewer):
+			viewer.drain_san(PlayerSanity.RATES.bronze_gaze_per_second * delta)
 	if seen and rushed: _end_rush()
 	if _memory <= 0.0 and not seen: return
 	var nearest: CharacterBody3D
