@@ -14,6 +14,34 @@ const FAR := 420.0
 const START_HOUR := 23.0
 const FIELD := Vector2(900, 1100)
 const CAPTURES := "res://.godot/lighthouse-captures"
+const TUNING_META := &"lighthouse_giant_tuning"
+const LEVEL_META := &"lighthouse_giant_level"
+## Slider rows: label, setting, minimum, maximum, step.
+const DIFFICULTY_SLIDERS := [
+	["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0],
+	["Notice light or sound, near (s)", &"notice_near_seconds", 0.1, 3.0, 0.05],
+	["Notice light or sound, far (s)", &"notice_far_seconds", 0.5, 6.0, 0.1],
+	["Beam stops on dark (s)", &"suspect_dark_seconds", 0.02, 1.0, 0.02],
+	["Pause before it turns back (s)", &"suspect_pause", 0.0, 2.0, 0.05],
+	["Turning speed while looking (deg/s)", &"investigate_degrees", 10.0, 90.0, 1.0],
+	["Width of the search (deg)", &"suspect_comb_degrees", 4.0, 40.0, 1.0],
+	["Length of the search (s)", &"suspect_seconds", 2.0, 20.0, 0.5],
+	["Lock, light on (s)", &"lock_lit_seconds", 0.1, 4.0, 0.1],
+	["Lock, dark (s)", &"lock_dark_seconds", 0.1, 6.0, 0.1],
+	["Chase on foot (m/s)", &"foot_chase_speed", 3.0, 9.0, 0.1],
+	["Chase RV (m/s)", &"vehicle_chase_speed", 5.0, 20.0, 0.5],
+	["Loses you, light on (s)", &"lose_lit_seconds", 1.0, 15.0, 0.5],
+	["Loses you, dark (s)", &"lose_dark_seconds", 1.0, 15.0, 0.5],
+	["Search after a chase (s)", &"search_seconds", 2.0, 30.0, 1.0],
+	["Time to dodge a stomp (s)", &"stomp_foot_lock_seconds", 0.2, 1.2, 0.05],
+	["Rest after a stomp (s)", &"stomp_recovery", 0.5, 4.0, 0.05],
+	["Roof damage", &"stomp_panel_damage", 20.0, 240.0, 10.0],
+]
+const SHARED_SLIDERS := [
+	["Swings beside a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05],
+	["Light view to each side (deg)", &"light_view_degrees", 20.0, 180.0, 5.0],
+	["Stomp wind-up (s)", &"stomp_windup", 0.6, 2.5, 0.05],
+]
 const Gallery := preload("support/gallery_capture.gd")
 
 var controls := PlaygroundControls.new()
@@ -143,6 +171,7 @@ func _tree(parent: Node3D, at: Vector3, index: int, rng: RandomNumberGenerator) 
 func spawn(distance: float) -> void:
 	if is_instance_valid(giant): giant.free()
 	giant = GIANT.instantiate()
+	giant.settings = tuning()[level_now()]
 	giant.set_giant_navigation_map(giant_map)
 	var from := player.global_position.slide(Vector3.UP) if scenario != "Stomp on the RV" else rv.global_position.slide(Vector3.UP)
 	giant.position = from + (Vector3(0, 0, -distance) if scenario != "Stomp on the RV" else Vector3(distance, 0, 0))
@@ -158,6 +187,11 @@ func force_lock() -> void:
 func _build_controls() -> void:
 	add_child(controls)
 	controls.scenarios(PackedStringArray(SCENARIOS), scenario)
+	controls.section("Difficulty")
+	var levels: Array = []
+	for level: int in Difficulty.Level.values(): levels.append([Difficulty.names()[level].capitalize(), set_level.bind(level)])
+	controls.buttons(levels)
+	controls.readout("Now", func() -> String: return Difficulty.names()[level_now()].capitalize() + (" (edited)" if not edits(level_now()).is_empty() else ""))
 	controls.section("Giant")
 	controls.buttons([["Spawn near (%d m)" % int(NEAR), spawn.bind(NEAR)], ["Spawn far (%d m)" % int(FAR), spawn.bind(FAR)], ["Force lock-on", force_lock]])
 	controls.readout("State", func() -> String: return giant.debug_text() if is_instance_valid(giant) else "Gone")
@@ -171,10 +205,61 @@ func _build_controls() -> void:
 	controls.slider("Hour", 0.0, 23.5, 0.5, START_HOUR, func(hour: float): clock.set_time(1, hour))
 	controls.choice("Weather", PackedStringArray(["Overcast", "Clear", "Heavy rain", "Light fog", "Dense fog"]), 0, func(index: int):
 		clock.weather.set_weather([Vector3.ZERO, Vector3(1, 0, 0), Vector3(0, 2, 0), Vector3(0, 0, WorldWeather.FOG_LIGHT), Vector3(0, 0, WorldWeather.FOG_HEAVY)][index], true))
-	controls.section("Tuning")
-	for row in [["Swings beside a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05], ["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0], ["Chase on foot (m/s)", &"foot_chase_speed", 3.0, 9.0, 0.1], ["Chase RV (m/s)", &"vehicle_chase_speed", 5.0, 16.0, 0.5], ["Light view to each side (deg)", &"light_view_degrees", 20.0, 180.0, 5.0], ["Notice, far (s)", &"notice_far_seconds", 0.5, 6.0, 0.1], ["Beam stops on dark (s)", &"suspect_dark_seconds", 0.1, 2.0, 0.05], ["Lock, light on (s)", &"lock_lit_seconds", 0.2, 4.0, 0.1],
-			["Lock, dark (s)", &"lock_dark_seconds", 0.5, 6.0, 0.1], ["Stomp wind-up (s)", &"stomp_windup", 0.6, 2.5, 0.05], ["Roof damage", &"stomp_panel_damage", 20.0, 240.0, 10.0]]:
-		controls.slider(row[0], row[2], row[3], row[4], giant.settings.get(row[1]), func(value: float): giant.settings.set(row[1], value))
+	_build_tuning()
+
+## Three editable sets of values, one per difficulty. Each starts as designed, keeps its edits
+## through respawns and scenario changes, and lasts until the playground closes.
+func _build_tuning() -> void:
+	controls.section("Values of this difficulty")
+	controls.note("These edit only the difficulty chosen above, and act at once.")
+	for row in DIFFICULTY_SLIDERS: _tuning_slider(row, false)
+	controls.buttons([["Reset this difficulty", reset_level], ["Reset all", reset_all], ["Copy edits", copy_edits]])
+	controls.section("Same at every difficulty")
+	for row in SHARED_SLIDERS: _tuning_slider(row, true)
+
+func _tuning_slider(row: Array, shared: bool) -> void:
+	var read := func() -> float: return tuning()[level_now()].get(row[1])
+	controls.slider(row[0], row[2], row[3], row[4], read.call(), func(value: float):
+		for level: int in Difficulty.Level.values():
+			if shared or level == level_now(): tuning()[level].set(row[1], value), read)
+
+static func tuning() -> Array:
+	if not Engine.has_meta(TUNING_META): Engine.set_meta(TUNING_META, Difficulty.Level.values().map(LighthouseGiantSettings.for_difficulty))
+	return Engine.get_meta(TUNING_META)
+
+static func level_now() -> int: return Engine.get_meta(LEVEL_META, Difficulty.current)
+
+func set_level(level: int) -> void:
+	Engine.set_meta(LEVEL_META, level)
+	if is_instance_valid(giant): giant.settings = tuning()[level]
+
+func reset_level() -> void:
+	var designed := LighthouseGiantSettings.for_difficulty(level_now())
+	for row: Array in SHARED_SLIDERS: designed.set(row[1], tuning()[level_now()].get(row[1]))
+	tuning()[level_now()] = designed
+	set_level(level_now())
+
+func reset_all() -> void:
+	Engine.remove_meta(TUNING_META)
+	set_level(level_now())
+
+## Every slider value of a level that differs from the design, as "name value (designed)".
+static func edits(level: int) -> PackedStringArray:
+	var changed := PackedStringArray()
+	var designed := LighthouseGiantSettings.for_difficulty(level)
+	for row: Array in DIFFICULTY_SLIDERS + SHARED_SLIDERS:
+		var value: float = tuning()[level].get(row[1])
+		if not is_equal_approx(value, designed.get(row[1])): changed.append("%s %s (%s)" % [row[1], snappedf(value, 0.001), snappedf(designed.get(row[1]), 0.001)])
+	return changed
+
+## Puts the edits of all levels on the clipboard, to paste into a message.
+func copy_edits() -> void:
+	var text := "Lighthouse giant"
+	for level: int in Difficulty.Level.values():
+		var changed := edits(level)
+		text += "\n%s: %s" % [Difficulty.names()[level], "as designed" if changed.is_empty() else ", ".join(changed)]
+	DisplayServer.clipboard_set(text)
+	print(text)
 
 # ------------------------------------------------------------ agent-only runs
 

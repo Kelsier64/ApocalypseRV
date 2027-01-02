@@ -1,10 +1,10 @@
 {
-	"tablet/crafting": "2e799e59c355a533e1160c8964ed94be6a3e99416764df2cb5c0ec6e556af591",
-	"tablet/energy": "c027362b236f47bbfb9dc34e16cf1127ecb48c64c1fa7f9f368afd4f5f98d9b3",
-	"tablet/equipment": "c29469ad5cc2f161e6e375266e98ebac30d4d503098cfc10531c769f2acad543",
-	"tablet/overview": "fbd148be681161ea10f259b6d15c694e88daec4e681a9801ec790fc1de556cfe",
-	"tablet/shell": "7b159bf7fef4392e43c44bd5b3ac5e8d460f38d42b3cf0926c7505d747a39549",
-	"tablet/structure": "2291b0945983ebc4812f975086f4b187d4628cf1fb097098538413531d7a53fc",
+	"tablet/crafting": "d327e2c31ccfddad0c3b36a1295eae89bbe5a1668b013253d82c155d17f1a206",
+	"tablet/energy": "dfe60e31f5986797c5dda83a9e486726acb3cf2047e0044d8ab4cbefa253c69e",
+	"tablet/equipment": "12b53a6bf404a6c9229db1137d71eec4954cf57feeaebc4f7055a263ab52bd29",
+	"tablet/overview": "78b8f1ef4d7aba0910af71c4d6158d6414011ae9b9aef4a640548966b37f5d83",
+	"tablet/shell": "9086029e67c7a1d0f29207e9aeea6190f2af09418b80e3bff713de41f3431a28",
+	"tablet/structure": "681cdca601b3dd480ee2f2575c21132c5a6dae585410cf6185f9df85a2d620cb",
 	"training/manual": "20369707d01c6d40b1b243ab0bca160301724a85871b6d5d9a1fbb07e2694025",
 	"training/manual_search": "9e1a33f447266872329dbad6f32d5cca1d021a33dd4b45d644ec4f8e685fab2d",
 	"training/reference": "6ca8e49a7fc022c06f50c7d5cc251a7ac5a0b863b925e37bb001b6bee3940cdd"

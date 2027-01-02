@@ -51,6 +51,7 @@ func run() -> void:
 	torch.visible = false
 	player.add_child(torch)
 	check_spawn_rules()
+	check_difficulty()
 	await check_lock()
 	await check_investigation()
 	await check_shake_off()
@@ -97,6 +98,20 @@ func noticed(seconds: float, beside := Vector3.INF, aside := 0.0) -> bool:
 	return await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INVESTIGATE, seconds, hold) < INF
 
 func chest() -> Vector3: return player.execution_contact_position()
+
+## Easy and hard change its pace, never what a player can count on.
+func check_difficulty() -> void:
+	var levels: Array = Difficulty.Level.values().map(LighthouseGiantSettings.for_difficulty)
+	var normal := LighthouseGiantSettings.new()
+	for value: StringName in LighthouseGiantSettings.DIFFICULTY:
+		check(value in normal, "The giant has a value called %s" % value)
+		check(levels[1].get(value) == normal.get(value), "Normal keeps the plain %s" % value)
+		var steps := [levels[1].get(value) - levels[0].get(value), levels[2].get(value) - levels[1].get(value)]
+		check(steps[0] * steps[1] >= 0.0 and (steps[0] != 0.0 or steps[1] != 0.0), "%s changes one way from easy to hard" % value)
+	for level: LighthouseGiantSettings in levels:
+		check(level.foot_chase_speed > player.SPEED and level.foot_chase_speed < player.SPRINT_SPEED, "It is faster than a walk and slower than a sprint")
+		check((level.stomp_foot_lock_seconds - 0.25) * player.SPEED > level.stomp_radius, "A walker who reacts in a quarter second can stop short of the foot")
+		check(level.stomp_foot_lock_seconds < level.stomp_windup, "The foot is raised before its landing point is fixed")
 
 func check_spawn_rules() -> void:
 	check(SaveSceneCatalog.resolve(LighthouseGiantSpawns.SCENE, "monster") != null, "The checkpoint catalog knows the giant")
@@ -158,17 +173,22 @@ func check_lock() -> void:
 	await check_suspicion()
 	await check_patrol_light()
 
-## The beam does not stick to people: its rim and a quick pass go unnoticed, and a suspect is
-## looked for where they were.
+## Every pass of the beam counts, but it does not stick to people: a suspect is looked for
+## where they were.
 func check_suspicion() -> void:
 	player.position = Vector3(0, 0.05, -50)
-	var rim := rules.beam_half_angle_degrees * (rules.beam_core_share + 1.0) * 0.5
 	await fresh()
 	var stopped := func() -> bool: return giant.phase != LighthouseGiant.Phase.PATROL
-	check(await until(stopped, rules.suspect_dark_seconds * 3.0, func() -> void: aim(chest(), rim)) == INF, "The rim of the beam grazes an unlit player unnoticed")
-	await fresh()
-	await until(stopped, rules.suspect_dark_seconds * 0.5, func() -> void: aim(chest()))
-	check(await until(stopped, 1.0, func() -> void: aim(chest(), 40.0)) == INF, "So does a quick pass")
+	check(await until(stopped, 1.0, func() -> void: aim(chest(), rules.beam_half_angle_degrees * 1.1)) == INF, "A beam just beside an unlit player goes on")
+	# The fastest patrol swing, both across the middle and well off it.
+	var rate := rules.sweep_speed_degrees * rules.sweep_pace_range.y / Engine.physics_ticks_per_second
+	for share: float in [0.0, 0.7]:
+		await fresh()
+		var aside := [-rules.beam_half_angle_degrees * 2.0]
+		var sweep := func() -> void:
+			aside[0] += rate
+			aim(chest() + Vector3.UP * 50.0 * tan(deg_to_rad(rules.beam_half_angle_degrees * share)), aside[0])
+		check(await until(stopped, rules.beam_half_angle_degrees * 4.0 / (rate * Engine.physics_ticks_per_second), sweep) < INF, "A full-speed swing %.0f%% off the player is noticed" % (share * 100.0))
 	await fresh()
 	check(await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.INSPECT, rules.suspect_dark_seconds + 0.3, func() -> void: aim(chest())) < INF, "A beam that rests on them stops")
 	var seen := chest()
@@ -326,6 +346,23 @@ func check_foot_stomp() -> void:
 	check(giant.visual.bone_world("foot.R").origin.slide(Vector3.UP).distance_to(giant._landing.slide(Vector3.UP)) < 0.6, "The foot comes down where the blow lands")
 	giant.free()
 	_replace_player()
+	# Walking straight on does not outrun the foot. Stopping once it falls does.
+	for reaction: float in [INF, rules.stomp_foot_lock_seconds * 0.45]:
+		player.position = Vector3(0, 0.05, -12)
+		await fresh()
+		giant.lock_on(player)
+		var falling := [0.0]
+		var walk := func() -> void:
+			if giant.phase == LighthouseGiant.Phase.STOMP and giant._landing_locked: falling[0] += 1.0 / Engine.physics_ticks_per_second
+			player.velocity = Vector3.ZERO if falling[0] > reaction else Vector3.FORWARD * player.SPEED
+			player.position += player.velocity / Engine.physics_ticks_per_second
+		check(await until(func() -> bool: return giant._struck, 25.0, walk) < INF, "It catches up with a walker and stomps")
+		check(player.is_player_dead == (reaction == INF), "A walker %s" % ("who never turns is hit" if reaction == INF else "who stops as the foot falls survives"))
+		var miss: float = giant.visual.bone_world("foot.R").origin.slide(Vector3.UP).distance_to(giant._landing.slide(Vector3.UP))
+		check(miss < 0.6, "A striding foot also comes down where the blow lands: %.2f m off" % miss)
+		player.velocity = Vector3.ZERO
+		giant.free()
+		_replace_player()
 
 func _replace_player() -> void:
 	player.free()

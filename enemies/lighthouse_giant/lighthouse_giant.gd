@@ -35,6 +35,10 @@ const STALL_DISTANCE := 1.2
 const LAMP_SECONDS := 1.5
 ## Pace of the swings over a suspicious place, in radians per second.
 const COMB_RATE := 1.6
+## Stomping someone on foot, it strides to this ground distance from the landing point.
+const STOMP_STANCE := 2.0
+## Share of its running speed it counts on for that stride once the landing point is fixed.
+const STOMP_STRIDE := 0.7
 
 @export var settings: LighthouseGiantSettings = LighthouseGiantSettings.new()
 var phase := Phase.PATROL
@@ -812,7 +816,9 @@ func _stomp_motion(delta: float) -> Vector3:
 		return Vector3.ZERO
 	if _struck: return Vector3.ZERO
 	var motion := Vector3.ZERO
+	var on_foot := subject is CharacterBody3D
 	if not _landing_locked and subject != null:
+		var commit := settings.stomp_foot_lock_seconds if on_foot else settings.stomp_lock_seconds
 		var goal := _stomp_goal()
 		if goal == Vector3.INF:
 			_set_phase(Phase.CHASE)
@@ -821,12 +827,20 @@ func _stomp_motion(delta: float) -> Vector3:
 		if RVConnection.is_rv(subject):
 			# It walks along with a rolling RV and aims ahead of it, up to its own reach.
 			pace = ClimbMath.point_velocity(subject, goal).slide(Vector3.UP)
-			goal += pace * settings.stomp_lock_seconds
 			motion = _keep_off_vehicles(pace.limit_length(settings.vehicle_chase_speed))
-		var offset := (goal - global_position).slide(Vector3.UP).limit_length(settings.stomp_reach + 0.6)
+		elif on_foot: pace = subject.velocity.slide(Vector3.UP)
+		# Aims where they will be. After that only a turn or a stop gets someone on foot out from under it.
+		goal += pace * commit
+		var reach := settings.stomp_reach + 0.6
+		if on_foot: reach += settings.foot_chase_speed * commit * STOMP_STRIDE
+		var offset := (goal - global_position).slide(Vector3.UP).limit_length(reach)
 		_turn_body(atan2(-offset.x, -offset.z), delta)
 		_landing = Vector3(global_position.x + offset.x, goal.y, global_position.z + offset.z)
-		_landing_locked = phase_elapsed >= settings.stomp_windup - settings.stomp_lock_seconds
+		_landing_locked = phase_elapsed >= settings.stomp_windup - commit
+	if on_foot:
+		# It strides on into the stomp, so a runner does not simply walk out of reach.
+		var gap := (_landing - global_position).slide(Vector3.UP)
+		motion = gap.normalized() * clampf((gap.length() - STOMP_STANCE) * 3.0, 0.0, settings.foot_chase_speed)
 	if phase_elapsed >= settings.stomp_windup: _impact()
 	return motion
 

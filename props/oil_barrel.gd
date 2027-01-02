@@ -4,7 +4,7 @@ class_name OilBarrel
 const OIL_BARREL_SCENE := "res://props/oil_barrel.tscn"
 const PROPANE_TANK_SCENE := "res://props/scavenge_loot/propane_tank.tscn"
 const STRIKE_DUD_SCENE := "res://props/strike_dud.tscn"
-## Where a cradled load may be let go: degrees between tries around the player,
+## Where a load may be let go: degrees between tries around the player,
 ## metres from the held height, and metres of air left between it and the player.
 const RELEASE_TURN := 15.0
 const RELEASE_LIFTS: Array[float] = [-0.3, 0.0, -0.6, 0.3]
@@ -103,35 +103,32 @@ func _receive_body_contact(body: Node, normal: Vector3, point: Vector3) -> bool:
 	if rv == null: return false
 	return receive_vehicle_body_contact(rv, normal, point)
 
-## The held preview can clip through a wall. Sweep from the player's side
-## so the released physical barrel never starts inside or across that wall.
+## A barrel leaves straight ahead from where it is held, or where there is room
+## for it around the player. A long load rests against the chest and would overlap
+## the body there, so it always looks for room: across, then end on, then upright.
 func find_release_pose(player: CharacterBody3D, desired: Transform3D) -> Dictionary:
-	if grip_style == GripStyle.CRADLE: return _find_cradle_release(player, desired)
-	return _clear_release(player, desired, [get_rid(), player.get_rid()])
-
-## A long load rests against the chest, so it has to clear the body, and it often
-## does not fit as held. Look for room around the player: ahead first, then to the
-## sides and behind, each time across, then end on, then upright.
-func _find_cradle_release(player: CharacterBody3D, desired: Transform3D) -> Dictionary:
-	var size := get_placement_bounds().size
-	var chest: Vector3 = player.body_collision_shape.global_position
-	var body_radius: float = player.body_collision_shape.shape.radius
-	var beside := body_radius + size.x * 0.5 + RELEASE_GAP
+	if grip_style != GripStyle.CRADLE:
+		var ahead := _clear_release(player, desired, [get_rid(), player.get_rid()])
+		return ahead if not ahead.is_empty() else _find_free_release(player, desired.origin.y, [Basis.IDENTITY])
 	# Level, so neither end swings down onto the floor hard enough to set it off.
 	var held := Basis(Vector3.UP, -player.global_rotation.y) * desired.basis
 	held = Basis(Quaternion(held.y.normalized(), (held.y * Vector3(1, 0, 1)).normalized())) * held
+	return _find_free_release(player, desired.origin.y, [held, Basis(Vector3.UP, -PI / 2.0) * held, Basis.IDENTITY])
+
+## Try each pose, relative to the way it leaves, ahead first, then to the sides and behind.
+func _find_free_release(player: CharacterBody3D, height: float, poses: Array[Basis]) -> Dictionary:
+	var size := get_placement_bounds().size
+	var chest: Vector3 = player.body_collision_shape.global_position
+	var body_radius: float = player.body_collision_shape.shape.radius
 	for step in int(360.0 / RELEASE_TURN):
 		# 0, 15, -15, 30, -30 and on to straight behind.
 		var turn := ceilf(step * 0.5) * RELEASE_TURN * (1.0 if step % 2 else -1.0)
 		var facing := Basis(Vector3.UP, player.global_rotation.y + deg_to_rad(turn))
-		for pose: Array in [
-			[facing * held, beside],
-			[facing * Basis(Vector3.UP, -PI / 2.0) * held, body_radius + size.y * 0.5 + RELEASE_GAP],
-			[facing, beside],
-		]:
+		for pose in poses:
+			var depth := size.y if absf(pose.y.normalized().z) > 0.7 else size.x
+			var place := player.global_position - facing.z * (body_radius + depth * 0.5 + RELEASE_GAP)
 			for lift: float in RELEASE_LIFTS:
-				var origin := Vector3(player.global_position.x, desired.origin.y + lift, player.global_position.z) - facing.z * float(pose[1])
-				var release := Transform3D(pose[0], origin)
+				var release := Transform3D(facing * pose, Vector3(place.x, height + lift, place.z))
 				if _release_pose_clear(player.get_world_3d().direct_space_state, release, [get_rid()]) and _release_reachable(player, chest, release, size.y * 0.5):
 					return {"transform": release, "direction": -facing.z}
 	return {}
@@ -144,6 +141,8 @@ func _release_reachable(player: CharacterBody3D, chest: Vector3, pose: Transform
 		if not space.intersect_ray(query).is_empty(): return false
 	return true
 
+## The held preview can clip through a wall. Sweep from the player's side
+## so the released physical barrel never starts inside or across that wall.
 func _clear_release(player: CharacterBody3D, desired: Transform3D, final_exclusions: Array[RID]) -> Dictionary:
 	var anchor := desired
 	anchor.origin.x = player.global_position.x
