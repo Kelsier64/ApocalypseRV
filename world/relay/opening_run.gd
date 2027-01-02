@@ -192,11 +192,16 @@ func _process(delta: float) -> void:
 		run.order_pending = false
 
 
+## In the rooms of the opening station.
+func _at_home(player: Node3D) -> bool:
+	var floors := StationFloors.enclosing(player)
+	return floors != null and floors.instance_id == field.opening.id
+
+
 func _remind(delta: float, cab: DispatchSpeaker) -> void:
 	var crew: Array[Node3D] = _crew().filter(func(player: Node3D) -> bool: return player.get("is_player_dead") != true)
 	if _repeated or crew.is_empty(): return
-	if get_parent().get_node("PoiInstances").active_id == field.opening.id \
-			or crew.any(func(player: Node3D) -> bool: return player.get_parent() is PoiInterior and player.get_parent().instance_id == field.opening.id):
+	if crew.any(_at_home):
 		_repeated = true
 		return
 	var grounds := field.grounds(field.opening.plan)

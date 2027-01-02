@@ -42,7 +42,8 @@ func clear() -> void:
 	site = null
 	away = INF
 
-func sample(field: WorldField, point: Vector2, profile: WorldAtmosphereProfile) -> void:
+## `height` is the viewer's own: the haze lies on the ground, so a station's roof stands over it.
+func sample(field: WorldField, point: Vector2, profile: WorldAtmosphereProfile, height := -INF) -> void:
 	clear()
 	var reach := maxf(profile.relay_lead.x, profile.relay_lead.y)
 	if field != _field:
@@ -61,6 +62,7 @@ func sample(field: WorldField, point: Vector2, profile: WorldAtmosphereProfile) 
 			away = distance
 			site = plan
 		var near := 1.0 - smoothstep(profile.relay_margin, lead(plan, profile), distance)
+		near *= 1.0 - smoothstep(profile.relay_top.x, profile.relay_top.y, height - plan.building.origin.y)
 		if near <= amount: continue
 		amount = near
 		if not _airs.has(plan.id): _airs[plan.id] = air_of(field, plan, profile)

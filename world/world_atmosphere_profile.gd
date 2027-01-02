@@ -168,6 +168,8 @@ class_name WorldAtmosphereProfile
 @export var relay_sand_reach := Vector2(3.0, 45.0)
 ## The air fills the station's own ground, its lot and its walk, and this far around it.
 @export_range(0.0, 100.0, 1.0, "suffix:m") var relay_margin := 15.0
+## Height above the station's ground where the haze starts to thin and where it is gone.
+@export var relay_top := Vector2(14.0, 30.0)
 ## How far out from that ground it starts to gather, for the shortest walk (x)
 ## and the longest (y): a bigger station announces itself earlier.
 @export var relay_lead := Vector2(55.0, 140.0)

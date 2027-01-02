@@ -23,9 +23,17 @@ static func generate(seed_value: int, profile: MegashelterProfile = null, family
 
 ## The road planner only needs the entrance wall, even for an unloaded station.
 static func door(seed_value: int) -> Vector2:
-	if family_of(seed_value) != 0: return Vector2(0, MegashelterFamilies.FRONT)
+	if family_of(seed_value) != 0: return Vector2(_entry(seed_value, family_of(seed_value)), MegashelterFamilies.FRONT)
 	var layout := _stepped_layout(seed_value, MegashelterProfile.new())
 	return Vector2(layout.entry_x, layout.depth * 0.5)
+
+## The entrance of silos. At 0 and 4 they stand on both sides of its block, otherwise in one battery.
+static func _entry(seed_value: int, family: int) -> float:
+	if FAMILIES[family] != &"silo": return 0.0
+	return [0.0,4.0,16.0,-12.0][_rng(seed_value,"entry").randi_range(0,3)]
+
+const ENTRY_EDGE := 10.0 ## From the door of stepped blocks to the near edge of their front block.
+const HOUSE := 12.0 ## Side of the stair house on a roof.
 
 static func _stepped_layout(seed_value: int, settings: MegashelterProfile) -> Dictionary:
 	var dimensions := _rng(seed_value,"massing")
@@ -35,23 +43,14 @@ static func _stepped_layout(seed_value: int, settings: MegashelterProfile) -> Di
 	var height := float(settings.heights[dimensions.randi_range(0,settings.heights.size()-1)])
 	var nx := int(width/4)
 	var nz := int(depth/4)
-	var growth := _grow(nx,nz,height,_rng(seed_value,"growth"))
-	var grid: PackedFloat32Array = growth.grid
-	var entry_x := 0.0
-	var best := 0
-	var start := 0
-	while start < nx:
-		if grid[(nz-1)*nx+start] == 0: start += 1; continue
-		var end := start
-		while end < nx and grid[(nz-1)*nx+end] > 0: end += 1
-		if end-start > best:
-			best = end-start
-			entry_x = -width/2 + (start+end)*2.0
-		start = end
+	# The door keeps to one side, so the other corner of the front block can break.
+	var left := _rng(seed_value,"entry").randf() < 0.5
+	var growth := _grow(nx,nz,height,left,_rng(seed_value,"growth"))
+	var core: Rect2i = growth.steps[0].rect
+	growth.entry_x = (core.position.x if left else core.end.x)*4-width/2+(ENTRY_EDGE if left else -ENTRY_EDGE)
 	growth.width = width
 	growth.height = height
 	growth.depth = depth
-	growth.entry_x = entry_x
 	return growth
 
 static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool) -> Dictionary:
@@ -64,11 +63,24 @@ static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool)
 	var nx := int(width/4)
 	var nz := int(depth/4)
 	var grid: PackedFloat32Array = growth.grid
-	var volumes := _rectangles(grid,nx,nz,width,depth)
+	# The front block, the tower behind it, what grew from them, and the stair house on the tower.
+	var volumes: Array[AABB] = []
+	for step: Dictionary in growth.steps:
+		var rect: Rect2i = step.rect
+		volumes.append(AABB(Vector3(rect.position.x*4-width/2,0,rect.position.y*4-depth/2),Vector3(rect.size.x*4,step.height,rect.size.y*4)))
+	var tower := volumes[1]
 	var rng := _rng(seed_value,"architecture")
+	# Its stairs come down behind the hall, so it stands near enough to the door.
+	var spots: Array[float] = []
+	for cell in range(0,roundi((tower.size.x-HOUSE)/4)+1):
+		var x := tower.position.x+cell*4
+		if x < volumes[0].position.x or x+HOUSE > volumes[0].end.x: continue
+		if x+7 <= growth.entry_x+14 and x+5 >= growth.entry_x-17: spots.append(x)
+	var house := AABB(Vector3(spots[rng.randi_range(0,spots.size()-1)],height,tower.position.z),Vector3(HOUSE,PROFILE.FLOOR,HOUSE))
+	volumes.append(house)
 	var plan := _begin(seed_value,0,Vector3(width,height,depth),growth.entry_x,volumes,rng)
 	plan.growth_steps = growth.steps
-	for volume in volumes: plan.floor_area += volume.size.x*volume.size.z
+	for volume in volumes: plan.floor_area += volume.size.x*volume.size.z if volume != house else 0.0
 	# Trace the exposed boundary at each band, including courtyard returns.
 	var y := 0.0
 	while y < height-0.01:
@@ -104,18 +116,10 @@ static func _stepped(seed_value: int, profile: MegashelterProfile, ruined: bool)
 					var direction := Vector2(1 if occupied[0].x < 0 else -1,1 if occupied[0].y < 0 else -1)
 					_add(plan,"pier",Vector3(gx*4-width/2+direction.x*1.05,y,gz*4-depth/2+direction.y*1.05+1.1),Vector3(2.2,band_height,2.2),0,0,true)
 		y += band_height
-	var roof_count := 0
+	_faces(plan,house,rng)
 	for volume: AABB in volumes:
 		_add(plan,"roof",Vector3(volume.get_center().x,volume.end.y,volume.end.z),Vector3(volume.size.x,0.75,volume.size.z),0,0)
-	for step: Dictionary in growth.steps:
-		var rect: Rect2i = step.rect
-		var volume := AABB(Vector3(rect.position.x*4-width/2,0,rect.position.y*4-depth/2),Vector3(rect.size.x*4,step.height,rect.size.y*4))
-		# Leave >=3.3m around equipment for adjacent taller facade/structure returns.
-		if volume.size.x >= 16 and volume.size.z >= 12 and roof_count < 4:
-			var equipment := rng.randi_range(0,1) if volume.size.x >= 20 and volume.size.z >= 16 else 0
-			var size := Vector3(6.6,2.5,4.6) if equipment == 0 else Vector3(9.6,2,5.6)
-			_add(plan,"roof_plant",Vector3(volume.get_center().x,volume.end.y+0.27,volume.get_center().z+size.z/2),size,0,equipment,true)
-			roof_count += 1
+	_roof_plants(plan,rng)
 	return _finish(plan,ruined)
 
 static func _begin(seed_value: int, family: int, size: Vector3, entry_x: float, volumes: Array[AABB], rng: RandomNumberGenerator) -> Dictionary:
@@ -135,11 +139,12 @@ static func _begin(seed_value: int, family: int, size: Vector3, entry_x: float, 
 ## Silo, flak, topheavy and twin: boxes on the grid, round and polygonal bodies,
 ## and the family's own parts.
 static func _massed(seed_value: int, family: int, ruined: bool) -> Dictionary:
-	var massing := MegashelterFamilies.new(family,_rng(seed_value,"family"))
+	var entry := _entry(seed_value,family)
+	var massing := MegashelterFamilies.new(family,_rng(seed_value,"family"),entry)
 	var rng := _rng(seed_value,"architecture")
 	var top := 0.0
 	for volume in massing.volumes: top = maxf(top,volume.end.y)
-	var plan := _begin(seed_value,family,Vector3(64,top,MegashelterFamilies.FRONT*2.0),0.0,massing.volumes,rng)
+	var plan := _begin(seed_value,family,Vector3(64,top,MegashelterFamilies.FRONT*2.0),entry,massing.volumes,rng)
 	plan.growth_steps = massing.annexes
 	plan.floor_area = clampf(massing.floor_area,900.0,2600.0) # The interior was built for this range.
 	plan.code_point = massing.code_at+Vector3(0,0,1.0)
@@ -151,6 +156,7 @@ static func _massed(seed_value: int, family: int, ruined: bool) -> Dictionary:
 		var size := Vector3(drum.radius*2.0,drum.height+2.4,drum.radius*2.0)
 		_add(plan,"drum",Vector3(drum.center.x,0,drum.center.y+drum.radius),size,0,0)
 		_round_collision(plan,drum.center,drum.radius*0.985,12,0.0,drum.height)
+		for index in range(1,7): plan.turned_boxes[-index].drum = plan.rounds.size()
 		plan.rounds.append(Vector3(drum.center.x,drum.center.y,drum.radius))
 	for strut in massing.struts: _strut(plan,strut)
 	for part in massing.fittings:
@@ -167,7 +173,6 @@ static func _massed(seed_value: int, family: int, ruined: bool) -> Dictionary:
 				var skirt := volume.grow(2.1)
 				_add(plan,"soffit",Vector3(skirt.get_center().x,volume.position.y-1.1,skirt.end.z),Vector3(skirt.size.x,1.1,skirt.size.z),0,_wear(plan),true)
 	_silo_plant(plan)
-	_roof_plants(plan,rng)
 	return _finish(plan,ruined)
 
 ## The box faces nothing else covers. A side breaks its bands only where a
@@ -324,7 +329,7 @@ static func _roof_plants(plan: Dictionary, rng: RandomNumberGenerator) -> void:
 			var clear := true
 			for other: AABB in plan.volumes:
 				if other.end.y > body.position.y and other.position.y < body.end.y+1.0 and other.grow(3.3).intersects(body): clear = false
-			for box: AABB in plan.collision_boxes+plan.turned_boxes.map(func(turned: Dictionary) -> AABB: return _turned_bounds(turned)):
+			for box: AABB in plan.collision_boxes.filter(func(box: AABB) -> bool: return box != volume)+plan.turned_boxes.map(func(turned: Dictionary) -> AABB: return _turned_bounds(turned)):
 				if box.grow(0.6).intersects(body.grow(-0.01)): clear = false
 			if not clear: continue
 			_add(plan,"roof_plant",Vector3(at.x,body.position.y,at.y+size.z*0.5),size,0,equipment,true)
@@ -377,11 +382,22 @@ static func _finish(plan: Dictionary, ruined: bool) -> Dictionary:
 	plan.site_bounds = AABB(Vector3(-width/2-12,-1,-depth/2-12),Vector3(width+24,physical.end.y+1,depth+42)).merge(physical)
 	return plan
 
-static func _grow(nx: int,nz: int,height: float,rng: RandomNumberGenerator) -> Dictionary:
-	var core_size := Vector2i(rng.randi_range(4,5),rng.randi_range(3,4))
+static func _grow(nx: int,nz: int,height: float,left: bool,rng: RandomNumberGenerator) -> Dictionary:
+	# A low block carries the entrance, and the tower stands right behind it. Inside, the
+	# stairs climb the tower and come out on the roof of the block on their way.
+	var core_size := Vector2i(rng.randi_range(7,8),4)
 	var core := Rect2i(rng.randi_range(0,nx-core_size.x),nz-core_size.y,core_size.x,core_size.y)
-	var steps: Array[Dictionary] = [{"rect":core,"parent":-1,"height":0.0}]
-	var area := core.get_area()
+	# It stands behind the door as well as near the other corner, so one hall can reach both.
+	var towers: Array[Rect2i] = []
+	for wide in range(6,9):
+		for x in range(nx-wide+1):
+			var behind := x <= core.position.x if left else x+wide >= core.end.x
+			var far := x+wide-core.end.x if left else core.position.x-x
+			if behind and far >= -1 and far <= 2: towers.append(Rect2i(x,core.position.y-6,wide,6))
+	var tower := towers[rng.randi_range(0,towers.size()-1)]
+	var low := rng.randi_range(6,8)*PROFILE.FLOOR
+	var steps: Array[Dictionary] = [{"rect":core,"parent":-1,"height":0.0},{"rect":tower,"parent":0,"height":0.0}]
+	var area := core.get_area()+tower.get_area()
 	var target_area := roundi(nx*nz*rng.randf_range(0.48,0.78))
 	var target_count := rng.randi_range(4,10)
 	# New rooms/wing sections attach to a random existing face. Their offsets,
@@ -397,7 +413,7 @@ static func _grow(nx: int,nz: int,height: float,rng: RandomNumberGenerator) -> D
 			1: candidate.position = Vector2i(anchor.position.x-size.x,rng.randi_range(anchor.position.y-size.y+2,anchor.end.y-2))
 			2: candidate.position = Vector2i(rng.randi_range(anchor.position.x-size.x+2,anchor.end.x-2),anchor.position.y-size.y)
 			3: candidate.position = Vector2i(rng.randi_range(anchor.position.x-size.x+2,anchor.end.x-2),anchor.end.y)
-		if not Rect2i(0,0,nx,nz).encloses(candidate): continue
+		if not Rect2i(0,0,nx,nz-2).encloses(candidate): continue # The front block stands out, with its corners free.
 		if area+candidate.get_area() > nx*nz*0.85: continue
 		var fits := true
 		for step: Dictionary in steps:
@@ -405,15 +421,16 @@ static func _grow(nx: int,nz: int,height: float,rng: RandomNumberGenerator) -> D
 		if not fits or not _clear_growth(steps,candidate,nx,nz): continue
 		steps.append({"rect":candidate,"parent":parent,"height":0.0})
 		area += candidate.get_area()
-	# Masses have individual roof heights; every addition remains ground-supported.
-	var tallest := rng.randi_range(0,steps.size()-1)
+	# Masses have individual roof heights; every addition remains ground-supported. None is
+	# lower than the front block, whose roof people walk on: nobody gets back from there.
 	var grid := PackedFloat32Array()
 	grid.resize(nx*nz)
 	for index in range(steps.size()):
 		var step: Dictionary = steps[index]
-		var parent_height := height if step.parent < 0 else float(steps[step.parent].height)
-		var roof := clampf(parent_height+rng.randi_range(-2,1)*PROFILE.BAND,27,height)
-		step.height = height if index == tallest else roof
+		match index:
+			0: step.height = low
+			1: step.height = height
+			_: step.height = clampf(float(steps[step.parent].height)+rng.randi_range(-2,1)*PROFILE.BAND,low,maxf(low,height-PROFILE.BAND))
 		var rect: Rect2i = step.rect
 		for z in range(rect.position.y,rect.end.y):
 			for x in range(rect.position.x,rect.end.x): grid[z*nx+x] = step.height
@@ -437,28 +454,6 @@ static func _clear_growth(steps: Array[Dictionary],candidate: Rect2i,nx: int,nz:
 			if x < nx-1 and z < nz-1 and mask[(z+1)*nx+x+1] == 0 and mask[z*nx+x+1] and mask[(z+1)*nx+x]: return false
 			if x > 0 and z < nz-1 and mask[(z+1)*nx+x-1] == 0 and mask[z*nx+x-1] and mask[(z+1)*nx+x]: return false
 	return true
-
-static func _rectangles(grid: PackedFloat32Array,nx: int,nz: int,width: float,depth: float) -> Array[AABB]:
-	var used := PackedByteArray()
-	used.resize(grid.size())
-	var result: Array[AABB] = []
-	for z in range(nz):
-		for x in range(nx):
-			var h := grid[z*nx+x]
-			if h == 0 or used[z*nx+x]: continue
-			var ex := x+1
-			while ex < nx and grid[z*nx+ex] == h and not used[z*nx+ex]: ex += 1
-			var ez := z+1
-			while ez < nz:
-				var valid := true
-				for xx in range(x,ex):
-					if grid[ez*nx+xx] != h or used[ez*nx+xx]: valid = false; break
-				if not valid: break
-				ez += 1
-			for zz in range(z,ez):
-				for xx in range(x,ex): used[zz*nx+xx] = 1
-			result.append(AABB(Vector3(x*4-width/2,0,z*4-depth/2),Vector3((ex-x)*4,h,(ez-z)*4)))
-	return result
 
 static func _exposed(grid: PackedFloat32Array,nx: int,nz: int,side: int,row: int,column: int,y: float) -> bool:
 	var x := column if side < 2 else row

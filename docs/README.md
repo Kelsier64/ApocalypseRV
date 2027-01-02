@@ -53,7 +53,6 @@ Most system docs have been rewritten against the code paragraph by paragraph. Th
 | [Building kit](guides/building-kit.md) | Shared building parts, material palette, building approval stages, and multi-angle review renders |
 | [Bunker room layouts](guides/bunker-interior.md) | Authoring and persistence contracts for military bunker layouts |
 | [Megashelter exteriors](guides/megashelter-exteriors.md) | Parts and generation rules for procedural shells |
-| [Megashelter interiors](guides/megashelter-interiors.md) | Interior modules, transitions, and saves |
 | [Characters and monsters](guides/character-modeling.md) | Look standard, making and approval steps, review images, and integration contracts for the player and monsters |
 | [Image to 3D](guides/image-to-3d-workflow.md) | From a queue entry and a reference image to a prop in the game: commands, review, recovery, and what to queue |
 | [Blender authoring](guides/blender-authoring.md) | Procedural modeling, Blender API checks, and the shared mesh audit |

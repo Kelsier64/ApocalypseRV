@@ -46,7 +46,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	programmes.clock += delta
 	var players := Players.all(self)
-	if players.is_empty() or players.any(func(player: Node3D) -> bool: return WorldEntities.same_world(self, player)): programmes.sign_on(DispatchNetwork.find(self))
+	if players.is_empty() or players.any(func(player: Node3D) -> bool: return WorldEntities.same_world(self, player) and StationFloors.enclosing(player) == null): programmes.sign_on(DispatchNetwork.find(self))
 
 func _availability() -> void:
 	if not can_operate(): _on_service_stopped()

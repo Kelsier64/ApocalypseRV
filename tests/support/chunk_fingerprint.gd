@@ -22,7 +22,10 @@ static func capture(chunk: ChunkGenerator) -> Dictionary:
 		if not child.has_meta("poi_id"): continue
 		sights.append([child.get_meta("poi_id"), child.transform])
 		if child is ModularMegashelter:
-			sights.append(child.exterior_plan)
+			# The layout of the floors hangs on the plan as an object; its colliders are compared below.
+			var exterior: Dictionary = child.exterior_plan.duplicate()
+			exterior.erase("station")
+			sights.append(exterior)
 			for surface: MeshInstance3D in child.find_children("*", "MeshInstance3D", true, false):
 				if surface.get_parent() == child.get_node("Visuals"):
 					sights.append(surface.mesh.surface_get_arrays(0))

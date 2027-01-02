@@ -314,12 +314,15 @@ func _find_dark_spot(camera: Camera3D) -> Vector3:
 	var frustum_distance := minf(max_distance, Perception.sight_limit(camera))
 	if frustum_distance <= min_distance: return Vector3.INF
 	var lights := Exposure.active_lights(self)
+	var station := StationFloors.enclosing(_player) if _indoors else null
 	for _attempt in SPAWN_ATTEMPTS:
 		var angle := deg_to_rad(_rng.randf_range(55.0, 178.0))
 		if _rng.randf() < 0.5: angle = -angle
 		var sample := player_floor + view_forward.rotated(Vector3.UP, angle) * _rng.randf_range(min_distance, frustum_distance)
 		var point := _spawn_floor(space, map, sample)
 		if not point.is_finite() or not _outside_view(camera, point): continue
+		# The yard shares the station's navigation, but not its dark.
+		if station != null and not station.contains(point): continue
 		# A working dispatch room is the one place that stays safe however dim it is.
 		if get_tree().get_nodes_in_group(DispatchRoom.REFUGE).any(func(refuge: DispatchRoom) -> bool: return refuge.shelters(point)): continue
 		var distance := (point - player_floor).slide(Vector3.UP).length()

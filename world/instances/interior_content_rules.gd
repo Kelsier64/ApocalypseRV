@@ -4,7 +4,6 @@ class_name InteriorContentRules
 
 @export var loot_tables: Array[LootTable] = []
 @export var depth_cutoffs: PackedFloat32Array
-@export var excluded_groups: Array[StringName] = []
 @export var minimum_room_width := 0.0
 
 @export var rooms_per_supply_group := 0.0
@@ -21,10 +20,9 @@ class_name InteriorContentRules
 @export var item_groups: Dictionary[StringName, PackedStringArray] = {}
 @export var room_groups: Dictionary[StringName, PackedStringArray] = {}
 
+## The floors of relay stations roll by area. The fixed item stands in a services room.
 @export var area_per_supply := 0.0
-@export var area_supply_range := Vector2i.ZERO
 @export var guaranteed_tables: Array[LootTable] = []
-@export var fixed_room_ids: Array[StringName] = []
 @export var fixed_item: PackedScene
 @export var jackpot: LootTable
 @export var jackpot_engine_condition := 70.0

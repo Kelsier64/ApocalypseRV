@@ -29,40 +29,25 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	var building := POISpawner.new().spawn_site(site, arena, false)
 	check.call(building != null, "Chain fixture uses a production megashelter entrance")
 	if building == null: return
-	await manager.enter(player, building, id, site.seed)
-	if not _inside(manager, player, id, &"megashelter", check): return
-	var shelter := manager.interior
-	var shelter_world := shelter.get_world_3d()
-	for actor in shelter.entities.get_children():
-		if actor is Item: actor.freeze = true
-	var picked := shelter.entities.get_child(0) as Item
-	check.call(picked != null, "Chained shelter starts with a real loose supply")
-	if picked == null: return
-	var picked_id := picked.persistent_id
-	picked.interact(player)
-	await tree.process_frame
-	shelter.explored.assign([str(shelter.layout.rooms[0].id), str(shelter.layout.rooms[1].id)])
-	var shelter_drop := _drop(shelter, "Shelter chain drop")
-	var shelter_drop_id := shelter_drop.persistent_id
-	var shelter_commit := shelter.snapshot()
-	var shelter_return: Transform3D = shelter.link_return_transforms.get(&"megashelter_stairwell", Transform3D.IDENTITY)
-	var door := shelter.link_doors.get(&"megashelter_stairwell") as PoiEntrance
-	check.call(door != null, "Shelter service doorway targets the isolated stairwell")
-	if door == null: return
-	var shelter_door_pose := door.global_transform
-	_check_shelter_access(shelter, door, check)
 	await tree.physics_frame
-	_check_door_ray(shelter, player, door, shelter_return.origin, "Seeded shelter stair access", check)
-	await _interact_key(tree, manager, player, door, shelter_return, false, check)
+	await tree.physics_frame
+	var steel := building.get_node("Entrance") as PoiEntrance
+	var threshold := (building.get_node("ReturnPoint") as Marker3D).global_transform
+	await _interact_key(tree, manager, player, steel, threshold, false, check)
 	if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
-	check.call(manager.interior.get_world_3d() != shelter_world, "Stairwell owns a separate World3D from the shelter")
-	check.call(manager.saved_instances.get(id, {}) == shelter_commit, "Entering stairs commits the shelter manifest before transfer")
-	check.call(manager.interior.entities.get_child_count() == 0 and not manager.interior.snapshot().has("caches"), "Stairwell does not populate bunker rewards or shelter supplies")
+	check.call(manager.interior.get_world_3d() != arena.get_world_3d(), "Stairwell owns a separate World3D from the station above it")
+	check.call(not manager.saved_instances.has(id), "The station itself is no instance")
+	check.call(manager.interior.entities.get_child_count() == 0 and not manager.interior.snapshot().has("caches"), "Stairwell does not populate bunker rewards or supplies")
 	_check_stairwell_schema(manager.interior, check)
 	var stairs_layout := manager.interior.layout.duplicate(true)
 	check.call(stairs_layout.get("stair_destination") == "bunker", "Megashelter stairwell commits its rolled bunker destination")
 	var stairs_return: Transform3D = manager.interior.link_return_transforms.get(&"bunker", Transform3D.IDENTITY)
-	door = manager.interior.link_doors.get(&"bunker") as PoiEntrance
+	var picked := _drop(manager.interior, "Picked stairwell drop")
+	var picked_id := picked.persistent_id
+	picked.interact(player)
+	var stairs_drop_id := _drop(manager.interior, "Stairwell chain drop").persistent_id
+	await tree.process_frame
+	var door := manager.interior.link_doors.get(&"bunker") as PoiEntrance
 	check.call(door != null, "Lower stairwell door targets the bunker")
 	if door == null: return
 	var lower_shape := door.get_child(0) as CollisionShape3D
@@ -72,7 +57,9 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	await tree.physics_frame
 	_check_door_ray(manager.interior, player, manager.interior.exit_door, manager.interior.spawn_transform().origin, "Upper stairwell exit", check)
 	_check_door_ray(manager.interior, player, door, stairs_return.origin, "Lower stairwell bunker door", check)
+	var stairs_commit := manager.interior.snapshot()
 	await _interact_key(tree, manager, player, door, stairs_return, false, check)
+	check.call(manager.saved_instances.get(id + ":stairs", {}) == stairs_commit, "Going down commits the stairwell before the transfer")
 	if not _inside(manager, player, id + ":bunker", &"bunker", check): return
 	var bunker := manager.interior
 	var bunker_seed := int(bunker.layout.seed)
@@ -87,33 +74,28 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
 	check.call(manager.interior.layout == stairs_layout, "Bunker return restores the same stairwell manifest")
 	check.call(player.global_transform.is_equal_approx(stairs_return), "Bunker exit arrives at the lower stair landing")
-	check.call(manager.saved_instances.get(id, {}) == shelter_commit, "Bunker visit does not overwrite the shelter snapshot")
+	var stair_ids := _item_ids(manager.interior.snapshot())
+	check.call(stair_ids.count(stairs_drop_id) == 1 and picked_id not in stair_ids and bunker_drop_id not in stair_ids, "Stairwell return keeps its drop once without respawning the pickup or importing bunker props")
 	check.call(manager.saved_instances.get(id + ":bunker", {}).get("explored", []) == bunker_commit.explored, "Bunker exploration commits under its own child instance ID")
+	check.call(player.inventory.items.any(func(item): return item.state.id == picked_id), "What was picked up on the stairs stays with the player below")
 	await _interact(tree, manager, player, manager.interior.exit_door, check)
-	if not _inside(manager, player, id, &"megashelter", check): return
-	check.call(player.global_transform.is_equal_approx(shelter_return), "Stairwell exit returns to the selected room landing facing away from its door")
-	check.call(manager.interior.link_doors[&"megashelter_stairwell"].global_transform.is_equal_approx(shelter_door_pose) and manager.interior.link_return_transforms[&"megashelter_stairwell"].is_equal_approx(shelter_return), "Shelter revisit restores the same seeded stair doorway and return landing")
-	var shelter_revisit := manager.interior.snapshot()
-	check.call(shelter_revisit.layout == shelter_commit.layout and shelter_revisit.explored == shelter_commit.explored, "Returning upstairs preserves shelter layout and exploration")
-	var shelter_ids := _item_ids(shelter_revisit)
-	check.call(shelter_drop_id in shelter_ids and picked_id not in shelter_ids and bunker_drop_id not in shelter_ids, "Shelter return keeps its drop once without respawning pickup or importing bunker props")
-	check.call(player.inventory.items.any(func(item): return item.state.id == picked_id), "Picked shelter supply remains owned by player through both child instances")
+	check.call(manager.state == PoiInstanceManager.State.OUTDOOR and player.get_parent() == arena and manager.active_id.is_empty(), "The upper stairwell door leads back into the station")
+	check.call(player.global_basis.is_equal_approx(threshold.basis) and player.global_position.distance_to(threshold.origin) < 0.2, "The way back ends at the steel door, facing away from it (%s, not %s)" % [player.global_transform, threshold])
 	# Revisit the child domain too: a return stack must retain the child save.
-	await _interact_key(tree, manager, player, manager.interior.link_doors[&"megashelter_stairwell"], manager.interior.link_return_transforms[&"megashelter_stairwell"], true, check)
+	await _interact_key(tree, manager, player, steel, threshold, true, check)
 	if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
 	await _interact_key(tree, manager, player, manager.interior.link_doors[&"bunker"], manager.interior.link_return_transforms[&"bunker"], true, check)
 	if not _inside(manager, player, id + ":bunker", &"bunker", check): return
 	var bunker_revisit := manager.interior.snapshot()
 	var bunker_ids := _item_ids(bunker_revisit)
 	check.call(bunker_revisit.layout == bunker_commit.layout and bunker_revisit.explored == bunker_commit.explored, "Bunker revisit keeps its own authoritative layout and exploration")
-	check.call(bunker_ids.count(bunker_drop_id) == 1 and shelter_drop_id not in bunker_ids, "Bunker drop persists exactly once and never imports shelter props")
-	check.call(CheckpointSchema.poi_error(manager.saved_instances).is_empty(), "Checkpoint schema accepts independently saved shelter, stairwell and bunker manifests")
-	await manager.leave()
+	check.call(bunker_ids.count(bunker_drop_id) == 1 and stairs_drop_id not in bunker_ids, "Bunker drop persists exactly once and never imports stairwell props")
+	check.call(CheckpointSchema.poi_error(manager.saved_instances).is_empty(), "Checkpoint schema accepts independently saved stairwell and bunker manifests")
 	await manager.leave()
 	await manager.leave()
 	check.call(manager.state == PoiInstanceManager.State.OUTDOOR and player.get_parent() == arena and manager.active_id.is_empty(), "Complete child return chain eventually restores the original outdoor player owner")
-	await _failed_child(tree, arena, manager, player, building, id, shelter_door_pose, shelter_return, check)
-	await _first_descent(manager, player, building, id, shelter_commit, stairs_layout, bunker_seed, check)
+	await _failed_child(tree, arena, manager, player, building, id, stairs_layout, check)
+	await _first_descent(manager, player, building, id, stairs_commit, bunker_seed, check)
 	building.queue_free()
 	await _direct_bunker(tree, arena, manager, player, check)
 
@@ -285,21 +267,6 @@ static func _item_ids(snapshot: Dictionary) -> Array[String]:
 		if actor.kind == "item": ids.append(str(actor.state.id))
 	return ids
 
-static func _check_shelter_access(interior: PoiInterior, door: PoiEntrance, check: Callable) -> void:
-	var access_rooms: Array[int] = []
-	var unused_socket := false
-	for i in interior.rooms.size():
-		var room := interior.rooms[i]
-		if not room.has_node("Visuals/StairAccess"): continue
-		access_rooms.append(i)
-		for socket: PoiDoorSocket in room.get_node("DoorSockets").get_children():
-			if InteriorLayout.used(interior.layout, i, str(socket.socket_id)): continue
-			# The door skin and interaction body sit just inside a sealed port.
-			if socket.global_position.distance_to(door.global_position) < 0.75:
-				unused_socket = true
-	check.call(access_rooms.size() == 1 and access_rooms[0] > 0, "Seeded stairs occupy exactly one room beyond reception")
-	check.call(unused_socket, "Seeded stair doorway uses an unused wall socket without replacing a room connection")
-
 static func _check_door_ray(interior: PoiInterior, player: CharacterBody3D, door: PoiEntrance, landing: Vector3, label: String, check: Callable) -> void:
 	var from := landing + Vector3.UP * 1.5
 	var to := door.to_global(Vector3(0, 1.5, -0.2))
@@ -357,14 +324,14 @@ static func _check_retained(manager: PoiInstanceManager, player: CharacterBody3D
 	check.call(player.get_parent() == manager._retained_interior and source.process_mode == Node.PROCESS_MODE_DISABLED and source.render_target_update_mode == SubViewport.UPDATE_DISABLED, "Destination build keeps player in the frozen source World3D")
 	check.call(manager._display.visible and manager._display.texture == source.get_texture(), "Destination build retains the source frame until the new interior is ready")
 
-static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, building: Node3D, id: String, shelter_door_pose: Transform3D, shelter_return: Transform3D, check: Callable) -> void:
+static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, building: Node3D, id: String, stairs_layout: Dictionary, check: Callable) -> void:
 	for mode: String in ["build failure", "timeout", "blocked landing"]:
 		manager.interior_factory = Callable()
 		# Restore an existing manifest with a different caller seed: saved layout
 		# remains authoritative for the chosen access as well as the room plan.
 		await manager.enter(player, building, id, 10101 if mode == "build failure" else 20202)
-		if not _inside(manager, player, id, &"megashelter", check): return
-		check.call(manager.interior.link_doors[&"megashelter_stairwell"].global_transform.is_equal_approx(shelter_door_pose) and manager.interior.link_return_transforms[&"megashelter_stairwell"].is_equal_approx(shelter_return), "Saved layout seed keeps stair access stable when the caller seed changes")
+		if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
+		check.call(manager.interior.layout == stairs_layout, "A saved stairwell stays the same when the caller seed changes")
 		var blocked := mode == "blocked landing"
 		var obstruction: StaticBody3D
 		if blocked:
@@ -379,9 +346,9 @@ static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceMa
 			await tree.physics_frame
 			await tree.physics_frame
 		var source := manager.interior.snapshot()
-		var child: Dictionary = manager.saved_instances[id + ":stairs"].duplicate(true)
+		var child: Dictionary = manager.saved_instances[id + ":bunker"].duplicate(true)
 		manager.interior_factory = func(): return FailedChild.new()
-		manager.enter_link(&"megashelter_stairwell")
+		manager.enter_link(&"bunker")
 		var retained: bool = await WAIT.until(tree, func(): return is_instance_valid(manager._retained_viewport), 5000)
 		check.call(retained, mode + " reaches a child build while retaining the source")
 		if retained: _check_retained(manager, player, check)
@@ -390,7 +357,7 @@ static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceMa
 			manager._process(0)
 		var settled: bool = await WAIT.until(tree, func(): return not manager.busy, 5000)
 		if blocked:
-			check.call(settled and manager.state == PoiInstanceManager.State.INDOOR and manager.active_id == id and manager._route_stack.is_empty(),
+			check.call(settled and manager.state == PoiInstanceManager.State.INDOOR and manager.active_id == id + ":stairs" and manager._route_stack.is_empty(),
 				"A failed child build with a blocked exterior resumes its source route")
 			check.call(player.get_parent() == manager.interior and not player.in_ui_mode and manager.viewport.process_mode != Node.PROCESS_MODE_DISABLED,
 				"A blocked failure restores source viewport processing and indoor controls")
@@ -402,28 +369,21 @@ static func _failed_child(tree: SceneTree, arena: Node3D, manager: PoiInstanceMa
 			continue
 		check.call(settled and manager.state == PoiInstanceManager.State.FAILED and manager.active_id.is_empty() and manager._route_stack.is_empty(), mode + " clears the failed child route")
 		check.call(player.get_parent() == arena and not player.in_ui_mode, mode + " restores outdoor player ownership and controls")
-		check.call(manager.saved_instances.get(id, {}) == source and manager.saved_instances.get(id + ":stairs", {}) == child, mode + " commits the source without overwriting the prior child save")
+		check.call(manager.saved_instances.get(id + ":stairs", {}) == source and manager.saved_instances.get(id + ":bunker", {}) == child, mode + " commits the source without overwriting the prior child save")
 		var retired: bool = await WAIT.until(tree, func(): return not manager.get_children().any(func(node): return node is SubViewport), 10000)
 		check.call(retired and manager.viewport == null and manager._retained_viewport == null and manager.interior == null and manager._retained_interior == null, mode + " retires both source and destination viewports")
 	manager.interior_factory = Callable()
 
-static func _first_descent(manager: PoiInstanceManager, player: CharacterBody3D, building: Node3D, id: String, shelter: Dictionary, stairs: Dictionary, bunker_seed: int, check: Callable) -> void:
-	# Repeat the original first descent with only the saved ground floor present.
-	manager.saved_instances[id] = shelter.duplicate(true)
-	manager.saved_instances.erase(id + ":stairs")
+static func _first_descent(manager: PoiInstanceManager, player: CharacterBody3D, building: Node3D, id: String, stairs: Dictionary, bunker_seed: int, check: Callable) -> void:
+	# Repeat the original first descent with only the saved stairwell present.
+	manager.saved_instances[id + ":stairs"] = stairs.duplicate(true)
 	manager.saved_instances.erase(id + ":bunker")
 	await manager.enter(player, building, id, 10101)
-	if not _inside(manager, player, id, &"megashelter", check): return
-	await manager.enter_link(&"megashelter_stairwell")
 	if not _inside(manager, player, id + ":stairs", &"megashelter_stairwell", check): return
-	var next: Dictionary = manager.interior.layout
-	check.call(next.seed == stairs.seed and next.stair_destination == stairs.stair_destination,
-		"First descent from the same saved shelter uses the same stairwell seed and destination")
-	if manager.interior.link_doors.has(&"bunker"):
-		await manager.enter_link(&"bunker")
-		if not _inside(manager, player, id + ":bunker", &"bunker", check): return
-		check.call(int(manager.interior.layout.seed) == bunker_seed, "First bunker visit also derives its seed from the current parent layout")
-		await manager.leave()
+	check.call(manager.interior.layout == stairs.layout, "First descent from the same saved stairwell uses its seed and destination")
+	await manager.enter_link(&"bunker")
+	if not _inside(manager, player, id + ":bunker", &"bunker", check): return
+	check.call(int(manager.interior.layout.seed) == bunker_seed, "First bunker visit also derives its seed from the current parent layout")
 	await manager.leave()
 	await manager.leave()
 

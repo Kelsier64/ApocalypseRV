@@ -1,6 +1,6 @@
 extends Node3D
 class_name BlackApparitionEncounter
-## One transient encounter per World3D. It follows one player there; anyone can set it off.
+## One transient encounter per World3D, and one in the rooms of a station. It follows one player there; anyone can set it off.
 
 const SCENE := preload("res://enemies/black_apparition/black_apparition.tscn")
 const Perception := preload("res://core/apparition_perception.gd")
@@ -33,7 +33,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	# A frenzy turns on whoever set it off.
 	if is_instance_valid(_actor) and is_instance_valid(_actor._player): _player = _actor._player
-	var player := Perception.subject(_domain, _player) as CharacterBody3D
+	var player := Perception.subject(_domain, _player, _belongs) as CharacterBody3D
 	if player == null:
 		if _indoors or not _instances.busy: _clear()
 		return
@@ -65,6 +65,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		actor.queue_free()
 		_delay = _rng.randf_range(15.0, 30.0) if _indoors else _rng.randf_range(45.0, 90.0)
+
+## The rooms of a station stand in the open world. Its encounter keeps to whoever is in them, the open world's to the rest.
+func _belongs(player: Node3D) -> bool:
+	var floors := _domain as StationFloors
+	if floors != null: return floors.contains(player.global_position)
+	return _indoors or StationFloors.enclosing(player) == null
 
 func _new_delay() -> float:
 	return Difficulty.monster_wait(_rng.randf_range(60.0, 120.0) if _indoors else _rng.randf_range(300.0, 540.0))

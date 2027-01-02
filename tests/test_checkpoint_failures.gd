@@ -99,7 +99,7 @@ func _run() -> void:
 	check(saved.player.get("body") == world.get_node("Player").body_state.capture(), "Checkpoint captures authoritative player body state")
 	_test_file_size(checkpoint, saved)
 	_test_survival_checkpoint(checkpoint, saved)
-	await _test_megashelter_checkpoint(checkpoint, saved)
+	await _test_stairwell_checkpoint(checkpoint, saved)
 	var interior_checkpoint := await _test_bunker_service_checkpoint(checkpoint, saved)
 	var flying_player: CharacterBody3D = world.get_node("Player")
 	check(flying_player.set_cheat_flying(true), "Player can enable session flight")
@@ -596,27 +596,33 @@ func _test_survival_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
 	previous.version = 6
 	check(checkpoint.validation_error(previous) == "version", "Previous checkpoint version is rejected without migration")
 
-func _test_megashelter_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
+func _test_stairwell_checkpoint(checkpoint: Node, saved: Dictionary) -> void:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	root.add_child(viewport)
 	var inside := PoiInterior.new()
-	inside.profile_id = &"megashelter"
-	inside.exterior_area = 800.0
-	inside.instance_id = "checkpoint-megashelter"
+	inside.profile_id = &"megashelter_stairwell"
+	inside.instance_id = "checkpoint-station:stairs"
 	viewport.add_child(inside)
 	var built: bool = await inside.build(913)
-	check(built, "Small real megashelter builds a complete checkpoint fixture")
+	check(built, "The stairs below a station build a complete checkpoint fixture")
 	if built:
 		inside.explored.assign([str(inside.layout.rooms[0].id)])
 		var snapshot := inside.snapshot()
 		var fixture := saved.duplicate(true)
 		fixture.poi[inside.instance_id] = snapshot
-		check(checkpoint.validation_error(fixture).is_empty(), "Full checkpoint accepts the megashelter layout and loose actors")
-		check(checkpoint.write_checkpoint(fixture_path + ".megashelter", fixture), "Megashelter checkpoint writes to disk")
-		var restored: Dictionary = checkpoint.read_checkpoint(fixture_path + ".megashelter")
-		check(not restored.is_empty() and restored == fixture, "Checkpoint disk roundtrip preserves the exact megashelter manifest, exploration and supplies")
-		check(not restored.is_empty() and CheckpointSchema.poi_error(restored.poi).is_empty(), "Disk-restored megashelter remains valid under profile dispatch")
+		check(checkpoint.validation_error(fixture).is_empty(), "Full checkpoint accepts the stairwell layout")
+		check(checkpoint.write_checkpoint(fixture_path + ".stairwell", fixture), "Stairwell checkpoint writes to disk")
+		var restored: Dictionary = checkpoint.read_checkpoint(fixture_path + ".stairwell")
+		check(not restored.is_empty() and restored == fixture, "Checkpoint disk roundtrip preserves the exact stairwell manifest and exploration")
+		for profile in ["unknown", "megashelter", "bunker"]:
+			var rejected := snapshot.duplicate(true)
+			rejected.layout.profile = profile
+			check(not CheckpointSchema.poi_error({inside.instance_id: rejected}).is_empty(), "Checkpoint schema rejects a stairwell saved as " + profile)
+		var mismatch := PoiInterior.new()
+		mismatch.profile_id = &"bunker"
+		check(not await mismatch.build(913, snapshot), "Interior build rejects a saved/requested profile mismatch")
+		mismatch.free()
 	viewport.queue_free()
 	await process_frame
 

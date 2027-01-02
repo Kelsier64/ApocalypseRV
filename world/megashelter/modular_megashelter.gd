@@ -16,6 +16,7 @@ var _online := true
 var _reported := false
 var _apron: RelayApron
 var _code := ""
+var floors: StationFloors ## Walkable storeys; null for the families that still use an instance.
 
 func _ready() -> void:
 	if not _configured: configure_exterior(MegashelterPlan.generate(preview_seed))
@@ -33,12 +34,42 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 	get_node("Entrance").position = Vector3(plan.access_point.x, 0, float(plan.depth)*0.5 + 3.28)
 	get_node("ReturnPoint").position = plan.access_point
 	set_meta("navigation_solid_geometry", true)
-	for bounds: AABB in plan.collision_boxes: _add_solid(Transform3D(Basis.IDENTITY, bounds.get_center()), bounds.size)
-	for turned: Dictionary in plan.turned_boxes: _add_solid(turned.transform, turned.size)
+	if floors != null: floors.free()
+	floors = null
+	var places := StationLayout.of(plan)
+	_add_shell(places)
+	_place_steel_door(places)
 	if not include_visuals: return
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
+	floors = StationFloors.prepare(plan)
+	add_child(floors)
 
-func _add_solid(pose: Transform3D, size: Vector3) -> void:
+func _add_shell(places: StationLayout) -> void:
+	for solid in places.solids:
+		var shape: CollisionShape3D
+		if solid.has("size"): shape = _add_solid(solid.pose, solid.size)
+		else:
+			shape = CollisionShape3D.new()
+			shape.name = "Solid%02d" % $Collision.get_child_count()
+			shape.shape = ConvexPolygonShape3D.new()
+			shape.shape.points = solid.points
+			shape.set_meta("navigation_solid", true)
+			$Collision.add_child(shape)
+		# Floors lie right over and under a piece that is left between the rooms.
+		if solid.has("low"): shape.set_meta("navigation_margins", Vector2(0.5 if solid.low < 0.5 else 0.0, -0.1))
+
+## People walk in through the shell. The entrance that changes worlds is the
+## steel door to the underground, wherever the seed put it on the ground floor.
+func _place_steel_door(places: StationLayout) -> void:
+	var pose := places.steel
+	$Entrance.transform = pose.translated_local(Vector3(0, 0, 0.3))
+	var shape: CollisionShape3D = $Entrance/Shape
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(StationLayout.STEEL_DOOR.x, StationLayout.STEEL_DOOR.y, 0.12)
+	shape.position = Vector3(0, StationLayout.STEEL_DOOR.y * 0.5, 0)
+	$ReturnPoint.transform = pose.translated_local(Vector3(0, 0.08, 1.6)).rotated_local(Vector3.UP, PI)
+
+func _add_solid(pose: Transform3D, size: Vector3) -> CollisionShape3D:
 	var shape := CollisionShape3D.new()
 	shape.name = "Solid%02d" % $Collision.get_child_count()
 	var box_shape := BoxShape3D.new()
@@ -47,6 +78,7 @@ func _add_solid(pose: Transform3D, size: Vector3) -> void:
 	shape.transform = pose
 	shape.set_meta("navigation_solid", true)
 	$Collision.add_child(shape)
+	return shape
 
 ## The relay station's state shows on the roof and at the door.
 func set_online(on: bool) -> void:
@@ -81,6 +113,9 @@ func _paint_code() -> void:
 	paint.transform = StationCode.spot(exterior_plan)
 	$Visuals.add_child(paint)
 
+static func floors_job(plan: Dictionary) -> Callable:
+	return StationFloors.prepare.bind(plan)
+
 static func visuals_job(plan: Dictionary) -> Callable:
 	# Mesh resources are private until the worker returns. The dummy
 	# renderer cannot allocate mesh RIDs concurrently with chunk builds.
@@ -92,6 +127,22 @@ func build_visuals_gradual(chunk: ChunkGenerator, job: Dictionary = {}) -> void:
 	var build: Dictionary = await chunk._await_worker(job)
 	if chunk.slice_exhausted(): await chunk._pause()
 	await _publish_visuals(exterior_plan, build, chunk)
+	await _move_in(chunk)
+
+## The rooms are built on a worker and enter the world a few at a time.
+func _move_in(chunk: ChunkGenerator) -> void:
+	var made: StationFloors
+	if DisplayServer.get_name() == "headless": made = StationFloors.prepare(exterior_plan)
+	else: made = await chunk._await_worker(ChunkGenerator._start_worker(chunk.get_tree(), floors_job(exterior_plan), "Relay floors"))
+	var parts := made.get_children()
+	for part in parts: made.remove_child(part)
+	made.move_in()
+	add_child(made)
+	for part in parts:
+		if chunk.slice_exhausted(): await chunk._pause()
+		made.add_child(part)
+	await made.open(chunk)
+	floors = made
 
 static func _box_arrays() -> Array:
 	var box := BoxMesh.new()
@@ -103,15 +154,16 @@ static func _prepare_visuals(plan: Dictionary, box: Array, bake_meshes := false)
 	var roof_modules: Array[Dictionary] = []
 	var bites: Array[Dictionary] = []
 	bites.assign(plan.ruin.get("bites", []))
-	# A ruin keeps the modules its bites reach apart, for the shader that cuts them.
-	for index in range(3 if bites.is_empty() else 6):
+	var holes := StationLayout.of(plan).cuts()
+	# Modules that bites or rooms reach stay apart, for the shader that cuts them.
+	for index in range(3 if bites.is_empty() and holes.is_empty() else 6):
 		surfaces.append(MegashelterKit.Batch.new(box))
 	var whole := surfaces.slice(0, 3)
 	var broken := surfaces.slice(3)
 	# Solid backing closes the narrow joints between wall cassettes.
 	for volume_index in range(plan.volumes.size()):
 		var bounds: AABB = plan.volumes[volume_index]
-		var backing := whole if MegashelterRuin.reach(bites, bounds) > 1.0 + MegashelterRuin.ROUGH else broken
+		var backing := whole if MegashelterRuin.reach(bites, bounds) > 1.0 + MegashelterRuin.ROUGH and not _reached(holes, bounds) else broken
 		backing[0].set_appearance(("backing:%d" % volume_index).hash(), bounds.end.y)
 		backing[0].add_box(Transform3D.IDENTITY, bounds.get_center(), bounds.size - Vector3(0.02, 0.02, 0.02), 0.62)
 	for module: Dictionary in plan.modules:
@@ -119,10 +171,10 @@ static func _prepare_visuals(plan: Dictionary, box: Array, bake_meshes := false)
 			if plan.ruin.get("lost", {}).has(module.id): continue
 			roof_modules.append(module)
 		var target := whole
-		if not bites.is_empty():
+		if surfaces.size() > 3:
 			var extent := MegashelterPlan.module_bounds(module)
 			if MegashelterRuin.swallows(bites, extent): continue
-			if MegashelterRuin.reach(bites, extent) <= 1.0 + MegashelterRuin.ROUGH: target = broken
+			if MegashelterRuin.reach(bites, extent) <= 1.0 + MegashelterRuin.ROUGH or _reached(holes, extent): target = broken
 		_append_module(target, module, int(plan.seed))
 	# Paving, drains and edge chips use the same three batches as the facade.
 	var forecourt_pose := Transform3D(Basis.IDENTITY,Vector3(plan.access_point.x,0,float(plan.depth)*0.5+5.2))
@@ -136,6 +188,9 @@ static func _prepare_visuals(plan: Dictionary, box: Array, bake_meshes := false)
 	var breaks := MegashelterBreaks.arrays(plan)
 	return {"surfaces": surfaces, "meshes": meshes, "materials": materials, "roof": roof_modules,
 		"breaks": _breaks_mesh(breaks) if bake_meshes and not breaks.is_empty() else null, "break_arrays": breaks}
+
+static func _reached(holes: Array[AABB], bounds: AABB) -> bool:
+	return holes.any(func(hole: AABB) -> bool: return hole.intersects(bounds))
 
 static func _breaks_mesh(arrays: Array) -> ArrayMesh:
 	var result := ArrayMesh.new()
@@ -192,7 +247,7 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 		material.set_shader_parameter("drain_count", drain_count)
 		material.set_shader_parameter("drain_sources", drains)
 		materials.append(material)
-	if plan.ruin.is_empty(): return materials
+	var places := StationLayout.of(plan)
 	for index in surface_colors.size():
 		var material: ShaderMaterial = materials[index].duplicate()
 		material.shader = RUINED_SURFACE
@@ -203,15 +258,21 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 	materials.append(raw)
 	var at := PackedVector3Array()
 	var size := PackedVector3Array()
-	for bite: Dictionary in plan.ruin.bites:
+	var stop := PackedFloat32Array()
+	for bite: Dictionary in plan.ruin.get("bites", []):
 		at.append(bite.at)
 		size.append(bite.size)
+		stop.append(bite.get("floor", MegashelterRuin.WHOLE))
+	var count := at.size()
 	at.resize(3)
 	size.resize(3)
+	stop.resize(3)
 	for material: ShaderMaterial in materials.slice(3):
-		material.set_shader_parameter("bite_count", plan.ruin.bites.size())
+		StationShellCut.bind(material, places.cuts(), places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).size(), places.round_cuts())
+		material.set_shader_parameter("bite_count", count)
 		material.set_shader_parameter("bite_at", at)
 		material.set_shader_parameter("bite_size", size)
+		material.set_shader_parameter("bite_floor", stop)
 	return materials
 
 func _publish_visuals(plan: Dictionary, build: Dictionary, chunk: ChunkGenerator = null) -> void:

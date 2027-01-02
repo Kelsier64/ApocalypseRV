@@ -63,7 +63,7 @@ static func _walks(check: Callable) -> void:
 				var point := start.lerp(target, float(i) / steps)
 				var ground := field.surface(point.x, point.y)
 				# One step is a metre at most. Drifts lie at the door, not on the walk.
-				var step := RelayEarth.LANE_SLOPE * 1.5 if target == court else 0.4
+				var step := RelayEarth.LANE_SLOPE * 1.6 if target == court else 0.4
 				check.call(not is_finite(ground.water_height) and absf(ground.height - previous) < step, "Dry slope to the door that a person walks and the RV climbs")
 				previous = ground.height
 				if target != court or grounds.soil_weight(point) < 0.99: continue
@@ -118,7 +118,9 @@ static func _earth(check: Callable) -> void:
 			check.call(not is_finite(ground.water_height), "No river enters a station's yard")
 		hills += int(high - low > 4.0)
 		var lot: Rect2 = grounds.plan.footprint[0]
+		lot = lot.grow(RelayGrounds.FACADE) # To the face of the walls. Under the floors, sand lies lower.
 		for corner: Vector2 in [lot.position, lot.end, Vector2(lot.position.x, lot.end.y), Vector2(lot.end.x, lot.position.y)]:
+			if grounds.wall(corner) < 0.0: continue # Inside the mass next to it.
 			var p := grounds.world(corner)
 			check.call(field.height_at(p.x, p.y) >= region.grade - 0.01, "Walls never stand over a hole")
 		for road in field.locations.network(region.key).local:
@@ -474,13 +476,40 @@ static func _station(field: WorldField, plan: SitePlan, abandoned: bool, sand: b
 			if grounds.wall(at) < 20.0:
 				var spread := Vector2(at.x / float(grounds.plan.width), at.y / float(grounds.plan.depth))
 				sides[Vector2i(int(signf(spread.x)), 0) if absf(spread.x) > absf(spread.y) else Vector2i(0, int(signf(spread.y)))] = true
-	if sand: _buried(field, grounds, label, check)
+	if sand:
+		_buried(field, grounds, label, check)
+		_swept(field, grounds, label, check)
 	else: check.call(sides.size() >= 4, "Growth surrounds the building: " + label)
 	check.call((screen > 0) == abandoned, "Only a dead station's door is screened: " + label)
 	var raised := false
 	for vertex in RelayApron.prepare(grounds, abandoned).vertices:
 		if grounds.paving(Vector2(vertex.x, vertex.z)) < -0.2 and vertex.y > 0.05: raised = true
 	check.call(not raised, "Paving on the open ground lies flat: " + label)
+
+## The drawn and solid ground stays under the floors inside the walls, whatever lies outside.
+static func _swept(field: WorldField, grounds: RelayGrounds, label: String, check: Callable) -> void:
+	var level := grounds.site.building.origin.y
+	var highest := -INF
+	var probed := 0
+	for key in field.tiles.covering(grounds.site.bounds, field.profile):
+		var grid: TerrainGrid = ChunkGenerator.plan(field, key).grid
+		for volume: AABB in grounds.plan.volumes:
+			if volume.position.y > 0.01: continue
+			for x in range(ceili(volume.position.x) + 1, floori(volume.end.x), 2):
+				for z in range(ceili(volume.position.z) + 1, floori(volume.end.z), 2):
+					var at := grounds.world(Vector2(x, z))
+					if not grid.probe(at.x, at.y): continue
+					highest = maxf(highest, grid.height - level)
+					probed += 1
+		for drum: Vector3 in grounds.plan.rounds: # Each holds a round room.
+			var reach := StationLayout.inside(drum.z)
+			for x in range(-int(reach), int(reach) + 1, 2):
+				for z in range(-int(reach), int(reach) + 1, 2):
+					var at := grounds.world(Vector2(drum.x + x, drum.y + z))
+					if Vector2(x, z).length() > reach or not grid.probe(at.x, at.y): continue
+					highest = maxf(highest, grid.height - level)
+					probed += 1
+	check.call(probed > 100 and highest < StationLayout.LIFT, "Sand stays out of the rooms: %s (%.2f m)" % [label, highest])
 
 ## Sand banks against every wall but leaves the way in and the court drivable.
 static func _buried(field: WorldField, grounds: RelayGrounds, label: String, check: Callable) -> void:

@@ -1,5 +1,6 @@
 extends "res://tests/playgrounds/megashelter_playground.gd"
 ## Actual seeded relay site, production terrain, navigation and streaming.
+const Gallery := preload("support/gallery_capture.gd")
 ## --relay=N picks the Nth nearest Megashelter to the opening (0 = nearest).
 ## --mix=line,front,fence,grass,wreck picks the nearest from there on whose walk carries everything named.
 var site: Dictionary
@@ -9,6 +10,8 @@ var road_end := false
 const WALKS := {"Open grassland": 12, "Canyon": 1, "Marsh": 0, "Birch forest": 65, "Dense conifers": 88, "Burnt forest": 68}
 const WALK_WEATHER := {"Overcast": Vector3.ZERO, "Light fog": Vector3(0, 0, WorldWeather.FOG_LIGHT), "Clear": Vector3(1, 0, 0), "Light rain": Vector3(0, 1, 0)}
 const WALK_HOURS := {"Day": 14.0, "Dusk": 17.5, "Night": 22.0}
+## Stations whose floors stand in the world: the world seed and which relay from the opening.
+const TOWERS := {"Flak tower online": [42, 4], "Flak tower broken open": [42, 5], "Twin towers online": [42, 0], "Twin towers broken open": [20, 1], "Stepped blocks online": [26, 1], "Stepped blocks broken open": [25, 3], "Silos online": [1, 1], "Silos broken open": [14, 0], "Top-heavy block online": [2, 1], "Top-heavy block broken open": [33, 1]}
 var walk_scenario := ""
 
 func _enter_tree() -> void:
@@ -31,7 +34,10 @@ func _enter_tree() -> void:
 	if walk_scenario in WALKS:
 		world_seed = WALKS[walk_scenario]
 		road_end = true
-	profile.stream_radius = 2 if road_end else 1
+	if walk_scenario in TOWERS:
+		world_seed = TOWERS[walk_scenario][0]
+		relay = TOWERS[walk_scenario][1]
+	profile.stream_radius = 2 if road_end or walk_scenario in TOWERS else 1
 	var field := WorldField.new(world_seed, profile)
 	if walk_scenario in WALKS: site = field.locations.relay(field.regions.plan(field.regions.relay_key(Vector2i.ZERO))).spawn_data()
 	else: site = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", relay, 30)
@@ -76,6 +82,8 @@ func _ready() -> void:
 	clock.set_time(1, 14)
 	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT) if road_end and walk_scenario not in WALKS else Vector3.ZERO, true)
 	if walk_scenario in WALKS: _build_walk_controls()
+	if walk_scenario in TOWERS: _build_tower_controls()
+	if Gallery.active(): Gallery.prepare(get_window())
 	camera = Camera3D.new()
 	camera.far = 450
 	camera.fov = 68
@@ -102,12 +110,16 @@ func _ready() -> void:
 	layer.add_child(label)
 	label.text = "SCHEDULED MEGASHELTER / %s\nF2 exterior  F3 entrance  F4 walk  F9 capture  F10 parking" % site.id
 	play_ready = true
-	if road_end:
+	if walk_scenario in TOWERS: _lay_out_tools()
+	if road_end or walk_scenario in TOWERS:
 		label.hide()
 		(player.get("camera") as Camera3D).make_current()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else: _overview()
 	print("SCHEDULED_MEGASHELTER_READY ", site.id, " position=", site.building.origin)
+	if Gallery.active():
+		await _gallery_hall()
+		return
 	if "--capture" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2).timeout
 		if road_end:
@@ -156,6 +168,80 @@ func _build_walk_controls() -> void:
 	controls.choice("Time", PackedStringArray(WALK_HOURS.keys()), 0, func(index: int) -> void: clock.set_time(1, WALK_HOURS.values()[index]))
 	controls.toggle("Station powered", not $WorldGenerator.field.relay_abandoned(site.id), func(on: bool) -> void:
 		if is_instance_valid(building): building.set_online(on))
+
+## Everything for judging the floors of a station lives in the Esc menu.
+func _build_tower_controls() -> void:
+	clock.running = true
+	clock.wind.set_override(WorldWind.BREEZE)
+	var controls := PlaygroundControls.new()
+	add_child(controls)
+	controls.scenarios(TOWERS.keys(), walk_scenario)
+	controls.note("Walk in by the small door in the gate and climb. A flashlight and a battery lie before the gate; the battery restores a dead station. Monsters do not spawn on their own here.")
+	controls.section("Jump to")
+	controls.button("Front yard", _jump.bind("yard"))
+	controls.button("Dispatch room stairs", _jump.bind("stairs"))
+	controls.button("Top of the stairs", _jump.bind("top"))
+	controls.button("Bridge of twin towers", _jump.bind("bridge"))
+	controls.button("Roof terrace of stepped blocks", _jump.bind("terrace"))
+	controls.button("Top gallery of the empty silo", _jump.bind("silo"))
+	controls.button("Loading bay of a top-heavy block", _jump.bind("bay"))
+	controls.button("Steel door to the underground", _jump.bind("steel"))
+	controls.section("Test")
+	controls.button("Raker in the front yard", _spawn_raker)
+	controls.section("Conditions")
+	controls.choice("Weather", PackedStringArray(WALK_WEATHER.keys()), 0, func(index: int) -> void: clock.weather.set_weather(WALK_WEATHER.values()[index], true))
+	controls.choice("Time", PackedStringArray(WALK_HOURS.keys()), 0, func(index: int) -> void: clock.set_time(1, WALK_HOURS.values()[index]))
+	controls.readout("Now", func() -> String:
+		if not is_instance_valid(building) or building.floors == null: return "station not loaded"
+		var local: Vector3 = site.building.affine_inverse() * player.global_position
+		return "storey %d, %s, %d fps" % [floori(local.y / StationLayout.RISE) + 1, "indoors" if StationFloors.enclosing(player) != null else "outdoors", Engine.get_frames_per_second()])
+
+func _lay_out_tools() -> void:
+	var at := 0.0
+	for path in ["res://props/flashlight.tscn", "res://props/battery.tscn"]:
+		var item: Item = load(path).instantiate()
+		WorldEntities.get_container(self).add_child(item)
+		item.global_position = $Player.global_position + site.building.basis * Vector3(-1.0 - at, 0.3, -1.2)
+		at += 0.7
+
+func _jump(place: String) -> void:
+	if not is_instance_valid(building): return
+	var places := StationLayout.of(building.exterior_plan) # The ruined plan of a dead station.
+	var flight: Dictionary = places.stairs[0 if place == "stairs" else -1]
+	var middle := Rect2(flight.rect).get_center()
+	var at := Vector3(float(plan.access_point.x) + StationLayout.ENTRY_X, 0.5, float(plan.depth) * 0.5 + 8.0)
+	if place != "yard": at = Vector3(middle.x, (0 if place == "stairs" else places.exit_level) * StationLayout.RISE + 0.4, flight.rect.end.y - 1.5)
+	if place == "bridge":
+		if places.bridge.is_empty(): return
+		at = Vector3(-9.0, places.bridge.level * StationLayout.RISE + 0.4, places.bridge.z + 3.0)
+	if place == "terrace":
+		if not places.terrace.has("at"): return
+		at = places.terrace.at + Vector3(0, 0.3, -2.0)
+	if place == "silo":
+		if places.bin.is_empty(): return
+		var drum: Dictionary = places.drums[places.bin.drum]
+		at = Vector3(drum.at.x + (drum.inner - 1.3) * sqrt(0.5), places.bin.levels.max() * StationLayout.RISE + 0.4, drum.at.y + (drum.inner - 1.3) * sqrt(0.5))
+	if place == "bay":
+		if places.hoist.is_empty(): return
+		at = places.bay() + Vector3(0, 0.4, -3.0)
+	if place == "steel": at = building.get_node("ReturnPoint").position + Vector3.UP * 0.3
+	player.global_position = site.building * at
+	player.velocity = Vector3.ZERO
+
+## The shelter hall, from the corner beside the way in.
+func _gallery_hall() -> void:
+	while building.floors == null or building.floors.station == null: await get_tree().process_frame
+	label.hide()
+	var hall: PoiRoom = building.floors.rooms.filter(func(room: PoiRoom) -> bool: return str(room.room_id).begins_with("common_hall"))[0]
+	var half: Vector3 = hall.occupancy().size * 0.5
+	await Gallery.stand(player, hall.to_global(Vector3(half.x - 1.5, 0.2, half.z - 1.5)), hall.to_global(Vector3(-half.x * 0.4, 1.9, -half.z)), 75.0, 90)
+	await Gallery.finish(get_window())
+
+func _spawn_raker() -> void:
+	var raker: Node3D = load("res://enemies/raker.tscn").instantiate()
+	WorldEntities.get_container(self).add_child(raker)
+	raker.process_mode = Node.PROCESS_MODE_INHERIT
+	raker.global_position = site.building * Vector3(float(plan.access_point.x) + StationLayout.ENTRY_X, 0.5, float(plan.depth) * 0.5 + 16.0)
 
 func _walk_views() -> void:
 	var relay: SitePlan = site.plan

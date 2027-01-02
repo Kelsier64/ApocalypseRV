@@ -124,7 +124,7 @@ func _process(delta: float) -> void:
 		return
 	if is_instance_valid(ending): return
 	var dead: bool = crew[0].is_player_dead # The living come first, so nobody is left.
-	var abroad: Array[CharacterBody3D] = crew.filter(func(player: CharacterBody3D) -> bool: return indoors(player) == null)
+	var abroad: Array[CharacterBody3D] = crew.filter(func(player: CharacterBody3D) -> bool: return not inside(player))
 	_count_graces(delta, crew if abroad.is_empty() else abroad)
 	if stage == Stage.OFF:
 		stage = Stage.SIREN
@@ -234,7 +234,7 @@ func _mine() -> CharacterBody3D:
 
 func _inside_here() -> bool:
 	var mine := _mine()
-	return mine != null and indoors(mine) != null
+	return mine != null and inside(mine)
 
 
 ## A delivery or a corrected record calls everything off, also the round in the air.
@@ -555,7 +555,7 @@ func _sound_incoming() -> void:
 	var player := _mine()
 	if _hosting: _sound_height = _ground(target.x, target.y)[0]
 	if player == null or flight > _whistle or flight <= 0.0: return
-	if indoors(player) != null:
+	if inside(player):
 		_incoming.stop()
 		return
 	var height: float = _sound_height if _replica or _hosting else _ground(target.x, target.y)[0]
@@ -1021,6 +1021,11 @@ static func indoors(player: Node) -> PoiInstanceManager:
 	return player.get_viewport().get_parent() as PoiInstanceManager
 
 
+## Out of the strike's reach: in an interior, or in the intact rooms of a station that stands in the open world.
+static func inside(player: Node3D) -> bool:
+	return indoors(player) != null or StationFloors.enclosing(player) != null
+
+
 ## The player's place outdoors; inside a building, where they went in.
 static func position_of(player: Node3D) -> Vector3:
 	var manager := indoors(player)
@@ -1029,7 +1034,7 @@ static func position_of(player: Node3D) -> Vector3:
 
 ## In the open or in a vehicle, where the final round can reach the player.
 func exposed(player: CharacterBody3D) -> bool:
-	if indoors(player) != null: return false
+	if inside(player): return false
 	var head := player.global_position + Vector3.UP * 0.6
 	var query := PhysicsRayQueryParameters3D.create(head + Vector3.UP * COVER, head + Vector3.UP * 160.0, 1, _actors())
 	query.hit_from_inside = true
@@ -1039,7 +1044,7 @@ func exposed(player: CharacterBody3D) -> bool:
 
 ## The vehicle the player is in, or null.
 func _vehicle(player: CharacterBody3D) -> Chassis:
-	if indoors(player) != null: return null
+	if inside(player): return null
 	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if rv is Chassis and WorldEntities.same_world(rv, player) and _aboard(player, rv): return rv
 	return null

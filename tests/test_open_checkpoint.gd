@@ -143,15 +143,15 @@ func _opening(checkpoint: Node) -> bool:
 	if not check(player.get_active_item_name() == network.need(home.id).item, "Carry the driver's delivery"): return false
 	var doors := get_nodes_in_group("poi_entrances").filter(func(node): return node.get_meta("poi_id", "") == home.id)
 	if not check(doors.size() == 1, "The station entrance streams in at the parked RV"): return false
-	var manager := world.get_node("PoiInstances") as PoiInstanceManager
-	await manager.enter(player, doors[0], home.id, doors[0].get_meta("poi_seed"))
-	if not check(manager.interior != null and manager.active_id == home.id, "The opening ground floor is accessible"): return false
+	var floors := await _walk_in(home.id)
+	if not check(floors != null, "The opening station is open"): return false
 	check(await WAIT.until(self, func(): return player.health_bar.feed.order.text == OpeningRun.PARTS, 5000), "Leaving without the terminal moves on to the parts")
-	check(manager.interior.monster_spawn_chance(1.0) == 0.0 and get_nodes_in_group(Groups.MONSTERS).all(
-		func(actor): return not manager.interior.is_ancestor_of(actor)), "Even guaranteed enemies cannot spawn on the opening floor")
-	var room := manager.interior.station.room
-	var parts := _parts(manager.interior)
-	if not check(parts.size() == 2 + OpeningSupplies.cans(rv, RelayOpening.drive_length(field)), "All supplies on the first floor"): return false
+	check(get_nodes_in_group(Groups.MONSTERS).all(func(actor): return not world.is_ancestor_of(actor)), "No enemy waits in the opening station")
+	var room := floors.station.room
+	var wanted := 2 + OpeningSupplies.cans(rv, RelayOpening.drive_length(field))
+	if not check(await WAIT.until(self, func(): return _parts().size() == wanted, 10000), "All supplies on the first floor (%d of %d)" % [_parts().size(), wanted]): return false
+	var parts := _parts()
+	check(parts.values().all(func(item): return StationFloors.enclosing(item) == floors), "They lie in the station's rooms")
 	var kit: Item = parts.values().filter(func(item): return item.scene_file_path.ends_with("engine_repair_kit.tscn"))[0]
 	var kit_id := kit.persistent_id
 	for name in [ItemNames.BATTERY, ItemNames.GAS_CAN, kit.item_name]:
@@ -163,7 +163,7 @@ func _opening(checkpoint: Node) -> bool:
 		player.refresh_inventory()
 		await PORT.send(self, room, player)
 		await physics_frame
-		var returned := _parts(manager.interior)
+		var returned := _parts()
 		if not check(returned.has(id) and returned[id].capture_item_state() == state
 				and room.shipments.is_empty() and not network.completed(home.id), "The hatch returns the same " + name): return false
 		parts = returned
@@ -173,15 +173,15 @@ func _opening(checkpoint: Node) -> bool:
 	check(network.completed(home.id) and run.phase == "preparing", "Delivery counts before starting")
 	parts[kit_id].pickup(player)
 	parts.erase(kit_id)
-	await manager.leave()
-	await manager.enter(player, doors[0], home.id, doors[0].get_meta("poi_seed"))
-	var again := _parts(manager.interior)
+	await _walk_out(home)
+	await _walk_in(home.id)
+	var again := _parts()
 	check(again.size() == parts.size() and again.has_all(parts.keys()), "Re-entry preserves supplies")
 	for item: Item in again.values():
 		if item.item_name == ItemNames.BATTERY or item.item_name == ItemNames.GAS_CAN and not _has_can(player):
 			item.pickup(player)
 			parts.erase(item.persistent_id)
-	await manager.leave()
+	await _walk_out(home)
 	for phase in ["preparing", "started"]:
 		# The return marker can be across a tile boundary from the print bed.
 		await physics_frame
@@ -198,16 +198,15 @@ func _opening(checkpoint: Node) -> bool:
 		run.phase_changed.connect(func(value): changes.append(value))
 		if phase == "preparing":
 			player = world.get_node("Player")
-			manager = world.get_node("PoiInstances")
 			network = world.get_node("DispatchNetwork")
 			cab = rv.get_node("DispatchSpeaker")
 			check(not cab.powered and not cab.speaking(), "F9 does not replay the briefing")
 			if not check(await WAIT.until(self, func(): return network.completed(home.id), 10000), "F9 keeps the first delivery"): return false
-			var door: Node = get_nodes_in_group("poi_entrances").filter(func(node): return node.get_meta("poi_id", "") == home.id)[0]
-			await manager.enter(player, door, home.id, door.get_meta("poi_seed"))
-			var restored := _parts(manager.interior)
+			if not check(await _walk_in(home.id) != null, "F9 opens the station again"): return false
+			var restored := _parts()
 			check(restored.size() == parts.size() and restored.has_all(parts.keys()), "F9 preserves remaining fuel")
-			await manager.leave()
+			check(restored.values().all(func(item): return StationFloors.enclosing(item) != null), "F9 leaves it in the station's rooms")
+			await _walk_out(home)
 			if not await _repair(rv, player): return false
 			if not check(rv.remove_battery_to_player(player), "Disconnect the charged cell before ignition"): return false
 			await physics_frame
@@ -256,9 +255,24 @@ func _opening(checkpoint: Node) -> bool:
 		check(run.phase == "started" and clock.running and clock.weather_running, "Stopping never returns to preparation")
 	return true
 
-func _parts(inside: PoiInterior) -> Dictionary:
+## Into the hall of a station, once its rooms work.
+func _walk_in(id: String) -> StationFloors:
+	var open := func() -> Array: return get_nodes_in_group(&"station_floors").filter(func(floors: StationFloors) -> bool:
+		return world.is_ancestor_of(floors) and floors.instance_id == id and floors.station != null)
+	if not await WAIT.until(self, func() -> bool: return not open.call().is_empty(), 20000): return null
+	var floors: StationFloors = open.call()[0]
+	var hall := floors.rooms.filter(func(room: PoiRoom) -> bool: return str(room.room_id).begins_with("common_hall"))[0] as PoiRoom
+	world.get_node("Player").global_position = hall.to_global(Vector3(0, 0.1, 0))
+	for frame in 5: await physics_frame
+	return floors if StationFloors.enclosing(world.get_node("Player")) == floors else null
+
+func _walk_out(site: SitePlan) -> void:
+	world.get_node("Player").global_position = Vector3(site.door_court.x, site.building.origin.y + 0.8, site.door_court.y)
+	for frame in 5: await physics_frame
+
+func _parts() -> Dictionary:
 	var items := {}
-	for item in inside.entities.get_children():
+	for item in WorldEntities.get_container(world).get_children():
 		if item is Item and not item.is_queued_for_deletion() and ":opening:" in item.persistent_id:
 			items[item.persistent_id] = item
 	return items

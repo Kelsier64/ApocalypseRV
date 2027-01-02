@@ -8,7 +8,7 @@ const SIGN_ON := 1.6 ## Seconds the first fans run before the building names its
 const CALM := 1.15 ## Heartbeats per second, unhurt and near death.
 const FAILING := 2.4
 
-var inside: Node3D ## The PoiInterior.
+var inside: StationFloors
 var room: DispatchRoom
 var network: DispatchNetwork ## Null where a building is shown without a world.
 var id := ""
@@ -22,8 +22,8 @@ var _next := 0.0
 var _replica := false
 
 
-func setup(interior: Node3D, dispatch_room: DispatchRoom, world_network: DispatchNetwork) -> void:
-	inside = interior
+func setup(floors: StationFloors, dispatch_room: DispatchRoom, world_network: DispatchNetwork) -> void:
+	inside = floors
 	room = dispatch_room
 	network = world_network
 	_replica = Coop.guest()
@@ -247,7 +247,7 @@ func _woke() -> void:
 
 ## Rooms whose circuits still work, besides the dispatch room.
 func _working_rooms() -> Array:
-	var failed := MegashelterInteriorLighting.dark_room_ids(inside.layout, inside.profile)
+	var failed := inside.dark_rooms()
 	return inside.rooms.filter(func(module: PoiRoom) -> bool: return module != room.room and str(module.name) not in failed)
 
 

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Exercise real geometry and navigation without generating hundreds of terrain tiles.
-const Placement := preload("res://world/instances/interior_content_placement.gd")
-const Furniture := preload("res://world/instances/megashelter_room_furniture.gd")
+const Routes := preload("res://tests/support/station_routes.gd")
+const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
 var failed := false
 
 class Garage extends Node3D:
@@ -24,10 +24,12 @@ func run() -> void:
 	var van := preload("res://rv/new_rv.tscn").instantiate()
 	van.get_node("Chassis").freeze = true
 	van.get_node("Chassis").starter_kits = false
+	van.position.x = 500.0 # Clear of the stations, which stand at the origin.
 	arena.add_child(van)
-	var opening := OpeningRun.new()
-	opening.name = "Opening"
-	arena.add_child(opening)
+	var rv := van.get_node("Chassis") as Chassis
+	var start := Node.new() # A world without it stages something else, and has no repair to make.
+	start.name = "StartRun"
+	arena.add_child(start)
 	var network := DispatchNetwork.new()
 	network.name = "DispatchNetwork"
 	network.set_process(false)
@@ -36,18 +38,8 @@ func run() -> void:
 	for seed_value in [-63, -51, -32, -15, -1, 1, 2, 6, 7, 12, 17, 23, 33, 42, 51, 58]:
 		var field := WorldField.new(seed_value)
 		var home: SitePlan = field.opening.plan
-		opening.field = field
 		network._field = field
 		network.dispatch = RelayDirectory.dispatch(field, WorldField.DISPATCH)
-		var view := SubViewport.new()
-		view.own_world_3d = true
-		arena.add_child(view)
-		var inside := PoiInterior.new()
-		inside.network = network
-		inside.instance_id = home.id
-		inside.profile_id = &"megashelter"
-		inside.exterior_area = field.grounds(home).plan.floor_area
-		view.add_child(inside)
 		var label := "Seed %d " % seed_value
 		var walk := Node3D.new()
 		walk.set_meta("entity_domain", true)
@@ -59,22 +51,28 @@ func run() -> void:
 			and actors[0].position.distance_to(actors[1].position) < 1.0, label + "driver with one requested item")
 		if seed_value == 42: _pull_opening_dud(walk)
 		walk.queue_free()
-		if await inside.build(field.opening.seed):
-			var count := _check_rooms(inside, label)
+		var station := POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": field.opening.seed, "exterior_plan": field.grounds(home).plan}) as ModularMegashelter
+		station.set_meta("poi_id", home.id)
+		var routes := Routes.new()
+		arena.add_child(station)
+		routes.lay_yard(station)
+		for frame in 3: await physics_frame
+		if station.floors.station != null:
+			var count: int = await _check_rooms(station.floors, field, routes, label)
 			amounts[count] = true
 			var length := RelayOpening.drive_length(field)
-			var rv := opening.rv
 			var burn := (rv.fuel_idle_burn_per_second + rv.fuel_drive_burn_per_second) * rv.get_engine().definition().fuel_multiplier
 			var fuel := count * rv.fuel_per_gas_can
 			var endurance := maxf(0, fuel - rv.energy.fuel_reserve) / (burn + rv.energy.fuel_consumption_per_second)
 			endurance += minf(rv.energy.fuel_reserve, fuel) / burn
 			check(endurance * OpeningSupplies.CRUISE >= length * OpeningSupplies.MARGIN, label + "fuel covers even continuous charging")
 			print("SUPPLIES seed=%d route=%.1f cans=%d" % [seed_value, length, count])
-		else: check(false, label + "ground floor builds")
-		view.queue_free()
-		await process_frame
+		else: check(false, label + "the station opens")
+		station.free()
+		for frame in 4: await physics_frame
 	check(amounts.size() > 1, "The route changes the fuel load")
-	_steps_together(arena, opening)
+	start.free()
+	_steps_together(arena)
 	arena.queue_free()
 	await process_frame
 	await _garage()
@@ -90,7 +88,9 @@ func _mate(parent: Node, at: Vector3, local := false) -> CharacterBody3D:
 	return person
 
 ## Any player finishes a step; the orders stay on this screen.
-func _steps_together(arena: Node3D, opening: OpeningRun) -> void:
+func _steps_together(arena: Node3D) -> void:
+	var opening := OpeningRun.new()
+	arena.add_child(opening)
 	var run := StartRun.new()
 	arena.add_child(run)
 	opening.run = run
@@ -148,43 +148,58 @@ func _pull_opening_dud(walk: Node3D) -> void:
 	check(held != null and held.scene_file_path == OilBarrel.STRIKE_DUD_SCENE and dud.is_queued_for_deletion(),
 		"The guaranteed opening dud can be pulled straight into the player's hands")
 
-func _check_rooms(inside: PoiInterior, label: String) -> int:
-	var placement := Placement.new(inside, RandomNumberGenerator.new())
+## The supplies as the tile lays them out, on foot from the front yard.
+func _check_rooms(floors: StationFloors, field: WorldField, routes: Routes, label: String) -> int:
+	routes.bake()
+	check(await routes.ready(self), label + "the navigation is ready")
+	var space := root.get_world_3d().direct_space_state
 	var cells := 0
 	var kits := 0
 	var fuel := 0
-	for item in inside.entities.get_children():
-		if not item is Item or ":opening:" not in item.persistent_id: continue
-		var at: Vector3 = item.global_position
-		var index := inside.rooms.find_custom(func(room): return room.occupancy().has_point(room.to_local(at)))
-		check(index >= 0, label + "supply stands inside a room")
+	for record in floors.loot(field):
+		if ":opening:" not in record.id: continue
+		var item := ChunkGenerator._lay_out(record, floors.entities)
+		item.freeze = true
+		check(item.persistent_id == record.id, label + "supply keeps its own name")
+		var at := item.global_position
+		var index := floors.places.rooms.find_custom(func(data: Dictionary) -> bool: return data.level == 0 and data.rect.has_point(Vector2i(floori(at.x), floori(at.z))))
+		check(index >= 0, label + "supply stands in a room on the ground floor")
 		if index < 0: continue
-		var room := inside.rooms[index]
-		var local := room.to_local(at)
-		var approach := at
-		approach.y = room.global_position.y
+		var room := floors.rooms[index]
+		var bounds := item.get_placement_bounds()
+		var taken := PhysicsShapeQueryParameters3D.new()
+		taken.shape = BoxShape3D.new()
+		taken.shape.size = bounds.size - Vector3.ONE * 0.04
+		taken.transform = item.global_transform * Transform3D(Basis.IDENTITY, bounds.get_center() + Vector3.UP * 0.03)
+		taken.exclude = [item.get_rid()]
+		var hits := space.intersect_shape(taken, 4).map(func(hit: Dictionary) -> String: return str(floors.get_path_to(hit.collider)))
+		check(hits.is_empty(), label + "%s stands clear: %s" % [item.item_name, hits])
+		var approach := Vector3(at.x, room.global_position.y + 0.1, at.z)
+		var reach := 1.0
 		var props := room.get_node("Furnishings").get_children()
 		match item.item_name:
 			ItemNames.BATTERY:
 				cells += 1
-				var dispatch := inside.station.room
+				var dispatch := floors.station.room
 				check(room == dispatch.room and item.battery.charge == item.battery.capacity and item.condition > 0,
 					label + "full working cell by the machine")
 				for device in [dispatch.port, dispatch.device, dispatch.door]:
 					check(at.distance_to(device.global_position) > 1.5, label + "clear of port, terminal and door")
 			ItemNames.GAS_CAN:
 				fuel += 1
-				check(str(room.room_id).begins_with("services") and props.any(func(prop):
+				reach = 2.0 # The cans stand in rows before the machine.
+				check(room.function_id == "services" and props.any(func(prop: Node3D) -> bool:
 					return prop.scene_file_path == Furniture.GENERATOR.resource_path and prop.global_position.distance_to(at) < 5.0),
 					label + "fuel by the generator")
 			_:
 				kits += 1
-				check(item.item_name == RecipeCatalog.find("engine_repair_kit").display_name and str(room.room_id).begins_with("storage")
-					and local.y > 0.8 and props.any(func(prop):
-						return prop.scene_file_path == Furniture.SHELF.resource_path and prop.to_local(at).slide(Vector3.UP).length() < 0.6),
+				check(item.item_name == RecipeCatalog.find("engine_repair_kit").display_name and room.function_id in ["storage", "services"]
+					and at.y > 0.8 and props.any(func(prop: Node3D) -> bool:
+						return prop.scene_file_path == Furniture.SHELF.resource_path and prop.to_local(at).slide(Vector3.UP).length() < 1.2),
 					label + "kit on an open shelf")
 				approach += item.global_basis.z * 0.9
-		check(placement.can_approach(approach, 0.85), label + "walk from entrance to " + item.item_name)
+		check(routes.short_of(approach) < reach, label + "walk from the yard to %s ends %.1f m away" % [item.item_name, routes.short_of(approach)])
 		check(not room.get_meta("megashelter_dark", false), label + "no flashlight required")
+		item.free()
 	check(cells == 1 and kits == 1 and fuel > 0, label + "all three supplies")
 	return fuel

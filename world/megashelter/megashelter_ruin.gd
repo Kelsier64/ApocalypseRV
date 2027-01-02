@@ -34,6 +34,7 @@ func _init(target: Dictionary) -> void:
 	var heavy := rng.randf() < HEAVY
 	plan.ruin = {"heavy": heavy, "bites": _bites, "heaps": [] as Array[Dictionary], "scree": [] as Array[Dictionary], "lost": {}}
 	match MegashelterPlan.FAMILIES[plan.family]:
+		&"stepped": _stepped(heavy)
 		&"silo": _silo(heavy)
 		&"flak": _flak(heavy)
 		&"topheavy": _topheavy(heavy)
@@ -43,10 +44,14 @@ func _init(target: Dictionary) -> void:
 		if module.kind == "roof_plant" and reach(_bites, MegashelterPlan.module_bounds(module)) < 1.0: plan.ruin.lost[module.id] = true
 
 ## Negative where material is missing; matches megashelter_bite.gdshaderinc.
+const WHOLE := -1000.0 ## The floor of a bite that stops at none.
+const TALL := 15.0 ## In a taller bite the next storey up would count as part of its floor.
+
 static func distance(bites: Array[Dictionary], p: Vector3, phase := 0.0) -> float:
 	var nearest := 1000.0
-	for bite in bites: nearest = minf(nearest, ((p - bite.at) / bite.size).length())
-	return nearest - 1.0 + 0.2 * fracture(p + Vector3.ONE * phase * 7.3)
+	var rough := 0.2 * fracture(p + Vector3.ONE * phase * 7.3)
+	for bite in bites: nearest = minf(nearest, maxf(((p - bite.at) / bite.size).length() - 1.0 + rough, (bite.get("floor", WHOLE) - p.y) / minf(bite.size.y, TALL)))
+	return nearest
 
 static func fracture(p: Vector3) -> float:
 	return 0.5 * _wave(p.dot(Vector3(0.071, 0.043, 0.037)) + 0.3) + 0.3 * _wave(p.dot(Vector3(-0.13, 0.11, 0.17)) + 0.1) \
@@ -70,27 +75,40 @@ static func swallows(bites: Array[Dictionary], box: AABB) -> bool:
 
 # --- Where each silhouette breaks -------------------------------------------
 
-func _silo(heavy: bool) -> void:
-	# A front drum bursts, away from the entrance block that covers the middle ones.
-	var front: Array[Dictionary] = []
-	for drum in drums(plan):
-		if absf(drum.at.x) > 6.0: front.append(drum)
-	front.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at.y > b.at.y + 0.1 or (absf(a.at.y - b.at.y) < 0.1 and absf(a.at.x) > absf(b.at.x)))
-	front = front.slice(0, 2) if front.size() > 1 else front
-	if front.size() > 1 and rng.randf() < 0.5: front.reverse()
-	for drum in front:
-		var side := signf(drum.at.x)
-		var r: float = drum.radius
-		var h: float = drum.height
-		var at := Vector3(drum.at.x + side * r * 0.12, h * rng.randf_range(0.68, 0.76), drum.at.y + r * 0.85)
-		if not _bite(at, Vector3(r * 0.92, h * 0.38, r) if heavy else Vector3(r * 0.62, h * 0.2, r * 0.8), heavy, true): continue
-		if not heavy: return
-		# Another one loses its top.
-		for other in drums(plan):
-			if other == drum or Vector2(other.at.x, other.at.y).distance_to(Vector2(drum.at.x, drum.at.y)) < r * 1.5: continue
-			var away := signf(other.at.x) if absf(other.at.x) > 1.0 else -side
-			if _bite(Vector3(other.at.x + away * r * 0.4, other.height + 1.0, other.at.y + 2.0), Vector3(r * 1.15, 9, r * 1.1), false): return
+func _stepped(heavy: bool) -> void:
+	# The front block loses the corner away from the door, low enough to see from the yard.
+	var block: AABB = plan.volumes[0]
+	var side := signf(block.get_center().x - plan.access_point.x)
+	var corner := Vector3(block.end.x if side > 0.0 else block.position.x, block.end.y, block.end.z)
+	if not heavy: # Below the roof: whoever fell into it there would not get out.
+		_bite(corner - Vector3(0, 9.5, 0), Vector3(8, 6.5, 8), false, true)
 		return
+	if not _bite(corner + Vector3(side * 0.5, -5, -0.5), Vector3(13, 13.5, 13), true, true): return
+	if rng.randf() > 0.8: return
+	for fallen in _corners([plan.volumes[1]]):
+		if _bite(fallen.at - Vector3(0, 2, 0), Vector3(8, 9, 8), false): return
+
+func _silo(heavy: bool) -> void:
+	# A front drum beside the entrance block bursts, over the storeys it shares with the block.
+	var block: AABB = plan.volumes[0]
+	var all := drums(plan)
+	var front: Array[int] = []
+	for index in all.size():
+		if absf(absf(all[index].at.x - block.get_center().x) - MegashelterFamilies.SILO_BLOCK + 1.0 - StationLayout.inside(all[index].radius)) < 0.1 and all[index].at.y > block.get_center().z - 4.0: front.append(index)
+	var chosen := front[rng.randi_range(0, front.size() - 1)]
+	var drum := all[chosen]
+	var r: float = drum.radius
+	var out := signf(drum.at.x - block.get_center().x)
+	if heavy:
+		var at := Vector3(drum.at.x + out * r * 0.1, block.end.y - 8.5, drum.at.y + r * 0.85)
+		if _bite(at, Vector3(r * 0.95, 9.0, r * 1.05), true, true): plan.ruin.burst = chosen
+	else:
+		_bite(Vector3(drum.at.x + out * r * 0.5, drum.height - 1.0, drum.at.y + r * 0.6), Vector3(r * 0.75, 7.0, r * 0.75), false, true)
+		return
+	# Another one loses its top.
+	for other in all:
+		if other == drum or Vector2(other.at.x, other.at.y).distance_to(Vector2(drum.at.x, drum.at.y)) < r * 1.5: continue
+		if _bite(Vector3(other.at.x + signf(other.at.x - block.get_center().x) * r * 0.4, other.height + 1.0, other.at.y + 2.0), Vector3(r * 1.15, 9, r * 1.1), false): return
 
 func _flak(heavy: bool) -> void:
 	# One of the two front nests shears off with its corner of the deck.
@@ -109,28 +127,25 @@ func _flak(heavy: bool) -> void:
 		return
 
 func _topheavy(heavy: bool) -> void:
-	# A corner of the block hangs over nothing and comes down.
-	var head: AABB = plan.volumes[1]
-	var low := head.position.y
-	for volume: AABB in plan.volumes:
-		if volume.position.y > 0.01:
-			low = minf(low, volume.position.y)
-			if volume.end.y > head.end.y: head = volume
+	# A front corner of the block hangs over nothing and comes down, on its lowest storeys,
+	# which show best from the yard. The last mass up there is the stair house.
+	var raised: Array = plan.volumes.filter(func(volume: AABB) -> bool: return volume.position.y > 0.01)
+	var low: float = raised[0].position.y
+	var head: AABB = raised[1] if raised.size() > 2 else raised[0] # The second of inverted steps reaches out over the first.
 	var sides: Array[float] = [1.0, -1.0]
 	if rng.randf() < 0.5: sides.reverse()
 	# Never the end that rests on leaning legs.
 	for module: Dictionary in plan.modules:
 		if module.kind == "strut": sides = [-signf(MegashelterPlan.module_bounds(module).get_center().x)]
-	var tall := head.end.y - low
 	for side in sides:
 		var corner := Vector3(head.end.x if side > 0.0 else head.position.x, 0, head.end.z)
-		if heavy and _bite(corner + Vector3(0, low + tall * rng.randf_range(0.38, 0.62), 0), Vector3(16, tall * 0.62, 16), true, true): return
-		if not heavy and _bite(corner + Vector3(side * 2.0, maxf(low, head.position.y) + 3.0, 2), Vector3(10, 10, 10), false, true): return
+		if heavy and _bite(corner + Vector3(0, low + 8.0, 0), Vector3(16, 12, 16), true, true): return
+		if not heavy and _bite(corner + Vector3(side * 2.0, head.position.y + 3.0, 2), Vector3(10, 10, 10), false, true): return
 
 func _twin(heavy: bool) -> void:
 	var bridges: Array[AABB] = []
 	for volume: AABB in plan.volumes:
-		if volume.position.y > 0.01: bridges.append(volume)
+		if volume.position.y > 0.01 and volume.position.x == -12.0: bridges.append(volume)
 	var bridge := bridges[rng.randi_range(0, bridges.size() - 1)]
 	_bite(bridge.get_center() + Vector3(rng.randf_range(-2.5, 2.5), 0, 0), Vector3(6.6 if heavy else 5.4, bridge.size.y * 0.5 + 5.5, 14), false)
 	# The bridge hangs far back, so the tower without the mast loses its outer
@@ -219,7 +234,7 @@ func _lies(at: Vector2, wide: float) -> bool:
 	var front := float(plan.depth) * 0.5
 	var court := Vector2(plan.access_point.x, front + RelayGrounds.COURT + 4.0)
 	return absf(at.x) + reach_out < 41.0 and at.y + reach_out < 41.0 and at.y - reach_out > -33.0 \
-		and at.distance_to(court) - reach_out > RelayGrounds.COURT + 1.5 and absf(at.x - plan.access_point.x) - reach_out > 7.5
+		and at.distance_to(court) - reach_out > RelayGrounds.COURT + 2.5 and absf(at.x - plan.access_point.x) - reach_out > 7.5
 
 ## Stepped boxes about the upright axis, which the RV, people and navigation all read.
 func _heap(at: Vector2, wide: float, tiers: int) -> void:

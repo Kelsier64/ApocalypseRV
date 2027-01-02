@@ -13,6 +13,7 @@ const DRIVE := 8.0
 const REACH := SitePlanner.MAX_WALK + RegionPlanner.RELAY_RADIUS
 const YARD_REACH := 150.0
 ## Facade cassettes, piers and ground equipment project this far off the mass.
+const SUNK := 3.0 ## Sand inside the walls lies at most this far under the floor.
 const FACADE := 2.4
 ## Clear strip in front of the door, spanning the portal.
 const PORTAL := Vector2(14.0, 16.0)
@@ -201,7 +202,33 @@ func drift(at: Vector2, abandoned: bool) -> float:
 		# Banked over the right half of the door, clear of PATH_RIGHT.
 		var bank := (at - door - Vector2(6.0, 5.5)) / Vector2(4.0, 5.0)
 		height += 1.3 * (1.0 - smoothstep(0.0, 1.0, bank.length()))
-	return height
+	# The lattice of the terrain is coarse, so the sand falls below the floors inside the walls.
+	return maxf(height * minf((_within(at, beside + FACADE) - 0.8) / 1.0, 1.0), -SUNK)
+
+## Metres outside the walls, or minus the way out through all of them: masses that
+## touch make one room inside.
+func _within(at: Vector2, outside: float) -> float:
+	if outside > 0.0: return outside
+	var least := INF
+	for way: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+		var p := at
+		for hop in 12:
+			var next := p
+			for rect in _walls:
+				if not rect.has_point(p): continue
+				var far := rect.end if way.x + way.y > 0.0 else rect.position
+				var edge := Vector2(far.x if way.x != 0.0 else p.x, far.y if way.y != 0.0 else p.y)
+				if edge.distance_to(at) > next.distance_to(at): next = edge
+			for body in _rounds:
+				var off := p - Vector2(body.x, body.y)
+				if off.length() >= body.z: continue
+				var along := off.dot(way)
+				var edge := p + way * (sqrt(along * along - off.length_squared() + body.z * body.z) - along)
+				if edge.distance_to(at) > next.distance_to(at): next = edge
+			if next == p: break
+			p = next + way * 0.01
+		least = minf(least, p.distance_to(at))
+	return -least
 
 static func _outside(rect: Rect2, at: Vector2) -> float:
 	var delta := (at - rect.get_center()).abs() - rect.size * 0.5

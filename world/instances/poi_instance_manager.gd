@@ -88,17 +88,19 @@ func enter(player: Node3D, building: Node3D, id: String, seed_value: int) -> voi
 	_return_transform = return_point.global_transform
 	# Face away from the building on return, with a clear area in front.
 	_return_transform.basis = building.global_basis * Basis(Vector3.UP, PI)
+	var profile: StringName = building.get_meta("poi_interior_profile", &"bunker")
+	if building is ModularMegashelter:
+		# The floors stand in this world; the entrance is the door to the stairs below them.
+		id += ":stairs"
+		seed_value = ("megashelter-link:v1:%d:megashelter_stairwell" % seed_value).sha256_text().substr(0, 15).hex_to_int()
+		_return_transform.basis = return_point.global_basis
 	active_id = id
 	_route_stack.clear()
 	active_title = str(building.get_meta("poi_title", "MAINTENANCE"))
 	_status.text = "Preparing %s..." % active_title if show_transition_progress else ""
 	await get_tree().process_frame
 	if not _valid_operation(token): return
-	var profile: StringName = building.get_meta("poi_interior_profile", &"bunker")
-	var area := 1000.0
-	if profile == &"megashelter" and building is ModularMegashelter:
-		area = building.exterior_plan.get("floor_area", 0.0)
-	await _load_interior(profile, seed_value, token, null, area)
+	await _load_interior(profile, seed_value, token)
 	if token == operation and state == State.INDOOR:
 		get_node("/root/Sfx").accent(&"enter", _player)
 
@@ -128,10 +130,6 @@ func enter_link(destination: StringName) -> void:
 			seed_key = "megashelter-link:v1:%d:%s" % [parent_seed, destination]
 		else:
 			seed_key = "bunker-link:v1:%d:%s" % [parent_seed, destination]
-	elif destination == &"megashelter_stairwell":
-		child_id = active_id + ":stairs"
-		title = "STAIRWELL"
-		seed_key = "megashelter-link:v1:%d:%s" % [parent_seed, destination]
 	elif destination == &"bunker_stairwell":
 		child_id = active_id + ":liminal-stairs"
 		title = "STAIRWELL"
@@ -141,7 +139,7 @@ func enter_link(destination: StringName) -> void:
 	if not _player.enter_ui_mode(true): return
 	var seed_value := seed_key.sha256_text().substr(0, 15).hex_to_int()
 	var parent := {"id": active_id, "profile": interior.profile_id, "seed": parent_seed,
-		"area": interior.exterior_area, "title": active_title, "return": interior.link_return_transforms[destination]}
+		"title": active_title, "return": interior.link_return_transforms[destination]}
 	await _switch_interior(child_id, destination, seed_value, title)
 	if state == State.INDOOR and active_id == child_id: _route_stack.append(parent)
 
@@ -150,7 +148,7 @@ func _stair_child_id(stair_id: String, profile: StringName, destination: StringN
 		return stair_id.trim_suffix(":stairs") + ":bunker"
 	return stair_id + str(InteriorProfiles.STAIR_DESTINATIONS[destination].suffix)
 
-func _switch_interior(id: String, profile: StringName, seed_value: int, title: String, at: Variant = null, area := 1000.0) -> void:
+func _switch_interior(id: String, profile: StringName, seed_value: int, title: String, at: Variant = null) -> void:
 	busy = true
 	state = State.LEAVING
 	operation += 1
@@ -173,9 +171,9 @@ func _switch_interior(id: String, profile: StringName, seed_value: int, title: S
 	active_id = id
 	active_title = title
 	state = State.ENTERING
-	await _load_interior(profile, seed_value, token, at, area)
+	await _load_interior(profile, seed_value, token, at)
 
-func _load_interior(profile: StringName, seed_value: int, token: int, at: Variant = null, area := 1000.0) -> void:
+func _load_interior(profile: StringName, seed_value: int, token: int, at: Variant = null) -> void:
 	if not POIConfig.supported_interior(profile):
 		cancel_transition("Unsupported interior profile")
 		return
@@ -189,7 +187,6 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	interior = interior_factory.call() if interior_factory.is_valid() else PoiInterior.new()
 	interior.instance_id = active_id
 	interior.profile_id = profile
-	interior.exterior_area = area
 	interior.network = DispatchNetwork.find(get_parent())
 	viewport.add_child(interior)
 	var build_result := {"done": false, "ok": false}
@@ -219,7 +216,6 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 	var entry_count: int = _entry_counts.get(active_id, 0) + 1
 	_entry_counts[active_id] = entry_count
 	interior.bind_player(_player as CharacterBody3D, generator.field if generator != null else null, seed_value, entry_count)
-	if interior.station != null and interior.network != null: interior.network.arrive(interior.station.id)
 	_status.text = ""
 	print("POI ENTER: ", active_id, " rooms=", interior.rooms.size())
 
@@ -239,7 +235,7 @@ func leave() -> void:
 		return
 	if not _route_stack.is_empty():
 		var parent: Dictionary = _route_stack.back()
-		await _switch_interior(parent.id, parent.profile, parent.seed, parent.title, parent.return, parent.area)
+		await _switch_interior(parent.id, parent.profile, parent.seed, parent.title, parent.return)
 		if state == State.INDOOR and active_id == parent.id: _route_stack.pop_back()
 		return
 	busy = true
@@ -371,7 +367,6 @@ func _commit_interior_snapshot() -> void:
 	# An entering build can be incomplete; keep its previous saved manifest.
 	if active_id.is_empty() or not is_instance_valid(interior) or not is_instance_valid(interior.entities) or interior.layout.is_empty():
 		return
-	if interior.station != null: interior.station.leave_goods()
 	saved_instances[active_id] = interior.snapshot()
 
 func _clear_interior_view() -> void:

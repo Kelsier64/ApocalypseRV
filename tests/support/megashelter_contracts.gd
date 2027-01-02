@@ -3,7 +3,6 @@ extends RefCounted
 ## test_open_sites.
 const PLAN = preload("res://world/megashelter/megashelter_plan.gd")
 const KIT = preload("res://world/megashelter/megashelter_kit.gd")
-const ROOM = preload("res://world/megashelter/megashelter_room.gd")
 const WAIT = preload("res://tests/support/test_wait.gd")
 const NAV_SURFACE = preload("res://tests/support/nav_surface_probe.gd")
 
@@ -68,7 +67,7 @@ static func _check_plan(plan: Dictionary, seed_value: int, check: Callable) -> v
 		if plan.family == PLAN.FAMILIES.find(&"flak") and plan.modules.any(func(module: Dictionary) -> bool: return module.kind == "polygon" and absf(module.transform.origin.y + module.size.y - volume.position.y) < 0.01): contact = true
 		supported = supported and contact
 	check.call(enclosed and supported and non_overlapping, label + "closed structural masses meet without overlap, fully support upper footprints and retain complete collision")
-	if stepped: check.call(_connected_ground_footprint(plan.volumes), label + "structural wings form one connected footprint through shared faces")
+	if stepped: check.call(_connected_ground_footprint(_grounded(plan.volumes)), label + "structural wings form one connected footprint through shared faces")
 	if stepped: check.call(footprint_area < float(plan.width * plan.depth) - 0.01, label + "the footprint leaves genuine exterior space instead of filling one rectangular slab")
 	var unique: Dictionary = {}
 	var modules_valid := true
@@ -139,7 +138,7 @@ static func _check_doors(plan: Dictionary, label: String, check: Callable) -> vo
 		if bounds.position.x >= closing.position.x - 0.01 and bounds.end.x <= closing.end.x + 0.01 and bounds.end.y <= closing.end.y + 0.02:
 			behind = behind and bounds.end.z <= closing.end.z + 0.001
 	check.call(behind, label + "doors and their fittings stay behind the portal's closing collider")
-	check.call(openings.size() == 1 and openings[0].end.x < RelayGrounds.PATH_RIGHT and signf(openings[0].end.x) == signf(ROOM.PEDESTRIAN_DOOR_X), label + "one pedestrian door stands on the open side, matching the reception inside")
+	check.call(openings.size() == 1 and openings[0].end.x < RelayGrounds.PATH_RIGHT and signf(openings[0].end.x) == signf(StationLayout.ENTRY_X), label + "one pedestrian door stands on the open side, before the way into the hall")
 	# A leaf swung on its hinge gets deeper and narrower than the shut one.
 	var shut := openings.size() == 1 and leaves.any(func(leaf: AABB) -> bool:
 		return leaf.size.z < 0.15 and leaf.size.x > openings[0].size.x * 0.85 and leaf.size.y > openings[0].size.y * 0.9 and leaf.position.z > openings[0].end.z and absf(leaf.get_center().x - openings[0].get_center().x) < 0.05)
@@ -476,7 +475,7 @@ static func _check_seed_diversity(check: Callable) -> void:
 	var combinations: Dictionary = {}
 	for seed_value in range(128):
 		var plan: Dictionary = PLAN.generate(seed_value,profile,0)
-		silhouettes[_footprint_signature(plan.volumes)] = true
+		silhouettes[_footprint_signature(_grounded(plan.volumes))] = true
 		counts[plan.growth_steps.size()] = true
 		combinations[Vector2i(plan.structure,plan.style)] = true
 		_check_growth_trace(plan,check)
@@ -503,7 +502,7 @@ static func _check_growth_trace(plan: Dictionary,check: Callable) -> void:
 			valid = valid and ((contact_x >= 2 and (rect.end.y == parent.position.y or rect.position.y == parent.end.y)) or (contact_z >= 2 and (rect.end.x == parent.position.x or rect.position.x == parent.end.x)))
 		for earlier in range(index): valid = valid and not rect.intersects(steps[earlier].rect)
 	var actual_area := 0.0
-	for volume: AABB in plan.volumes: actual_area += volume.size.x*volume.size.z
+	for volume: AABB in _grounded(plan.volumes): actual_area += volume.size.x*volume.size.z
 	check.call(valid and is_equal_approx(expected_area,actual_area),"Each growth module attaches by a full face to an earlier parent and contributes real occupied area")
 	var approach := AABB(plan.access_point+Vector3(-1,0,-1),Vector3(2,3,2))
 	for box: AABB in plan.collision_boxes: valid = valid and not approach.intersects(box)
@@ -542,12 +541,12 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 		if collision != null: collision.free()
 		return
 	check.call(definition.validate_scene(visual).is_empty() and definition.validate_scene(collision).is_empty(), "Both megashelter build modes satisfy the POI scene contract")
-	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
-	check.call(_collision_snapshot(visual) == _collision_snapshot(collision) and _collision_snapshot(visual).size() == plan.collision_boxes.size() + plan.turned_boxes.size(), "Owner and neighbour consume identical complete collision plans")
+	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter_stairwell" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
+	# A station is hollow: its colliders come from the layout of its rooms.
+	var places := StationLayout.of(plan)
 	var expected: Array = []
-	for box: AABB in plan.collision_boxes:
-		expected.append([Transform3D(Basis.IDENTITY, box.get_center()), box.size, false, true])
-	for turned: Dictionary in plan.turned_boxes: expected.append([turned.transform, turned.size, false, true])
+	for solid in places.solids: expected.append([solid.pose, solid.size, false, true] if solid.has("size") else [Transform3D.IDENTITY, solid.points, false, true])
+	check.call(_collision_snapshot(visual) == _collision_snapshot(collision) and _collision_snapshot(visual).size() == expected.size(), "Owner and neighbour consume identical complete collision plans")
 	check.call(_collision_snapshot(visual) == expected, "Megashelter physical boxes exactly match their declared plan")
 	check.call(visual.get_meta("navigation_solid_geometry", false) and collision.get_meta("navigation_solid_geometry", false), "Both megashelter factory modes declare closed solid navigation geometry")
 	_check_appearance_metadata(plan, visual, check)
@@ -562,9 +561,8 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 		bounds_ok = bounds_ok and (plan.building_bounds as AABB).grow(0.02).encloses(_local_pose(visual, mesh) * mesh.get_aabb())
 	for mesh: MeshInstance3D in visual.get_node("Furnishings").find_children("*", "MeshInstance3D", true, false):
 		bounds_ok = bounds_ok and (plan.site_bounds as AABB).grow(0.02).encloses(_local_pose(visual, mesh) * mesh.get_aabb())
-	for shape: CollisionShape3D in visual.find_children("*", "CollisionShape3D", true, false):
-		if shape.get_parent() is PoiEntrance: continue
-		shapes_solid = shapes_solid and shape.shape is BoxShape3D and not shape.disabled and shape.get_meta("navigation_solid", false)
+	for shape: CollisionShape3D in visual.get_node("Collision").get_children():
+		shapes_solid = shapes_solid and (shape.shape is BoxShape3D or shape.shape is ConvexPolygonShape3D) and not shape.disabled and shape.get_meta("navigation_solid", false)
 	check.call(bounds_ok and shapes_solid, "Megashelter rendered extents are enclosed and every static box excludes interior navigation")
 	check.call(visual.get_node("LootSpawns").get_child_count() == 0 and visual.find_children("*", "PoiEntrance", true, false).size() == 1 and visual.get_node_or_null("Entrance") is PoiEntrance and visual.get_node_or_null("ReturnPoint") is Marker3D and collision.get_node_or_null("Entrance") is PoiEntrance and collision.get_node_or_null("ReturnPoint") is Marker3D and visual.find_children("*", "PoiLootPoint", true, false).is_empty() and visual.find_children("*", "CharacterBody3D", true, false).is_empty(), "Megashelter exterior has one transition entrance and return marker without outdoor loot or actors")
 	var before := _collision_snapshot(visual)
@@ -614,10 +612,8 @@ static func _site(plan: Dictionary) -> Dictionary:
 
 static func _collision_snapshot(building: Node3D) -> Array:
 	var result: Array = []
-	for shape: CollisionShape3D in building.find_children("*", "CollisionShape3D", true, false):
-		if shape.get_parent() is PoiEntrance: continue
-		if shape.shape is BoxShape3D:
-			result.append([_local_pose(building, shape), shape.shape.size, shape.disabled, shape.get_meta("navigation_solid", false)])
+	for shape: CollisionShape3D in building.get_node("Collision").get_children():
+		result.append([_local_pose(building, shape), shape.shape.size if shape.shape is BoxShape3D else shape.shape.points, shape.disabled, shape.get_meta("navigation_solid", false)])
 	return result
 
 static func _visual_snapshot(building: Node3D) -> Array:
@@ -645,6 +641,10 @@ static func _local_pose(building: Node3D, child: Node3D) -> Transform3D:
 
 static func _contains_xz(a: AABB, b: AABB) -> bool:
 	return a.position.x <= b.position.x + 0.01 and a.end.x >= b.end.x - 0.01 and a.position.z <= b.position.z + 0.01 and a.end.z >= b.end.z - 0.01
+
+## Without the stair house on the roof.
+static func _grounded(volumes: Array) -> Array:
+	return volumes.filter(func(volume: AABB) -> bool: return volume.position.y < 0.01)
 
 static func _connected_ground_footprint(volumes: Array) -> bool:
 	if volumes.is_empty(): return false

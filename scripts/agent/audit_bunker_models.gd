@@ -11,7 +11,6 @@ const Stairs := preload("res://world/instances/bunker_stair_variation.gd")
 const StairFixture := preload("res://tests/support/bunker_stair_fixture.gd")
 const SEEDS := [1, 42, 44]
 const STAIR_SEEDS := 12
-const STATION := "station"
 const ANKLE_HEIGHT := 0.10
 const CONTACT := 0.025
 const MIN_SUPPORT_WIDTH := 0.025
@@ -96,9 +95,6 @@ func _run() -> void:
 	# The column hall's doors are portal markers rather than traversal sockets.
 	# Build the production room so the audit reads the actual thresholds.
 	await _build(SEEDS[0], &"bunker_dark_column_hall", "column hall")
-	# The relay stations' ground floor stands on the same furniture rules, in two room sizes.
-	for seed in SEEDS:
-		for area: float in [1000.0, 2600.0]: await _build(seed, &"megashelter", STATION + " seed %d, %d m2" % [seed, area], area)
 
 	var keys := _findings.keys()
 	keys.sort()
@@ -222,13 +218,12 @@ func _audit_flights(bunker: PoiInterior, room: PoiRoom, label: String) -> void:
 		_error(label + " has an unlit lamp")
 
 
-func _build(seed: int, profile: StringName, label: String, exterior_area := 1000.0) -> void:
+func _build(seed: int, profile: StringName, label: String) -> void:
 	var viewport := SubViewport.new()
 	viewport.own_world_3d = true
 	root.add_child(viewport)
 	var bunker := PoiInterior.new()
 	bunker.profile_id = profile
-	bunker.exterior_area = exterior_area
 	viewport.add_child(bunker)
 	if not await bunker.build(seed):
 		_error("PoiInterior.build failed for %s (%s)" % [label, profile])
@@ -379,10 +374,6 @@ func _audit_room(room: PoiRoom, location: String, objects: Array = [], open_door
 
 	_audit_support(room, room_meshes)
 	_audit_overlaps(room, furniture, wall_shapes)
-	# Stations hang ducts and beams in the headroom of their loading doors.
-	if location.begins_with(STATION):
-		room_meshes = room_meshes.filter(func(part: Piece) -> bool: return part.placement_bounds.has_volume())
-		wall_shapes.clear()
 	for door: Rules.Doorway in doors:
 		_audit_door(room, door, room_meshes, wall_shapes, furniture)
 

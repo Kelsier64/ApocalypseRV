@@ -31,6 +31,9 @@ var actors_deferred := false
 var _regular_navigation_ready := false
 var _terrain: MeshInstance3D
 var road_spawns: Dictionary = {}
+var _sliced := false
+var _goods: Array[Dictionary] = [] ## Supplies of a station that still have to be laid out.
+var _stocked: Array[StationFloors] = []
 var grid: TerrainGrid
 var _road_monsters_spawned := false
 var _navigation_dirty := false
@@ -60,6 +63,7 @@ func _exit_tree() -> void:
 
 func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	_slice_start = Time.get_ticks_usec()
+	_sliced = gradual
 	field = data
 	var world := data
 	name = "Tile_%d_%d" % [key.x, key.y]
@@ -105,10 +109,12 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 	for site in sites:
 		var sliced: bool = gradual and site.plan.definition.exterior == PoiDefinition.Exterior.RELAY
 		var building := _build_site(site, spawner, not sliced)
-		if building is ModularMegashelter: shelters[site.id] = building
+		if building is ModularMegashelter:
+			shelters[site.id] = building
 		if sliced and building != null:
 			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
 			await building.build_visuals_gradual(self, job)
+		if building is ModularMegashelter and building.floors != null: _stocked.append(building.floors)
 		if gradual and slice_exhausted(): await _pause()
 	for apron: Dictionary in planned.aprons:
 		var paving := RelayApron.build(apron.grounds, apron.slabs, not apron.abandoned)
@@ -157,6 +163,7 @@ static func plan(world: WorldField, cell: Vector2i) -> Dictionary:
 		if not home and cell not in world.tiles.covering(site.bounds.grow(5.0), world.profile): continue
 		if site.plan.definition.exterior == PoiDefinition.Exterior.RELAY:
 			site.exterior_plan = world.grounds(site.plan).plan
+			StationLayout.of(site.exterior_plan) # Worked out here, off the main thread.
 		if home: owned.append(site)
 		else: neighbours.append(site)
 	var result := _sample_ground(world, bounds, owned)
@@ -459,6 +466,7 @@ func _build_navigation(gradual: bool = false) -> void:
 	_removed_tree_indices.clear()
 	# Moving leaves block physics, but their doorways remain in the static bake.
 	var gate_layers: Dictionary = {}
+	var floors: StationFloors
 	# Closed bridge undersides remain physical, but navigation uses the exact
 	# asphalt top once instead of rasterizing two surfaces 15cm apart.
 	for body: CollisionObject3D in find_children("*", "CollisionObject3D", true, false):
@@ -472,6 +480,11 @@ func _build_navigation(gradual: bool = false) -> void:
 				if leaf != null:
 					gate_layers[leaf] = leaf.collision_layer
 					leaf.collision_layer = 0
+		elif building is ModularMegashelter and building.floors != null:
+			floors = building.floors # Parsed room by room below.
+			for body: CollisionObject3D in floors.find_children("*", "CollisionObject3D", true, false):
+				gate_layers[body] = body.collision_layer
+				body.collision_layer = 0
 	var trunks := get_node_or_null("ForestTrunks") as ForestTrunks
 	if trunks == null:
 		NavigationServer3D.parse_source_geometry_data(nav, source, self)
@@ -495,10 +508,11 @@ func _build_navigation(gradual: bool = false) -> void:
 	for building in get_children():
 		if not building.get_meta("navigation_solid_geometry", false) and building.get_meta("poi_definition_id", "") != &"starting_shelter": continue
 		for shape in building.find_children("*", "CollisionShape3D", true, false):
-			if shape.get_meta("navigation_solid", false) and shape.shape is BoxShape3D and not shape.disabled:
-				_append_solid_box_obstruction(source, shape.shape.size, global_transform.affine_inverse() * shape.global_transform)
+			if shape.get_meta("navigation_solid", false) and not shape.disabled:
+				_append_solid_obstruction(source, shape.shape, global_transform.affine_inverse() * shape.global_transform, shape.get_meta("navigation_margins", SOLID_MARGINS))
 	for leaf in gate_layers: leaf.collision_layer = gate_layers[leaf]
 	if gradual: await _pause()
+	if floors != null: await _append_rooms(nav, source, floors, gradual)
 	await _append_halo(source, bounds, gradual)
 	_append_neighbour_obstacles(source, nav.geometry_collision_mask)
 	var near := bounds.grow(5.0)
@@ -540,6 +554,25 @@ func _build_navigation(gradual: bool = false) -> void:
 	_navigation_source = source
 	_navigation_indices = source.get_indices()
 	_bake_navigation(nav, giant_nav, source)
+
+func _append_rooms(nav: NavigationMesh, source: NavigationMeshSourceGeometryData3D, floors: StationFloors, gradual: bool) -> void:
+	nav.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
+	nav.geometry_source_group_name = &"navigation_room_%d" % get_instance_id()
+	for room in floors.get_children():
+		if not room is PoiRoom: continue
+		if gradual and slice_exhausted(): await _pause()
+		# The doors move, so the way through them stays in the bake.
+		var leaves := room.find_children("Leaf", "CollisionObject3D", true, false)
+		var layers := leaves.map(func(leaf: CollisionObject3D) -> int: return leaf.collision_layer)
+		for leaf: CollisionObject3D in leaves: leaf.collision_layer = 0
+		var part := NavigationMeshSourceGeometryData3D.new()
+		room.add_to_group(nav.geometry_source_group_name)
+		NavigationServer3D.parse_source_geometry_data(nav, part, self)
+		room.remove_from_group(nav.geometry_source_group_name)
+		for index in leaves.size(): leaves[index].collision_layer = layers[index]
+		source.merge(part)
+	nav.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
+	nav.geometry_source_group_name = NavigationMesh.new().geometry_source_group_name
 
 ## Wrecks can move, so the engine's static-body parser passes over them.
 func _append_wrecks(source: NavigationMeshSourceGeometryData3D) -> void:
@@ -627,10 +660,10 @@ func _append_site_collision(source: NavigationMeshSourceGeometryData3D, node: No
 		if body != null and body.collision_layer & mask:
 			if node.shape is BoxShape3D:
 				_append_box_faces(source, node.shape.size, pose)
-				if node.get_meta("navigation_solid", false):
-					_append_solid_box_obstruction(source, node.shape.size, pose)
 			elif node.shape is ConcavePolygonShape3D:
 				_append_seam_faces(source, node.shape.get_faces(), pose)
+			if node.get_meta("navigation_solid", false):
+				_append_solid_obstruction(source, node.shape, pose, node.get_meta("navigation_margins", SOLID_MARGINS))
 	for child in node.get_children():
 		_append_site_collision(source, child, pose * child.transform if child is Node3D else pose, mask)
 
@@ -649,13 +682,26 @@ func _append_seam_faces(source: NavigationMeshSourceGeometryData3D, faces: Packe
 		retained.append(c)
 	if not retained.is_empty(): source.add_faces(retained, Transform3D.IDENTITY)
 
-func _append_solid_box_obstruction(source: NavigationMeshSourceGeometryData3D, size: Vector3, pose: Transform3D) -> void:
-	# These authored volumes are upright boxes; rotation around Y is supported.
+## Nobody walks inside a solid or on top of it. `margins` reach below and above it; a piece
+## of a shell with rooms has floors right there and brings its own.
+const SOLID_MARGINS := Vector2(0.5, 0.5)
+
+func _append_solid_obstruction(source: NavigationMeshSourceGeometryData3D, shape: Shape3D, pose: Transform3D, margins := SOLID_MARGINS) -> void:
 	var outline := PackedVector3Array()
-	for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
-		outline.append(pose * (corner * size * 0.5))
-	var bounds := pose * AABB(-size * 0.5, size)
-	source.add_projected_obstruction(outline, bounds.position.y - 0.5, bounds.size.y + 1.0, false)
+	var bounds: AABB
+	if shape is BoxShape3D:
+		for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
+			outline.append(pose * (corner * shape.size * 0.5))
+		bounds = pose * AABB(-shape.size * 0.5, shape.size)
+	elif shape is ConvexPolygonShape3D:
+		# Clipped relay shells are vertical prisms with paired bottom/top points.
+		var points: PackedVector3Array = shape.points
+		bounds = AABB(pose * points[0], Vector3.ZERO)
+		for i in range(0, points.size(), 2):
+			outline.append(pose * points[i])
+			bounds = bounds.expand(pose * points[i]).expand(pose * points[i + 1])
+	else: return
+	source.add_projected_obstruction(outline, bounds.position.y - margins.x, maxf(bounds.size.y + margins.x + margins.y, 0.01), false)
 
 func _append_box_faces(source: NavigationMeshSourceGeometryData3D, size: Vector3, pose: Transform3D) -> void:
 	var corners := [Vector3(-1,-1,-1), Vector3(1,-1,-1), Vector3(1,1,-1), Vector3(-1,1,-1), Vector3(-1,-1,1), Vector3(1,-1,1), Vector3(1,1,1), Vector3(-1,1,1)]
@@ -829,11 +875,34 @@ func _spawn_road_monsters() -> void:
 		monster.global_position = point - Vector3.UP * 0.5 if monster is BarrelMan else point
 		var yaws: Array = road_spawns.get("monster_yaws", [])
 		if index < yaws.size(): monster.global_rotation.y = float(yaws[index])
-	for placement: Dictionary in road_spawns.get("barrels", []) + road_spawns.get("loot", []):
-		var item: Item = load(placement.scene).instantiate()
-		item.restore_item_state({"id": placement.id})
-		container.add_child(item)
-		item.global_transform = placement.transform
+	for placement: Dictionary in road_spawns.get("barrels", []) + road_spawns.get("loot", []): _lay_out(placement, container)
+	for floors in _stocked: _goods.append_array(floors.loot(field))
+	if not _goods.is_empty() and _sliced: get_tree().process_frame.connect(_lay_out_some)
+	else: lay_out_goods()
+
+static func _lay_out(placement: Dictionary, container: Node) -> Item:
+	var item: Item = load(placement.scene).instantiate()
+	item.restore_item_state({"id": placement.id})
+	container.add_child(item)
+	# A battery is filled on entering the tree, and then keeps its own copy of the name.
+	var state := item.capture_item_state()
+	ItemState.set_identity(state, placement.id)
+	item.restore_item_state(state)
+	if placement.get("found", false): item.apply_found_state(placement.id)
+	item.global_transform = placement.transform
+	return item
+
+const GOODS_PER_FRAME := 2
+
+## A station holds dozens of supplies, too many for one frame on the road.
+func _lay_out_some() -> void:
+	lay_out_goods(GOODS_PER_FRAME)
+	if _goods.is_empty(): get_tree().process_frame.disconnect(_lay_out_some)
+
+## Lays out what is left of them, all at once before the tile goes.
+func lay_out_goods(most := 1000) -> void:
+	if not _road_monsters_spawned or get_meta("skip_actors", false): return
+	for index in mini(most, _goods.size()): _lay_out(_goods.pop_back(), WorldEntities.get_container(self))
 
 ## The terrain itself clips the waterline. Own only interior cells, but include
 ## the one-cell halo in both navigation layers' deep-water exclusion spans.

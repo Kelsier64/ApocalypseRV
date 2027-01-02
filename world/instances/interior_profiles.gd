@@ -16,7 +16,6 @@ static func get_profile(id: StringName) -> InteriorProfile:
 static func profile_path(id: StringName) -> String:
 	match id:
 		&"bunker": return BUNKER.resource_path
-		&"megashelter": return "res://world/instances/catalog/megashelter.tres"
 		&"megashelter_stairwell": return "res://world/instances/catalog/megashelter_stairwell.tres"
 		&"bunker_stairwell": return "res://world/instances/catalog/bunker_stairwell.tres"
 		&"bunker_dark_column_hall": return "res://world/instances/catalog/bunker_dark_column_hall.tres"
@@ -28,7 +27,6 @@ static func is_passive(id: StringName) -> bool:
 static func content_version(id: StringName) -> int:
 	match id:
 		&"bunker": return BunkerContent.VERSION
-		&"megashelter": return MegashelterInteriorContent.VERSION
 	return PASSIVE_CONTENT_VERSION
 
 static func is_stairwell(id: StringName) -> bool:

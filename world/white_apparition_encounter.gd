@@ -18,8 +18,8 @@ func _ready() -> void:
 	_rng = generator.field.rng_for(0, "white_apparition")
 
 func _physics_process(_delta: float) -> void:
-	_player = Perception.subject(world, _player)
-	# With nobody left outdoors the wait is kept for whoever comes back up.
+	_player = Perception.subject(world, _player, _outdoors)
+	# With nobody left outdoors the wait is kept for whoever comes back out.
 	if instances.busy and not PlayerSurvival.simulation_active(_player) or _player == null and _anyone_away():
 		if is_instance_valid(_apparition): _apparition.suspend_outdoors()
 		return
@@ -33,8 +33,12 @@ func _physics_process(_delta: float) -> void:
 	_apparition.configure(_player, clock, _rng)
 	_apparition.set_physics_process(true)
 
+## The whole rooms of a station stand in this world, yet count as indoors.
+func _outdoors(player: Node3D) -> bool:
+	return StationFloors.enclosing(player) == null
+
 func _anyone_away() -> bool:
-	return Players.all(world).any(func(player: Node3D) -> bool: return not WorldEntities.same_world(world, player))
+	return Players.all(world).any(func(player: Node3D) -> bool: return not WorldEntities.same_world(world, player) or not _outdoors(player))
 
 func _outdoors_open() -> bool:
 	return world.get("play_ready") and not generator.restoring_entities \

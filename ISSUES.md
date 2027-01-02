@@ -10,6 +10,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## Most Megashelter Roofs Have No Equipment
+
+- **Symptom.** The roofs of silos, flak towers, top-heavy blocks and twin towers never carry air handlers or filters. Only the stepped family does.
+- **Reproduction.** Call `MegashelterPlan.generate` for 30 seeds of each of those families and count the `roof_plant` modules: none.
+- **Tried.** `MegashelterPlan._roof_plants` was called for them, but every candidate overlapped the collider of its own roof. The test is fixed and the call now belongs to the stepped family alone, so the other buildings look as before.
+- **Unknown.** Whether equipment on those roofs would block the way from the stair house to the mast.
+
 ## A streamed Barrel Man has no co-op replica state
 
 - **Symptom.** When an outdoor Barrel Man spawns during co-op, `CoopState._publish` calls the missing `BarrelMan.net_state()` and the guest receives no spawn.
@@ -30,6 +37,20 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** At `132d271c` with outdoor replication, run `uv run scripts/test.py --test-filter 'test_coop_death.gd,test_coop_run.gd,test_coop_world.gd' --smoke --keep-going`. The first check timed out at seed 4242.
 - **Attempts.** `test_coop_death.gd` passed when rerun alone on the same code. The co-op driving and outdoor checks and main-scene smoke passed in the combined run.
 - **Unknown.** Whether the guest missed the end notification or had yet to write its result when the host checked.
+
+## The belted driver sometimes takes full crash damage in the injury test
+
+- **Symptom.** `test_rv_crash_injury.gd` fails at times with "The crash hurts both, the belted driver less": driver and teammate both lose 39.5 health, where the belted driver should lose 19.8.
+- **Reproduction.** `uv run scripts/test.py --test-filter test_rv_crash_injury.gd`, repeated. It failed 2 of 8 runs at 85fcd962, which does not change the crash code of `main`.
+- **Attempts.** None beyond repeating it.
+- **Unknown.** Whether the driver has lost the seat after the wall impact that comes first, and whether it happens in play.
+
+## A guest's station rooms stay dark after the host repairs it
+
+- **Symptom.** In co-op the stairs and the dispatch room come on for a guest, but the other rooms of a station that stood loaded keep their lamps and fans off.
+- **Reproduction.** Found by reading the code, not run: `RelayStation._process` on a replica only calls `DispatchRoom.abandon` and `charge`, while the lamps and ducts are restored by `_spread_light`, which follows `_woke` on the host.
+- **Attempts.** None.
+- **Unknown.** Whether the announcement inside the rooms is missing for the same reason.
 
 ## Raker Lets Go of a Player Grabbed From Behind
 
@@ -145,20 +166,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** Sampling every border at 2 m around 13 places (seeds 42, 1234 and 7; 25 loaded tiles each) and asking for a path between points 0.7 m to either side: 538 of 33811 giant crossings detour by over 5 m, the longest by about 38 m, for example 97 of 2495 around (1045, 1163) with seed 1234. On the ordinary map 14 of 34553 do, the longest route being 18.4 m at (300, -196) with seed 1234. Eleven of those are openings of 2 to 4 m between staggered obstacles; the other three are hillsides where the polygon surface lies far from the terrain.
 - **Attempts.** Limiting giant edges to 4.4 m (`NavigationSeams.GIANT_LARGEST` = 4) left 2 of 10350 at the four seed 42 places first measured, but made its oblique routes about 2% longer on average. It was not adopted, to keep the giant's pursuit unchanged.
 - **Unknown.** Whether this ever holds up a giant's chase.
-
-## Relay station navigation bake drops overlapping edges
-
-- **Symptom.** Godot logs a navmesh edge merge warning from `_build_step_find_edge_connection_pairs` while building one furnished ground floor. The station builds and its stairs door stays reachable from the entrance.
-- **Reproduction.** At 266905ce build a `PoiInterior` with profile `megashelter`, seed 23 and an `exterior_area` of 1600 or 2600.
-- **Attempts.** Building 24 seeds at 800, 1392, 1600 and 2600 m2 gave the warning only for seed 23 at the two larger areas. The same 96 builds before the furniture was added gave none. With generation 34, running [the opening floor test](tests/test_opening.gd) over seeds −64 through 63 produced four overlapping edges on world seed 40 (interior 94548975). Navigation to every repair supply still passed.
-- **Unknown.** Which pieces cause it, and whether a path elsewhere on that floor takes a detour.
-
-## A relay station failed to build once
-
-- **Symptom.** `PoiInterior.build()` returned false at once, without an error message, for profile `megashelter`, seed 0 and an `exterior_area` of 1392. A player would not have been able to enter that station.
-- **Reproduction.** Not reproduced. It happened in one headless run of 96 builds on 2026-12-24, before the ground floor was furnished.
-- **Attempts.** The same case built in two later runs of the same 96 cases. `MegashelterInteriorLayout.generate()` returned a layout for seeds 0 to 399 at 800, 1392, 1600 and 2600 m2.
-- **Unknown.** The cause. Other sessions were editing files in the same checkout at the time.
 
 ## Winched Wreck Drags the RV When a Person Stands Between
 

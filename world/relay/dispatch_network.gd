@@ -450,12 +450,19 @@ func owe_sign_on(id: String) -> void:
 	_owed[id] = STEP_OUT
 
 
+## In the building's world, and not in the whole rooms it may have there.
+func _stands_outside(player: Node3D, building: Node3D) -> bool:
+	if not WorldEntities.same_world(building, player): return false
+	var floors: StationFloors = building.floors if building is ModularMegashelter else null
+	return floors == null or not floors.contains(player.global_position)
+
+
 func _pay_sign_on(delta: float) -> void:
 	if _owed.is_empty(): return
 	var players := Players.all(self)
 	for id: String in _owed.keys():
 		var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
-		if building == null or not players.any(func(player: Node3D) -> bool: return WorldEntities.same_world(building, player)) or building.call("calling_out"): continue
+		if building == null or not players.any(_stands_outside.bind(building)) or building.call("calling_out"): continue
 		_owed[id] -= delta
 		if _owed[id] > 0.0: continue
 		_owed.erase(id)

@@ -111,7 +111,7 @@ The profile's `Strike` group holds the numbers. A pair runs from the authorizati
 
 ### Relay stations in play
 
-- The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room.
+- The ground floor of every relay shelter has one dispatch room beside the hall. The space behind its sealed door stays empty in the layout, and the stairs door is never put in this room. A station with [real floors](poi.md#real-floors) places it off a side wall of the hall, near the way in.
 - Aim at the battery socket to fit a battery, which is locked for good, and at the terminal to hear the message again.
 - The delivery port works by hand. E opens the hatch, E into the opening puts the held item in, and E on the hatch or the port's body closes it. G puts the held item in from anywhere on the open, empty port: the opening, the hatch or the body. This also works where the open hatch covers the opening. If the port is shut, moving or full, or the item does not fit, G drops it as usual. With empty hands, E into an empty opening closes it too. Only closing sends an item; until then E into the opening takes it back out, unchanged. A press while the hatch or the item is still moving does nothing, so a double press never sends or undoes anything.
 - The hatch can be opened again `CLEARED` after the suction, so several items travel at once. Each has its own thump and light behind the door.
@@ -179,7 +179,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - Demands are pure functions of the world seed, the station id, the opening pair, distance from the first station and known recipes (`RelayDemand.random_for`, versioned by `RelayDemand.VERSION`). They are rebuilt, not saved. `RelayDispatch.set_known_recipes` drops cached demands.
 - `DispatchQuota` reads only the times and points it is given, in `WorldClock.elapsed_seconds` and world XZ. It announces changes through `phase_changed`, `delivered` and `restored`. It also knows which stations are repaired; `RelayDemand.needs_power` only tells how a station started, so ask `DispatchQuota.needs_power` for the current state.
 - `DispatchNetwork` converts the quota's game time to real seconds (`strike_seconds`, `strike_length`); `StrikeControl` works in real seconds and reads the countdown from there. It owns the round in the air, so `stand_down` removes it.
-- `StrikeControl` treats a player inside a `PoiInstanceManager` as indoors. While they are inside it aims nothing; the manager's `stream_anchor` stands for their place outdoors, for a final round already on its way.
+- `StrikeControl.inside` treats a player in a `PoiInstanceManager` or in the whole rooms of a [station with real floors](poi.md#station-floors) as indoors. While they are inside it aims nothing. For an instance the manager's `stream_anchor` stands for their place outdoors, for a final round already on its way.
 - `BodyRecovery.condemned` marks a unit the network has written off. It still wakes from a finished print, but never revives on the spot. `watched` keeps its death from closing the view or taking the camera back.
 - Rounds share `BarrelExplosion.damage` with the oil barrel. `DispatchProfile.blast()` supplies the numbers.
 - `StrikeControl` ends the run through `RunEnding.begin`. If god mode prevents the first death, the last round targets the occupied RV or the nearest RV in the same world without waiting for a reprint. The body survives and the unit is still lost.
@@ -190,7 +190,7 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 - `DispatchRoom` only moves the hatch and the goods. `RelayStation` holds the inventory record in the open port and what the supervisor still has to answer. `PoiInstanceManager` calls `RelayStation.leave_goods` before every interior snapshot, so an item is in the port or in the snapshot, never both.
 - The open hatch and the opening are separate `RelayControl`s on the `REACH` layer, which the interaction ray meets and bodies do not.
 - `PoiInterior` calls `RelayStation.wire` once all rooms stand; the horns hang on each shelter room's `duct_face`.
-- Whoever repairs a station is indoors when it comes up, so `DispatchNetwork` keeps the roof's sign-on until any player and the building share a world.
+- Whoever repairs a station is indoors when it comes up, so `DispatchNetwork` keeps the roof's sign-on until any player is outdoors in the building's world. The whole rooms of a station count as indoors.
 - `SupervisorVoice.ident(pitch)` compensates for the tablet's lower playback speed, so the ident sounds the same everywhere.
 - `StationCode` paints a worn dark field behind its characters, so they read on sunlit and shaded walls. It cuts the characters from [station_stencil.png](../../assets/materials/dispatch_network/station_stencil.png); its `GLYPHS` must match the order in [station_code.py](../../art_source/dispatch_network/station_code.py).
 - Every item a station can ask for, and every line the supervisor speaks, needs its words in the [word bank](../../scripts/audio/dispatch_voice/words.json).

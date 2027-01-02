@@ -82,8 +82,7 @@ static func poi_error(value: Variant, path := "poi") -> String:
 		else:
 			return prefix + ".missing_layout"
 		var profile_id := StringName(entry.layout.profile)
-		var content_error := MegashelterInteriorContent.validate_content(entry) if profile_id == &"megashelter" \
-			else _bunker_content_error(entry, InteriorProfiles.content_version(profile_id))
+		var content_error := _bunker_content_error(entry, InteriorProfiles.content_version(profile_id))
 		if not content_error.is_empty(): return prefix + "." + content_error
 		if InteriorProfiles.is_passive(profile_id):
 			if not entry.content.cargo_id.is_empty() or not entry.content.cargo_room.is_empty(): return prefix + ".content.cargo"

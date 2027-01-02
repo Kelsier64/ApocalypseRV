@@ -30,7 +30,6 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 	for source in facility_sources:
 		if source.kind == BunkerFacilityProp.Kind.PIPE:
 			_placement.occupied.append(source.drop_clearance(source.global_transform))
-	if _inside.is_opening_floor() and not OpeningSupplies.stock(_inside, _placement, _prefix): return false
 	var eligible := eligible_rooms(_inside.layout, _inside.profile)
 	var distances := InteriorLayout.distances(_inside.layout)
 	eligible.sort_custom(func(a: int, b: int) -> bool:
@@ -43,31 +42,10 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 	_place_barrels()
 
 	var order := _shuffled(eligible, _positions)
-	if _rules.fixed_item != null:
-		for index: int in eligible:
-			var definition := InteriorLayout.definition(_inside.layout, index, _inside.profile)
-			if definition.id not in _rules.fixed_room_ids: continue
-			_place_item(_rules.fixed_item, _prefix + "services:rack", [index], true)
-			break
-	for slot in _rules.guaranteed_tables.size():
-		var table := _rules.guaranteed_tables[slot]
-		if _place_item(table.roll(_loot), _prefix + "guaranteed:%d" % slot, order) == null: return false
-
-	if _rules.area_per_supply > 0.0:
-		var area := 0.0
-		for index: int in eligible:
-			var footprint: Vector2 = _inside.rooms[index].footprint
-			area += footprint.x * footprint.y
-		var limits := _rules.area_supply_range
-		var budget := roundi(clampi(roundi(area / _rules.area_per_supply), limits.x, limits.y) * Difficulty.loot_scale())
-		for slot in budget:
-			var table := _rules.loot_tables[slot % _rules.loot_tables.size()]
-			_place_item(table.roll(_loot), _prefix + "supply:%d" % slot, _rotated(order, slot))
-	else:
-		var bands: Array[Array] = []
-		for _band in _rules.loot_tables.size(): bands.append([])
-		for index: int in order: bands[_rules.band(distances[index], depth)].append(index)
-		for band in bands.size(): _place_band(band, bands[band])
+	var bands: Array[Array] = []
+	for _band in _rules.loot_tables.size(): bands.append([])
+	for index: int in order: bands[_rules.band(distances[index], depth)].append(index)
+	for band in bands.size(): _place_band(band, bands[band])
 	return true
 
 
@@ -76,7 +54,7 @@ static func eligible_rooms(layout: Dictionary, profile: InteriorProfile) -> Arra
 	var rules := profile.content_rules
 	for i in range(1, layout.rooms.size()):
 		var definition := InteriorLayout.definition(layout, i, profile)
-		if definition.role != &"ordinary" or definition.selection_group in rules.excluded_groups: continue
+		if definition.role != &"ordinary": continue
 		var size: Vector3 = definition.describe().bounds.size
 		if minf(size.x, size.z) >= rules.minimum_room_width: eligible.append(i)
 	return eligible

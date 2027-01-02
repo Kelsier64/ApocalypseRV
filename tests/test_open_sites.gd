@@ -130,8 +130,9 @@ func _distribution() -> void:
 					var ground := world.surface(point.x, point.y)
 					# Sand may bury a relay's lot, but only dusts its parking and approach.
 					var buried := 0.0 if not relay else 0.25 if point in [site.parking, site.connection] else 4.5
+					var sunk := RelayGrounds.SUNK if relay and point == p else 0.0 # Sand stays under the floors.
 					check(ground.reserved and not is_finite(ground.water_height) and ground.valley >= 72
-						and ground.height > root3.y - 0.001 and ground.height < root3.y + 0.001 + buried, "Flat dry foundation, approach and yard")
+						and ground.height > root3.y - 0.001 - sunk and ground.height < root3.y + 0.001 + buried, "Flat dry foundation, approach and yard")
 			check(relays == int(region.relay), "Every slot has one relay")
 	for data: PoiDefinition in POIConfig.DEFINITIONS:
 		if data.access_modes == Access.FIXED: continue

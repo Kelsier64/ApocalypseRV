@@ -65,6 +65,11 @@ func assess(actor: CharacterBody3D) -> void:
 func _place(actor: CharacterBody3D) -> Array:
 	var interior := actor.get_parent() as PoiInterior
 	if interior != null: return _indoors(actor, interior)
+	var floors := StationFloors.enclosing(actor)
+	if floors != null and floors.station != null:
+		if floors.station.room.shelters(actor.global_position): return _safe(actor, "Dispatch room")
+		if floors.station.powered(): return ["Station with power", -RATES.calm]
+		return ["Unlit station", -(RATES.bunker_dark if has_light(actor) else RATES.bunker_blind)]
 	var clock := PlayerSleep.owning_clock(actor)
 	var night := 1.0 - clock.daylight() if clock != null else 0.0
 	var rv := vehicle_around(actor)
@@ -87,14 +92,11 @@ func _safe(actor: CharacterBody3D, reason: String) -> Array:
 	return [reason, RATES.safe_place if actor.survival.san < ceiling() else -RATES.calm]
 
 func _indoors(actor: CharacterBody3D, interior: PoiInterior) -> Array:
-	if interior.station != null and interior.station.powered():
-		if interior.station.room.shelters(actor.global_position): return _safe(actor, "Dispatch room")
-		return ["Station with power", -RATES.calm]
 	var level := interior.floor_at(actor.global_position)
 	var bunker := interior.profile_id == &"bunker"
 	if bunker and level in interior.content.powered_floors: return ["Floor with power", -RATES.calm]
 	var room := _room_at(actor, interior)
-	if interior.station == null and room != null and not BunkerLighting.is_dark(room) and _has_fixtures(room):
+	if room != null and not BunkerLighting.is_dark(room) and _has_fixtures(room):
 		if not bunker: return ["Lit interior", -RATES.calm]
 		return ["Lit room, floor without power", -RATES.bunker_lit_room]
 	var lit := has_light(actor)
