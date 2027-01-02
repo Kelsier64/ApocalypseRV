@@ -268,6 +268,10 @@ def head():
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
         bm.to_mesh(obj.data)
         bm.free()
+        if name == "ladle":
+            obj.vertex_groups.new(name="Ladle").add(list(range(len(obj.data.vertices))),1,'REPLACE')
+            global hook
+            hook = local(.218,0,.145) - V((.034,0,0))
     utensil("pot",(0,0,.223),Matrix.Rotation(tau/2,3,'X'),1.095)
     loft("Flared brim",[[local(min(u*r,.195+.23*abs(v*r)),v*r*1.07,z) for u,v in oval(32)] for r,z in [
         (.115,.106),(.181,.092),(.237,.068),(.26,.052),(.26,.043),
@@ -293,6 +297,20 @@ def finish():
     report = audit([model],budget=12000)
     print(report)
     assert not report["issues"] and not report["objects"][0]["boundary_edges"]
+    # Keep the baked UVs. Only the spoon pivots, about the pot ear.
+    model.vertex_groups.active_index = model.vertex_groups["Ladle"].index
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_mode(type='VERT')
+    bpy.ops.mesh.select_all(action="DESELECT")
+    bpy.ops.object.vertex_group_select()
+    bpy.ops.mesh.separate(type='SELECTED')
+    bpy.ops.object.mode_set(mode="OBJECT")
+    spoon = next(o for o in bpy.context.scene.objects if o != model)
+    spoon.name = "Ladle"
+    assert 0 < len(spoon.data.polygons) < len(model.data.polygons)
+    spoon.data.transform(Matrix.Translation(-hook))
+    spoon.location = hook
+    bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=str(OUTPUT/"bronze_statue.glb"),use_selection=True,
                               export_animations=False,export_yup=True)
 

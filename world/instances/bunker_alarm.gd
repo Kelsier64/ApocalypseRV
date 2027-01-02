@@ -20,7 +20,7 @@ var remaining := 0.0
 var source: BunkerAlarmSensor
 var _pulse := 0.0
 var _rearm := 0.0
-var _siren := SoundLoop.new()
+@onready var _siren := SoundLoop.new()
 
 
 func setup(interior: Node3D, floor_index: int) -> void:

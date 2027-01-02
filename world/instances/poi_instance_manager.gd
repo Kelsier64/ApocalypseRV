@@ -17,6 +17,8 @@ var last_error := ""
 var interior_factory: Callable
 var busy := false
 var saved_instances: Dictionary = {}
+# Keep frozen bodies across reprints and revisits in this run only.
+var _casts := {}
 var _entry_counts: Dictionary[String, int] = {}
 var stream_anchor := Vector3.ZERO
 var active_title: String = "MAINTENANCE"
@@ -198,6 +200,8 @@ func _load_interior(profile: StringName, seed_value: int, token: int, at: Varian
 		cancel_transition("Interior could not be prepared")
 		return
 	_connect_interior_doors()
+	for cast: CopperCast in _casts.get(active_id, []):
+		cast.restore(interior.entities, _player.get_node("Visuals").skeleton)
 	_player.reparent(interior)
 	_reset_player(interior.spawn_transform() if at == null else at)
 	var sound_profile := InteriorProfiles.get_profile(profile)
@@ -368,6 +372,9 @@ func _commit_interior_snapshot() -> void:
 	if active_id.is_empty() or not is_instance_valid(interior) or not is_instance_valid(interior.entities) or interior.layout.is_empty():
 		return
 	saved_instances[active_id] = interior.snapshot()
+	_casts[active_id] = []
+	for actor in interior.entities.get_children():
+		if actor.has_meta(&"copper_cast"): _casts[active_id].append(actor.get_meta(&"copper_cast"))
 
 func _clear_interior_view() -> void:
 	get_node("/root/Sfx").set_listener_viewport(get_tree().root)

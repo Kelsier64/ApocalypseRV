@@ -35,7 +35,7 @@ The user makes the key design choices and judges results: they approve the desig
 
 ### Review images
 
-The bronze statue has 8,818 triangles and moves as one rigid object. Use `--only=BronzeStatue` for stills. The close shot frames the palm and face together below the pot. There are no clips to play in the clip viewer.
+The bronze statue has 8,818 triangles and slides rigidly with a separate ladle pivot. Use `--only=BronzeStatue` for stills. The close shot frames the palm and face together below the pot. There are no clips to play in the clip viewer.
 
 ```console
 uv run scripts/agent/launch-godot.py -- -s res://scripts/agent/review_creatures.gd -- --only=Raker

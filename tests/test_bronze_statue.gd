@@ -1,0 +1,143 @@
+extends SceneTree
+
+var failures := 0
+
+class Witness extends CharacterBody3D:
+	var camera := Camera3D.new()
+	var is_player_dead := false
+	var closed := false
+	func _ready() -> void:
+		add_to_group(Groups.PLAYER)
+		add_child(camera)
+		camera.position.y = 1.55
+	func eyes_closed() -> bool: return closed
+	func turn_to_copper() -> void: is_player_dead = true
+
+func _init() -> void:
+	run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func box(parent: Node, center: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = size
+	body.position = center
+	body.add_child(shape)
+	parent.add_child(body)
+	return body
+
+func run() -> void:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	current_scene = stage
+	box(stage, Vector3.DOWN * 0.1, Vector3(20, 0.2, 30))
+	var player: CharacterBody3D = load("res://player/player.tscn").instantiate()
+	player.position = Vector3(0, 0, 8)
+	stage.add_child(player)
+	player.set_physics_process(false)
+	var statue: BronzeStatue = load(BronzeStatue.SCENE_PATH).instantiate()
+	stage.add_child(statue)
+	statue.set_physics_process(false)
+	await physics_frame
+	await physics_frame
+	var dt := 0.1
+	player.camera.rotation.y = PI
+	statue._physics_process(dt)
+	check(statue.position.is_zero_approx(), "No surprise before first sight")
+	player.camera.rotation.y = 0
+	statue._physics_process(dt)
+	check(is_equal_approx(statue.position.z, statue.move_speed * dt), "Constant watched speed")
+	var start := statue.position.z
+	player.camera.rotation.y = PI
+	statue._physics_process(dt)
+	check(is_equal_approx(statue.position.z - start, statue.rush_speed * dt), "Unseen speed")
+	player.camera.rotation.y = 0
+	start = statue.position.z
+	statue._physics_process(dt)
+	check(statue.stops == 1 and statue.stop_left > 0 and statue.position.z == start, "Freeze on first visible tick")
+	await create_timer(0.08).timeout
+	check(not is_zero_approx(statue.ladle.rotation.x) and statue.get_node("Stop").playing, "Ladle and piano")
+	for i in ceili(statue.stop_seconds / dt) - 1: statue._physics_process(dt)
+	check(statue.position.z == start and statue.stops == 1, "Single stop, no movement")
+	statue._physics_process(dt)
+	check(statue.position.z > start, "Slow restart")
+	var witness := Witness.new()
+	witness.position = Vector3(0.6, 0, 6)
+	stage.add_child(witness)
+	player.camera.rotation.y = PI
+	start = statue.position.z
+	statue._physics_process(dt)
+	check(statue.target_player == witness and is_equal_approx(statue.position.distance_to(Vector3.BACK * start), statue.move_speed * dt), "Nearest target and teammate gaze")
+	witness.closed = true
+	statue._physics_process(dt)
+	check(statue.rushed, "Last eyes closed")
+	player.camera.rotation.y = 0
+	witness.free()
+	statue._physics_process(dt)
+	check(statue.stops == 2 and statue.target_player == player, "New viewer arrests the rush")
+	statue.stop_left = 0.0
+	var ledge := box(stage, Vector3(0, 0.55, 4), Vector3(8, 1.1, 0.1))
+	await physics_frame
+	check(statue.watched(player), "Exposed upper body over a low wall")
+	ledge.free()
+	var wall := box(stage, Vector3(0, 1.5, 4), Vector3(8, 3, 0.1))
+	await physics_frame
+	check(not statue.watched(player), "Closed door blocks gaze")
+	statue._physics_process(1.5)
+	check(statue.position.z < wall.position.z and not player.is_player_dead, "Sweep cannot cross closed door")
+	wall.free()
+	await physics_frame
+	statue._physics_process(dt)
+	check(statue.stops == 3, "Stop after reopening")
+	var replica: BronzeStatue = load(BronzeStatue.SCENE_PATH).instantiate()
+	replica.become_replica()
+	stage.add_child(replica)
+	replica.apply_net_state({"stops": 0, "rush": true})
+	replica._process(dt)
+	var visual: Node3D = replica.get_node("Model")
+	var held := visual.global_position
+	replica.position.z += 0.4
+	check(visual.global_position == held, "Guest cannot see fast interpolation while waiting for host")
+	replica.apply_net_state(statue.net_state())
+	check(visual.global_position.is_equal_approx(statue.position) and replica.stops == statue.stops, "Guest sees the stop pose")
+	replica.free()
+	var packet := StreamPeerBuffer.new()
+	var pose := CoopBodies.Pose.new()
+	pose.eyes_closed = true
+	pose.mode = 1
+	CoopBodies._put_pose(packet, pose)
+	packet.seek(0)
+	var decoded := CoopBodies._take_pose(packet)
+	check(decoded.eyes_closed and decoded.mode == pose.mode and packet.get_available_bytes() == 0, "Blink travels with climbing pose")
+	statue.stop_left = 0.0
+	var san: PlayerSanEffects = player.san_effects
+	san._blink_duration = 0.24
+	san._blink_remaining = san._blink_duration
+	san._advance_blink(san._blink_duration * 0.4, 1.0, false)
+	check(player.eyes_closed(), "Real blackout")
+	statue._physics_process(1.1)
+	check(player.is_player_dead, "Lethal during blink")
+	await process_frame
+	await process_frame
+	var cast := WorldEntities.get_container(player).get_node_or_null("CopperCast") as Skeleton3D
+	check(cast != null and cast.get_child_count() > 0 and player.ragdoll_control.body_released, "Only a frozen copper body remains")
+	player.turn_to_copper()
+	statue._physics_process(dt)
+	check(statue.target_player == null and not statue.rushed, "No living players resets pursuit")
+	player._leave_dead_body()
+	check(WorldEntities.get_container(player).get_child_count() == 1, "No ordinary corpse or duplicate")
+	var record: CopperCast = cast.get_meta(&"copper_cast")
+	var first := cast.get_bone_pose(0)
+	var location := cast.global_transform
+	cast.free()
+	var restored := record.restore(WorldEntities.get_container(player), player.get_node("Visuals").skeleton)
+	check(restored.get_bone_pose(0).is_equal_approx(first) and restored.global_transform.is_equal_approx(location), "Revisit preserves the cast")
+	stage.queue_free()
+	await process_frame
+	if failures == 0: print("PASS: bronze statue")
+	quit(int(failures > 0))

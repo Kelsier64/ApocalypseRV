@@ -41,6 +41,9 @@ class_name InteriorContentRules
 @export var barrel_scene: PackedScene
 @export var barrel_man_scene: PackedScene
 
+## Roll once, then skip bunkers without a suitable illuminated corridor.
+@export_range(0.0, 1.0) var bronze_statue_chance := 0.0
+
 ## Chance that an interior of two floors or more holds the Overprint, never more than one.
 @export_range(0.0, 1.0) var overprint_chance := 0.0
 ## Share of those that are up and wandering before the first visit instead of asleep in bed.

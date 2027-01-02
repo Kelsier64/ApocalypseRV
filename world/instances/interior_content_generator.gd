@@ -46,6 +46,7 @@ func populate(content: Dictionary, facility_sources: Array[BunkerFacilityProp]) 
 	for _band in _rules.loot_tables.size(): bands.append([])
 	for index: int in order: bands[_rules.band(distances[index], depth)].append(index)
 	for band in bands.size(): _place_band(band, bands[band])
+	if _inside.profile_id == &"bunker": _place_statue(distances)
 	return true
 
 
@@ -213,6 +214,27 @@ func _place_barrels() -> void:
 		var pose := barrel.global_transform.translated_local(barrel.get_floor_placement_origin())
 		barrel.free()
 		_add_enemy(_rules.barrel_man_scene.instantiate(), _prefix + "enemy:barrel:%d" % index, pose)
+
+
+func _place_statue(distances: Array[float]) -> void:
+	var roll := _stream(0x42524f4e)
+	if roll.randf() >= _inside.monster_spawn_chance(_rules.bronze_statue_chance): return
+	var entry := preload("res://world/instances/bunker_alarm_placement.gd").entrance_corridor(_inside)
+	for i: int in _shuffled(range(1, _inside.rooms.size()), roll):
+		if i in entry: continue
+		var room: PoiRoom = _inside.rooms[i]
+		if room.room_id != &"corridor_02" or distances[i] < _inside.noise.rules.entry_clearance or BunkerLighting.is_dark(room): continue
+		if not InteriorLayout.used(_inside.layout, i, "east"): continue
+		if not InteriorLayout.used(_inside.layout, i, "west") and not InteriorLayout.used(_inside.layout, i, "north"): continue
+		if BunkerContent.patrol_neighbors(_inside.layout, i).size() < 2: continue
+		if _inside.flood_in(i) != null or _inside.alarms.any(func(a): return a.watches(i)): continue
+		var pose := room.global_transform
+		if not _placement.can_approach(pose.origin, 0.25): continue
+		# A clear strip to both ends, including the hand and overhead pot.
+		if not _placement._clear(pose, AABB(Vector3(-0.52, 0.04, -4.2), Vector3(1.04, 2.1, 8.4))): continue
+		if _inside.entities.get_children().any(func(a): return (a is Monster or a is BlackApparition or a is Overprint) and a.global_position.distance_to(pose.origin) < 10.0): continue
+		_add_enemy(load(BronzeStatue.SCENE_PATH).instantiate(), _prefix + "statue", pose)
+		return
 
 
 func _place_encounters(distances: Array[float], depth: float) -> bool:

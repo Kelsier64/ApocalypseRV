@@ -80,6 +80,8 @@ var held_item_node: Node3D = null
 var _flashlight_display_signature := ""
 # An early recycler handoff is still the same player death, not another corpse.
 var _death_corpse_released := false
+var _remote_eyes_closed := false
+var _copper_death := false
 
 @export_group("Debug")
 @export var debug_climb_messages: bool = false
@@ -793,7 +795,11 @@ func acts_on_keys() -> bool: return controls.is_local() and not mirrored
 func show_remote_look(look: Vector2) -> void:
 	Players.view_of(self).rotation = Vector3(look.x, look.y if is_instance_valid(seated_in) else 0.0, 0.0)
 
+func eyes_closed() -> bool:
+	return san_effects.eyes_closed() if controls.is_local() else _remote_eyes_closed
+
 func show_remote_pose(pose: CoopBodies.Pose, weight: float, look_before: Vector2) -> void:
+	_remote_eyes_closed = pose.eyes_closed
 	_remote_grounded = pose.flags & CoopBodies.Flag.GROUNDED != 0
 	sprinting = pose.flags & CoopBodies.Flag.SPRINTING != 0
 	current_stamina = pose.stamina
@@ -829,11 +835,16 @@ func _nearest_ladder(vehicle: Node3D) -> RVLadder:
 func net_state() -> Dictionary:
 	return {"health": current_player_health, "hunger": snappedf(survival.hunger, 0.5), "san": snappedf(survival.san, 0.5), "god": god_mode,
 		"items": inventory.items, "slot": inventory.active_slot, "body": body_state.capture(),
-		"seat": Coop.session.state.ref(seated_in), "dead": is_player_dead, "crouched": is_player_dead or crouching, "death": recovery.shared()}
+		"seat": Coop.session.state.ref(seated_in), "dead": is_player_dead, "copper": is_player_dead and _copper_death,
+		"crouched": is_player_dead or crouching, "death": recovery.shared()}
 
 func apply_net_state(state: Dictionary) -> void:
 	if state.has("dead") and state.dead != is_player_dead:
-		if state.dead: _show_death(state.get("death", []))
+		if state.dead:
+			_copper_death = state.get("copper", false)
+			_death_corpse_released = _copper_death
+			if _copper_death: CopperCast.leave(self)
+			_show_death(state.get("death", []))
 		else: _show_wake(state.get("crouched", false))
 	if state.has("death"): recovery.show_shared(state.death)
 	if state.has("health"):
@@ -1871,6 +1882,13 @@ func _update_health_bar():
 	if health_bar and health_bar.has_method("set_health"):
 		health_bar.set_health(current_player_health, max_player_health)
 
+func turn_to_copper() -> void:
+	if god_mode or is_player_dead or mirrored: return
+	blame("bronze statue")
+	_copper_death = true
+	CopperCast.leave(self)
+	kill(true)
+
 func _player_die(sudden := false, reason := DeathReason.ORDINARY):
 	if is_player_dead: return
 	death_cause = _blamed if _blamed_at == Engine.get_process_frames() else HARM_NAMES[InjuryEffects.Cause.IMPACT]
@@ -1878,7 +1896,8 @@ func _player_die(sudden := false, reason := DeathReason.ORDINARY):
 	injury_effects.reset()
 	consumables.cancel()
 	weapon.cancel_actions()
-	_death_corpse_released = false
+	# A cast already owns the visible body on a copper death.
+	_death_corpse_released = _copper_death
 	var sunk: bool = drowning.active
 	drowning.reset()
 	close_settings()
@@ -1993,6 +2012,7 @@ func _finish_respawn(printed_crouching: bool) -> void:
 	survival.reset()
 	consumables.reset_effects()
 	_death_corpse_released = false
+	_copper_death = false
 	crawl_transition_remaining = 0.0
 	crouching = printed_crouching
 	is_player_dead = false

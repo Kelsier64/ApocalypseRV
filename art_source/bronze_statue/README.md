@@ -1,8 +1,8 @@
 # Bronze statue
 
-[Model](../../assets/models/bronze_statue/bronze_statue.glb) · [Concept](../../docs/reference/ref_picture/monsters/bronze-statue.png) · [Encounter plan](../../docs/plans/bronze-statue.md)
+[Model](../../assets/models/bronze_statue/bronze_statue.glb) · [Concept](../../docs/reference/ref_picture/monsters/bronze-statue.png) · [Encounter](../../docs/systems/enemies.md#bronze-statue)
 
-The statue moves as a single rigid mesh. The shoulders turn 34 degrees and the boots turn 43 degrees to the viewer’s left. The forward boot rests flat and the trailing heel lifts off the ground. The line of travel is +Z in Godot. The origin is on the floor halfway across the elbow span. The nearest fingertip reaches 0.700 m ahead of it. There are no animation clips, bones, collision shapes or gameplay scripts.
+The soldier is rigid. The separate Ladle mesh pivots at the pot ear on a stop. The shoulders turn 34 degrees and the boots turn 43 degrees to the viewer’s left. The forward boot rests flat and the trailing heel lifts off the ground. The line of travel is +Z in Godot. The origin is on the floor halfway across the elbow span. The nearest fingertip reaches 0.700 m ahead of it. There are no animation clips, bones, collision shapes or gameplay scripts.
 
 The mesh has 8,818 triangles and measures 0.962 m wide, 2.106 m tall and 0.948 m deep. A straight pass centered in the [column hall exit](../../world/poi_kit/rooms/bunker/dark_column_hall.tscn) leaves at least 0.046 m on each side and 0.213 m overhead. Turning needs a separate clearance check.
 

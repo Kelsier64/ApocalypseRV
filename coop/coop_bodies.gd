@@ -15,6 +15,7 @@ enum Flag { GROUNDED = 1, CROUCHING = 2, SPRINTING = 4, HELD_BY_HOST = 8, BLOCKE
 
 ## One player's pose as it travels.
 class Pose extends RefCounted:
+	var eyes_closed := false
 	var frame := GROUND
 	var at := Transform3D.IDENTITY
 	var flags := 0
@@ -87,6 +88,7 @@ func read_pose(player: CharacterBody3D) -> Pose:
 	var motion: Vector3 = player.velocity - _carried(root, player.global_position)
 	pose.motion = root.global_basis.inverse() * motion if root is Chassis else motion
 	pose.mode = player.locomotion_state
+	pose.eyes_closed = player.eyes_closed()
 	pose.stamina = player.current_stamina
 	if player.grounded(): pose.flags |= Flag.GROUNDED
 	if player.crouching: pose.flags |= Flag.CROUCHING
@@ -118,7 +120,7 @@ func write_pose(player: CharacterBody3D, sample: Array) -> void:
 static func _put_pose(out: StreamPeerBuffer, pose: Pose) -> void:
 	out.put_u8(pose.frame)
 	out.put_u8(pose.flags)
-	out.put_u8(pose.mode)
+	out.put_u8(pose.mode | (128 if pose.eyes_closed else 0))
 	_put_at(out, pose.at)
 	_put_small(out, pose.motion)
 	out.put_half(pose.look.x)
@@ -133,7 +135,9 @@ static func _take_pose(from: StreamPeerBuffer) -> Pose:
 	var pose := Pose.new()
 	pose.frame = from.get_u8()
 	pose.flags = from.get_u8()
-	pose.mode = from.get_u8()
+	var mode := from.get_u8()
+	pose.eyes_closed = bool(mode & 128)
+	pose.mode = mode & 127
 	pose.at = _take_at(from)
 	pose.motion = _take_small(from)
 	pose.look = Vector2(from.get_half(), from.get_half())

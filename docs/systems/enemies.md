@@ -7,6 +7,7 @@ Encounters with Raker, Barrel Man, Slender Speaker, the lighthouse giant, White 
 | Features | Current Status and Range | Main Source / Playground |
 |---|---|---|
 | Raker | Official. Pursuit, grab and bite, RV structure attacks, Car Collision Falling / Rigid Body Recovery, Death Bodies | [Raker](../../enemies/raker.gd), [raker](../../tests/playgrounds/raker_playground.tscn), [impact](../../tests/playgrounds/raker_impact_playground.tscn) |
+| Bronze statue | Seeded military bunker encounter with a rigid slide and lethal copper touch | [Statue](../../enemies/bronze_statue/bronze_statue.gd), [placement](../../world/instances/interior_content_generator.gd) |
 | Climbing, In-Car Pursuit and Shell Removal | Official Monster Process. Climbing Pursuit, Car Cabin Path / Low Posture Movement, Attacking Player and Car Shell, Breaking Doors and Roof, Falling with Support Destruction | [boarding](../../enemies/monster_boarding.gd), [cabin route](../../enemies/monster_cabin_route.gd), [boarding playground](../../tests/playgrounds/monster_boarding_playground.tscn) |
 | Barrel Man and Explosion | Official. Barrel Man Camouflage, Awakening Pursuit, Close-Range Countdown / Contact / Lethal Gunshot Explosion, Blocking and Damage. Explosive Cargo Reacts to Vehicle Impacts, Falls and Pistol Hits | [barrel man](../../enemies/barrel_man.gd), [explosion](../../enemies/barrel_explosion.gd), [playground](../../tests/playgrounds/barrel_man_playground.tscn) |
 | Slender Speaker | Official. Foggy Forest Generation, Visual Search / Memory / Tracking, Car Pursuit and Circumvention, Piece-by-Piece Shell Removal, Reaching Across Car Cabin, Grab and Lift / Execution, Colliding Trees. Currently Invincible | [giant](../../enemies/slender_speaker/slender_speaker.gd), [encounter](../../enemies/slender_speaker/slender_speaker_encounter.gd), [playground](../../tests/playgrounds/slender_speaker_playground.tscn) |
@@ -19,6 +20,12 @@ At normal difficulty, about a third of randomly generated bunkers with two floor
 General monsters will detour around fixed objects. Equipment supports that are destroyed will fall. Giants have a separate damage rule for direct equipment smashing, and the rule that 'general monsters do not actively damage items' cannot be applied to all attacks. Details are in [Monster](../../enemies/monster.gd) and [Giant Smashing](../../enemies/slender_speaker/slender_speaker_parked_attack.gd).
 
 ## Rules and values
+
+### Bronze statue
+
+After first sight, the invulnerable statue slides at 0.6 m/s while any living player sees it. When everyone looks away, loses sight or blinks fully shut, it moves at 4 m/s. Forced blinks give no protection. On seeing it again after actual fast travel, it stops for 0.45 s. The ladle swings from the pot ear as the [three piano notes](../../assets/audio/bronze_statue_stop.wav) sound. Holding the gaze keeps it slow after the pause.
+
+A closed door blocks touch and motion. The statue follows the last clear position for up to four seconds. [Copper death](player.md#copper-death) uses normal reprinting.
 
 ### White apparition and Black apparition
 
@@ -197,6 +204,12 @@ Source: [Monster](../../enemies/monster.gd), [Select Target](../../enemies/comba
 Barrel Men on roads use their own share per level, `barrel_men` in the [profile](../../core/difficulty_profile.tres). The monster factor multiplies the chance of a Barrel Man at a site or in a bunker, a bunker encounter, an Overprint and a forest Slender Speaker cell, and divides the wait of the Black and White apparitions. The Reverse Crawler's calendar block shrinks or grows with it (5, 3 or 2 nights). The route-pressure giant answers the player straying and keeps its timing. The Demo bunker has a fixed starting roster at every difficulty. [Difficulty](player.md#difficulty), [Bunker encounters](poi.md#random-military-bunker)
 
 ## Implementation contracts
+
+### Statue placement and observation
+
+The [bunker rules](../../world/instances/catalog/bunker/content.tres) roll once per layout after loot placement, with a separate seeded stream and difficulty scaling. The normal chance is 35% before filtering. At most one statue starts in a lit corridor with side access, two same-floor connections, a clear central strip and a reachable center away from entry, alarms, floods and other enemies. Skip the encounter if no room qualifies. On return a statue within five metres of the landing is removed.
+
+The host checks camera frustums and unobstructed rays to several points including the palm, head and chest. A supported swept move checks visibility and contact at intervals of at most 7.5 cm. A new stop requires actual fast displacement. The [model source](../../art_source/bronze_statue/README.md) defines the pivot.
 
 ### Several players
 

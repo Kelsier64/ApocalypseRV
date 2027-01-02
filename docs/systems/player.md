@@ -50,7 +50,11 @@ The run is lost when the player is dead and no station can print a body: no work
 
 A death is not a loss, and the player revives at a safe position near the corpse at least `RESPAWN_DELAY` after it, in scenes without a `DispatchNetwork` (most playgrounds).
 
-The main game, including dispatch from the failure screen, and the ten-minute dispatch demo scatter every backpack item near the fallen body. The items keep their state under the normal drop rules and can be picked up individually. Drowning in a flooded pit, being taken by the scrapper, and being dragged into the Overprint destroy the backpack contents. Directly launched worlds and playgrounds, Quick Demo, and automated tests keep the backpack on all deaths by default. Esc → Playground offers a drop toggle wherever the Playground tab is available. Respawn restores all limbs, health, stamina, fullness and SAN. A recyclable corpse is left at the death location, preserving the posture and missing limbs at the time. If the torso has been taken by the disassembler or the [Overprint](enemies.md#overprint), the corpse will not be generated again. [Death and Camera Flow](../../player/body_recovery.gd)
+The main game, including dispatch from the failure screen, and the ten-minute dispatch demo scatter every backpack item near the fallen body. The items keep their state under the normal drop rules and can be picked up individually. Drowning in a flooded pit, being taken by the scrapper, and being dragged into the Overprint destroy the backpack contents. Directly launched worlds and playgrounds, Quick Demo, and automated tests keep the backpack on all deaths by default. Esc → Playground offers a drop toggle wherever the Playground tab is available. Respawn restores all limbs, health, stamina, fullness and SAN. An ordinary death leaves a recyclable corpse at the death location, preserving the posture and missing limbs at the time. If the torso has been taken by the disassembler or the [Overprint](enemies.md#overprint), the corpse will not be generated again. [Death and Camera Flow](../../player/body_recovery.gd)
+
+### Copper death
+
+The [bronze statue](enemies.md#bronze-statue) freezes the visible body in its current pose and cuts the view immediately. The [cast](../../player/copper_cast.gd) uses the red copper of the reaching hand and replaces the recyclable corpse. Inventory drops and the printer follow ordinary rules. The interior manager retains each pose across visits in the current run. Checkpoint files omit these visual casts.
 
 ### Injury Feedback
 

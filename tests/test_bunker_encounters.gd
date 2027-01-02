@@ -1,7 +1,8 @@
 extends SceneTree
 
 const Placement := preload("res://world/instances/interior_content_placement.gd")
-const SEEDS := [1, 2, 4, 11, 13, 22, 42]
+const SEEDS := [1, 2, 4, 9, 11, 13, 22, 42]
+var statue_seeds: Array[int] = []
 var failures: Array[String] = []
 var species := {}
 var missed_all := false
@@ -26,6 +27,7 @@ func _run() -> void:
 	var up := range(400).filter(func(seed_value: int) -> bool: return InteriorContentGenerator.overprint_awake({"seed": seed_value}, share)).size()
 	check(absf(up / 400.0 - share) < 0.1, "The share of Overprints that start awake follows its setting (%d of 400)" % up)
 	check(species.size() == 2, "Fixed seeds cover Black Apparition and Raker encounters")
+	check(9 in statue_seeds and 1 not in statue_seeds, "Fixed rolls include a statue and an empty corridor")
 	await _check_barrel_outcome(0.0)
 	await _check_barrel_outcome(1.0)
 	check(missed_all, "At least one fixed seed has no encounters")
@@ -53,7 +55,7 @@ func _check_seed(seed_value: int) -> void:
 		_check_barrels(inside, seed_value)
 		var saved := inside.snapshot()
 		check(CheckpointSchema.poi_error({"bunker": saved}).is_empty(), "Seed %d serializes valid content" % seed_value)
-		if seed_value in [2, 11, 22]:
+		if seed_value in [2, 9, 11, 22]:
 			inside.free()
 			inside = PoiInterior.new()
 			viewport.add_child(inside)
@@ -88,6 +90,10 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 	var placement := Placement.new(inside, RandomNumberGenerator.new())
 	for actor in inside.entities.get_children():
 		if not (actor is Monster or actor is BlackApparition) or actor is BarrelMan: continue
+		if actor is BronzeStatue:
+			statue_seeds.append(seed_value)
+			check(placement.can_approach(actor.global_position, 0.25), "Statue is reachable")
+			continue
 		species[actor.scene_file_path] = true
 		encountered += 1
 		var room: PoiRoom

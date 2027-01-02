@@ -104,6 +104,9 @@ func advance(delta: float, san: float, control: InputMode) -> void:
 	if trouble: _advance_fault(delta, san)
 	else: _clear_fault()
 
+func eyes_closed() -> bool:
+	return _overlay.visible and float(_eyelids.get_shader_parameter("closure")) >= 0.996
+
 func _advance_blink(delta: float, severity: float, long_blinks_enabled: bool, recovered := false) -> void:
 	if _blink_cover_frame >= 0:
 		if Engine.get_frames_drawn() == _blink_cover_frame: return

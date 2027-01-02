@@ -24,6 +24,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Confirmed the host reaches `CoopState._publish` when the tile publishes a Barrel Man. The outdoor regression keeps the bed fixture above the RV parking site.
 - **Unknown.** Which other monster types lack replica support and how the Barrel Man's explosion state should be represented.
 
+## The outdoor co-op test can miss the last round
+
+- **Symptom.** The host reports `every guest reports back` as a failure. The guest reads `rounds` and `_last_round` from a freed strike controller while waiting for the exterior shot.
+- **Reproduction.** Run `uv run scripts/test.py --keep-going` at `0f7d08a0` with the bronze encounter changes, seed 4242. See `tests/test_coop_world.gd` in `strike()` and the guest log under `.godot/`.
+- **Attempts.** A selected run while other checks were active finished the final shot but measured a 0.362 s difference for the earlier impact against the test's 0.3 s limit. After the suite and capture finished, the isolated default-cadence run passed without changing the timing limit.
+- **Unknown.** Whether the world is retired before the guest sees the shot, and how much concurrent rendering or testing affects impact timing.
+
 ## Co-op loading can time out on the real-time runner
 
 - **Symptom.** Both peers join, but neither reports the world playable. The host builds the opening tiles and the guest log contains only the Godot banner.

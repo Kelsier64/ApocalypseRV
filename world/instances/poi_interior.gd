@@ -236,6 +236,12 @@ func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, ent
 	for actor in entities.get_children():
 		if actor is BlackApparition or actor is Overprint: actor.bind_bunker_player(player, self)
 		elif actor is Raker and actor.bunker_behavior != null: actor.bunker_behavior.clear_entry(actor, player.global_position)
+		elif actor is BronzeStatue:
+			actor.disengage()
+			# Do not let a previous chase turn the return landing into a lethal trap.
+			if actor.global_position.distance_to(player.global_position) < 5.0:
+				actor.set_physics_process(false)
+				actor.queue_free()
 
 func _start_floor_power(level: int) -> void:
 	content.powered_floors.append(level)
