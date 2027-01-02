@@ -78,6 +78,7 @@ var _sweep_pitch := 0.0
 var _sweep_pace := 1.0
 var _sweep_rest := 0.0
 var _patrol_index := 0
+var _drifting_off := false
 var _route := Route.new()
 var _map_iteration := 0
 var _blocked := false
@@ -418,11 +419,36 @@ func _patrol(delta: float) -> Vector3:
 	if _flat_gap(point) < WAYPOINT_DISTANCE or _blocked:
 		# A place it cannot reach becomes the middle of the next patrol.
 		if _blocked: home = global_position
+		else: _drift_patrol()
 		_patrol_index += 1
 		_blocked = false
 		_route.clear()
 		point = _patrol_point()
 	return _walk_to(point, settings.patrol_speed, delta)
+
+## Moves the patrol a little toward the area of the nearest survivor, and away again once it
+## has been there. It never learns where they are: only its round shifts, not its lamp or steps.
+func _drift_patrol() -> void:
+	var survivor := _nearest_survivor()
+	if survivor == Vector3.INF: return
+	var gap := (survivor - home).slide(Vector3.UP)
+	var limits := settings.patrol_drift_range
+	if gap.length() <= limits.x + 1.0: _drifting_off = true
+	elif gap.length() >= limits.y: _drifting_off = false
+	var step := settings.patrol_drift if _drifting_off else minf(settings.patrol_drift, gap.length() - limits.x)
+	var error := deg_to_rad(settings.patrol_drift_error_degrees)
+	var way := gap.normalized().rotated(Vector3.UP, randf_range(-error, error)) * step
+	var next := home - way if _drifting_off else home + way
+	if _coverage.gap(next) > Coverage.WATCH_WITHIN: home = next
+
+## Ground position of the nearest living survivor outside relay coverage, or INF.
+func _nearest_survivor() -> Vector3:
+	var nearest := Vector3.INF
+	for player in get_tree().get_nodes_in_group(Groups.PLAYER):
+		if not player is Node3D or not WorldEntities.same_world(self, player) or player.get("is_player_dead") == true: continue
+		if _coverage.gap(player.global_position) < 0.0: continue
+		if nearest == Vector3.INF or _flat_gap(player.global_position) < _flat_gap(nearest): nearest = player.global_position
+	return nearest
 
 func _patrol_point() -> Vector3:
 	var angle := float(_patrol_index) * 2.399963

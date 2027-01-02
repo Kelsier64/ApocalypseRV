@@ -8,6 +8,7 @@ class_name LighthouseGiantSettings
 const DIFFICULTY := {
 	&"sweep_speed_degrees": [13.0, 20.0],
 	&"sweep_near_chance": [0.2, 0.6],
+	&"patrol_drift": [75.0, 170.0],
 	&"notice_near_seconds": [0.8, 0.35],
 	&"notice_far_seconds": [3.0, 1.4],
 	&"investigate_degrees": [28.0, 48.0],
@@ -112,6 +113,12 @@ static func for_difficulty(level: Difficulty.Level) -> LighthouseGiantSettings:
 @export var braking := 6.0
 @export var turn_degrees := 70.0
 @export var patrol_radius := 90.0
+## Each leg of a patrol moves its middle this many metres toward the nearest survivor's
+## whereabouts, off course by up to so much. It spawns too far away to ever meet them otherwise.
+@export var patrol_drift := 120.0
+@export var patrol_drift_error_degrees := 50.0
+## The middle comes no closer than the first distance, then wanders off again until the second.
+@export var patrol_drift_range := Vector2(100.0, 260.0)
 @export_group("Losing a target")
 ## Seconds without a sight before the chase turns into a search.
 @export var lose_lit_seconds := 6.0

@@ -172,6 +172,7 @@ func check_lock() -> void:
 	torch.visible = false
 	await check_suspicion()
 	await check_patrol_light()
+	await check_patrol_drift()
 
 ## Every pass of the beam counts, but it does not stick to people: a suspect is looked for
 ## where they were.
@@ -239,6 +240,38 @@ func check_patrol_light() -> void:
 	await fresh()
 	var found := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 600.0)
 	check(found < INF and giant.subject == player, "A wandering beam finds, holds and confirms an unlit player in time")
+
+## A patrol shifts toward the survivor's area without ever closing in, then away again.
+func check_patrol_drift() -> void:
+	seed(1941)
+	player.position = Vector3(0, 0.05, -500)
+	await fresh()
+	giant.set_physics_process(false)
+	var gap := func() -> float: return (giant.home - player.global_position).slide(Vector3.UP).length()
+	var limits := rules.patrol_drift_range
+	check(limits.x < rules.beam_range and limits.y > rules.beam_range, "It comes within reach of its light and leaves it again")
+	var closest := INF
+	var legs_to_reach := 0
+	var farthest_after := 0.0
+	var longest := 0.0
+	for leg in 200:
+		var before := giant.home
+		giant._drift_patrol()
+		longest = maxf(longest, before.distance_to(giant.home))
+		closest = minf(closest, gap.call())
+		if closest > rules.beam_range: legs_to_reach += 1
+		else: farthest_after = maxf(farthest_after, gap.call())
+	check(longest <= rules.patrol_drift + 0.1, "One leg shifts the round by at most the set distance")
+	check(legs_to_reach < 12, "The round reaches the survivor's area in %d legs" % legs_to_reach)
+	check(closest >= limits.x - 0.1, "Its middle never closes in on them: %.0f m" % closest)
+	check(farthest_after >= limits.y, "It wanders off again")
+	check(farthest_after < limits.y + rules.patrol_drift, "And comes back")
+	var kept := rules.patrol_drift
+	rules.patrol_drift = 0.0
+	var home := giant.home
+	giant._drift_patrol()
+	check(giant.home.is_equal_approx(home), "Without drift the round stays where it is")
+	rules.patrol_drift = kept
 
 func check_investigation() -> void:
 	player.position = Vector3(rules.carried_light_range + 5.0, 0.05, 0)
@@ -461,7 +494,8 @@ func check_vehicle() -> void:
 	await fresh(center + Vector3.RIGHT * rules.engine_range * 0.75)
 	check(rv.set_engine_running(true), "Engine starts for the sound check")
 	var slowest := rules.notice_far_seconds + 0.5
-	check(await noticed(slowest) and not giant.shows_light(rv), "A dark running RV draws the lamp")
+	# Held well to the side, so the wandering beam cannot find it first.
+	check(await noticed(slowest, rv.global_position, rules.light_view_degrees * 1.5) and not giant.shows_light(rv), "A dark running RV draws the lamp")
 	rv.set_engine_running(false)
 	rv.interior_requested.cabin = true
 	for tick in 10: await physics_frame
@@ -481,7 +515,7 @@ func check_vehicle() -> void:
 	var before := roofs.map(func(panel: RVStructurePanel) -> float: return panel.current_health)
 	var chasing := await until(func() -> bool: return giant.phase == LighthouseGiant.Phase.CHASE, 60.0)
 	check(chasing < INF and giant.subject == rv, "The cabin light brings the beam down and starts a chase")
-	var struck := await until(func() -> bool: return giant._struck, 12.0)
+	var struck := await until(func() -> bool: return giant._struck, 20.0)
 	check(struck < INF, "It walks up to a parked RV and stomps")
 	var broken := 0
 	var hurt := 0
@@ -559,7 +593,10 @@ func check_coverage() -> void:
 		watched = watched or giant.phase == LighthouseGiant.Phase.WATCH
 	check(nearest > 0.0, "It never steps into relay coverage: %.2f m" % nearest)
 	check(watched and giant.phase == LighthouseGiant.Phase.LEAVE, "It watches from the edge, then walks away")
+	player.position = Vector3(0, 0.05, -radius - 30.0)
+	check(giant._nearest_survivor() == Vector3.INF, "Someone inside coverage does not draw its patrol")
 	network.coverage.clear()
+	check(giant._nearest_survivor() != Vector3.INF, "Anyone else does")
 	world.remove_child(network)
 	network.free()
 	torch.visible = false

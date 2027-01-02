@@ -237,3 +237,10 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Reproduction.** On top of 4ed21e79, equip Tomato Seeds in [player_carry_playground](tests/playgrounds/player_carry_playground.tscn) with the Hands camera. To measure it, call `check_cradle` on the packet in [test_item_player.gd](tests/test_item_player.gd). Its regular check, `check_packet_contacts`, only covers the fingertips.
 - **Tried.** Nothing on the seeds. The painkiller blister, the other pinched item, passed the same measurement.
 - **Unknown.** Whether items that keep the ordinary small-item pose clip by a visible amount.
+
+## Patrolling Lighthouse Giant Once Stayed in One Spot
+
+- **Symptom.** In one headless run the giant stayed 207–215 m from the player from minute 6 to minute 20 without leaving its patrol. A player would see its lamp sweep from one place for the rest of the night.
+- **Reproduction.** Not reproduced. It was [lighthouse_giant_playground](tests/playgrounds/lighthouse_giant_playground.tscn) with `"--scenario=As in the game" --seed=2` at normal difficulty, on top of e5d2c372 with `patrol_drift` 120. The giant's spot is random on every run.
+- **Tried.** About 45 later runs of up to 20 minutes, 11 of them on the same seed, watched for a giant that moved less than 15 m in 75 seconds. None did.
+- **Unknown.** Where it stood, and whether it was walking in place or cut off by water or slopes on every side.

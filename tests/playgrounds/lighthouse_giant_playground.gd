@@ -30,6 +30,7 @@ const SEED_META := &"lighthouse_giant_seed"
 const DIFFICULTY_SLIDERS := [
 	["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0],
 	["Swings across a survivor", &"sweep_near_chance", 0.0, 1.0, 0.05],
+	["Patrol moves your way (m per leg)", &"patrol_drift", 0.0, 200.0, 5.0],
 	["Notice light or sound, near (s)", &"notice_near_seconds", 0.1, 3.0, 0.05],
 	["Notice light or sound, far (s)", &"notice_far_seconds", 0.5, 6.0, 0.1],
 	["Beam stops on dark (s)", &"suspect_dark_seconds", 0.02, 1.0, 0.02],
