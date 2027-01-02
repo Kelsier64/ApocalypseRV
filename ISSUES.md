@@ -52,6 +52,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** None.
 - **Unknown.** Whether the announcement inside the rooms is missing for the same reason.
 
+## Open Sites Test Sometimes Exceeds the Default Timeout
+
+- **Symptom.** The runner stopped `test_open_sites` at 240 s after logging `SITES regions=121 placed=232 reads=6 ring=1`. There was no assertion failure.
+- **Reproduction.** On Windows at 132d271c with the field cookware change, run `uv run scripts/test.py --skip-import --keep-going --test-filter 'test_item_catalog.gd,test_item_player.gd,test_open_sites.gd'` after import. The test uses its own fixed seeds.
+- **Attempts.** Running just `test_open_sites.gd` with `--timeout-seconds 600` passed in 235.53 s. A previous local run passed in 267.81 s.
+- **Unknown.** Which phase dominates the runtime and how much concurrent load contributes.
+
 ## Raker Lets Go of a Player Grabbed From Behind
 
 - **Symptom.** A Raker that grabs a standing player who faces away drops the hold after about 0.8 s, before the bite. The player loses nothing even without breaking free.

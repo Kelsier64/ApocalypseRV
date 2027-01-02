@@ -42,6 +42,8 @@ Automatic Testing: [test_poi_transition_persistence.gd](../../tests/test_poi_tra
 
 ### Site loot tables
 
+The Field Pot and Field Ladle are separate entries in the uncommon tier at camps, in civilian shelters and in Orbit kitchens. Neither requires a monster encounter.
+
 After each marker's spawn check, its table draws from common, uncommon, and rare tiers, with weights of 75/22/3 by default. Empty tiers are skipped and each entry within a tier has equal weight. The table assets directly reference existing Item scenes, including named salvage with different recycling yields.
 
 | Site | Typical contents | Rare finds |

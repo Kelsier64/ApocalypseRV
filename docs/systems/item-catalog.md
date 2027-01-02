@@ -60,6 +60,8 @@
 | Empty Ammo Crate | res://props/scavenge_loot/empty_ammo_crate.tscn | 小型 | 3.0 | 60.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
 | Enamel Kettle | res://props/scavenge_loot/enamel_kettle.tscn | 小型 | 1.0 | 100.0 | 否 | — | 1.0–2.0 × Metal Parts | 是 | 是 |
 | Extension Cord | res://props/scavenge_loot/extension_cord.tscn | 小型 | 1.0 | 30.0 | 否 | — | 1.0–2.0 × Electronic Scrap, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
+| Field Ladle | res://props/scavenge_loot/field_ladle.tscn | 小型 | 0.4 | 100.0 | 否 | — | 1.0 × Metal Parts | 是 | 是 |
+| Field Pot | res://props/scavenge_loot/field_pot.tscn | 小型 | 2.5 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |
 | Field Telephone | res://props/scavenge_loot/field_telephone.tscn | 小型 | 2.0 | 45.0 | 否 | — | 2.0–3.0 × Electronic Scrap | 是 | 是 |
 | Gas Mask | res://props/scavenge_loot/gas_mask.tscn | 小型 | 1.0 | 30.0 | 否 | — | 1.0 × Chemicals, 1.0–2.0 × Rubber & Plastic | 是 | 是 |
 | Industrial Valve | res://props/scavenge_loot/industrial_valve.tscn | 小型 | 5.0 | 100.0 | 否 | — | 2.0–3.0 × Metal Parts | 是 | 是 |

@@ -198,7 +198,8 @@ func _exercise_new_materials(world: Node3D, rv: Chassis, recycler: Item) -> void
 	rv.inventory = before
 
 func _exercise_salvage_yields(world: Node3D, rv: Chassis, recycler: Item) -> void:
-	for path in [OilBarrel.PROPANE_TANK_SCENE, ScavengeLoot.CIRCUIT_BOARD_RACK]:
+	for path in [OilBarrel.PROPANE_TANK_SCENE, ScavengeLoot.CIRCUIT_BOARD_RACK,
+			"res://props/scavenge_loot/field_pot.tscn", "res://props/scavenge_loot/field_ladle.tscn"]:
 		var original := rv.inventory.duplicate(true)
 		var item := (load(path) as PackedScene).instantiate() as Item
 		world.add_child(item)

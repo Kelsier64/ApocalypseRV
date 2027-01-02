@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://props/item.gd" id="item"]
+[ext_resource type="Resource" path="res://props/scavenge_loot/field_ladle.tres" id="definition"]
+[ext_resource type="PackedScene" path="res://assets/models/scavenge_loot/field_ladle.glb" id="model"]
+
+[sub_resource type="CylinderShape3D" id="body"]
+height = 0.058
+radius = 0.062
+
+[sub_resource type="BoxShape3D" id="handle"]
+size = Vector3(0.28, 0.04, 0.038)
+
+[node name="FieldLadle" type="RigidBody3D"]
+mass = 0.4
+continuous_cd = true
+script = ExtResource("item")
+definition = ExtResource("definition")
+hold_rotation = Vector3(10, -20, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(-0.143, -0.007, 0)
+shape = SubResource("body")
+
+[node name="Handle" type="CollisionShape3D" parent="."]
+position = Vector3(0.058, 0.018, 0)
+shape = SubResource("handle")
+
+[node name="Visuals" parent="." instance=ExtResource("model")]

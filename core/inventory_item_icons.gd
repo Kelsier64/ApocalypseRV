@@ -31,6 +31,8 @@ const ICONS := {
 	"res://props/scavenge_loot/salvaged_motor.tscn": preload("res://assets/inventory/loot_salvaged_motor.png"),
 	"res://props/scavenge_loot/medical_tin.tscn": preload("res://assets/inventory/loot_medical_tin.png"),
 	"res://props/scavenge_loot/industrial_valve.tscn": preload("res://assets/inventory/loot_industrial_valve.png"),
+	"res://props/scavenge_loot/field_pot.tscn": preload("res://assets/inventory/loot_field_pot.png"),
+	"res://props/scavenge_loot/field_ladle.tscn": preload("res://assets/inventory/loot_field_ladle.png"),
 	"res://props/scavenge_loot/enamel_kettle.tscn": preload("res://assets/inventory/loot_enamel_kettle.png"),
 	"res://props/scavenge_loot/bent_steel_plate.tscn": preload("res://assets/inventory/loot_bent_steel_plate.png"),
 	"res://props/scavenge_loot/broken_pipe_elbow.tscn": preload("res://assets/inventory/loot_broken_pipe_elbow.png"),

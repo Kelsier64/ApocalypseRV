@@ -193,6 +193,8 @@ func _check_scrap_signatures(items: Dictionary) -> void:
 		"bent_steel_plate": [ItemNames.METAL_PARTS],
 		"industrial_valve": [ItemNames.METAL_PARTS],
 		"broken_pipe_elbow": [ItemNames.METAL_PARTS],
+		"field_ladle": [ItemNames.METAL_PARTS],
+		"field_pot": [ItemNames.METAL_PARTS],
 		"enamel_kettle": [ItemNames.METAL_PARTS],
 		"discarded_electric_iron": [ItemNames.ELECTRONIC_SCRAP, ItemNames.METAL_PARTS],
 		"broken_shortwave_radio": [ItemNames.ELECTRONIC_SCRAP],
@@ -254,6 +256,9 @@ func _check_loot_tables(items: Dictionary) -> void:
 			var scene := table.roll(a)
 			check(scene != null and scene == table.roll(b), "Loot sequence repeats for a fixed seed: " + file)
 			rolls[scene] = true
+		if file in ["camp.tres", "civilian_shelter.tres", "orbit_kitchen.tres"]:
+			for slug in ["field_pot", "field_ladle"]:
+				check(rolls.has(load("res://props/scavenge_loot/%s.tscn" % slug)), "Field cookware rolls in " + file + ": " + slug)
 		check(rolls.size() == table.scenes().size(), "Fixed sample reaches every entry: " + file)
 	var raker := preload("res://enemies/raker.tscn").instantiate() as Monster
 	for material in raker.loot_drops: wild_materials[material] = true

@@ -79,6 +79,8 @@ See the [item catalog](item-catalog.md) for current item sizes, weights, durabil
 
 ### Scavenge loot
 
+The [Field Pot](../../props/scavenge_loot/field_pot.tscn) and [Field Ladle](../../props/scavenge_loot/field_ladle.tscn) are separate one-handed metal salvage items. Both use the same [Blender build script](../../art_source/field_cookware/build.py) for their models and inventory icons.
+
 Each piece of named salvage yields materials based on what it is. Wire and radios supply Electronic Scrap, medical tins supply Chemicals, and paint buckets supply Chemicals and Rubber & Plastic. Sites select scenes from [weighted loot tables](poi.md#site-loot-tables). Generic roadside scrap still uses a variant keyed by its spawn location. The [item catalog](item-catalog.md) lists recycling ranges. The [opening station](opening.md) adds repair supplies.
 
 - The Corroded Car Battery and Bald Tire are recyclable props. The Gas Mask is salvage. The Empty Ammo Crate has no ammunition.

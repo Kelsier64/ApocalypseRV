@@ -2153,7 +2153,7 @@ func check_scavenge_selection() -> void:
 
 func check_scavenge_loot() -> void:
 	check_scavenge_selection()
-	var loot := ["copper_wire_spool", "broken_shortwave_radio", "salvaged_motor", "medical_tin", "industrial_valve", "enamel_kettle",
+	var loot := ["copper_wire_spool", "broken_shortwave_radio", "salvaged_motor", "medical_tin", "industrial_valve", "enamel_kettle", "field_pot", "field_ladle",
 		"bent_steel_plate", "broken_pipe_elbow", "rusted_brake_drum", "old_exhaust_muffler", "dented_paint_bucket", "discarded_electric_iron",
 		"plastic_water_drum"]
 	# Too big for one hand until remodelled with a grip.

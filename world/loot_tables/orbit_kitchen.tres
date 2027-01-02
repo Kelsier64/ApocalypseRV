@@ -5,8 +5,10 @@
 [ext_resource type="PackedScene" path="res://props/scavenge_loot/enamel_kettle.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://props/food/canned_peaches.tscn" id="canned_peaches"]
 [ext_resource type="PackedScene" path="res://props/food/instant_coffee.tscn" id="instant_coffee"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/field_pot.tscn" id="field_pot"]
+[ext_resource type="PackedScene" path="res://props/scavenge_loot/field_ladle.tscn" id="field_ladle"]
 
 [resource]
 script = ExtResource("table")
 common = Array[PackedScene]([ExtResource("1"), ExtResource("canned_peaches")])
-uncommon = Array[PackedScene]([ExtResource("2"), ExtResource("instant_coffee")])
+uncommon = Array[PackedScene]([ExtResource("field_pot"), ExtResource("field_ladle"), ExtResource("2"), ExtResource("instant_coffee")])
