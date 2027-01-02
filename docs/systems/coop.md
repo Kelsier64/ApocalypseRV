@@ -1,0 +1,37 @@
+# Co-op
+
+Up to four players, one of whom hosts. Design intent is in [GDD section 9](../../GDD.md), the remaining work in the [co-op plan](../plans/coop.md).
+
+## Features
+
+- The host runs the whole world. Every other machine builds the same world from the seed and shows replicas of everything that moves or changes.
+- Solo play has no session: [Coop](../../coop/coop.gd) answers every question with "no" and costs nothing.
+- There is no menu entry yet. Arguments after `--` open it, see [CoopEntry](../../coop/coop_entry.gd): `--coop-host[=port]` on the host and `--coop-join=address[:port]` on the others. The title screen then shows who is linked, and the host's dispatch starts the run for everyone.
+- F6 and F9 do not work in co-op.
+
+## Rules and values
+
+- Joining is possible only before the host dispatches. A mismatched version, a full run or a departed one is refused with a reason.
+- Every machine waits until all worlds can be played, then everyone wakes together. The host wakes on the print bed, the others beside it.
+- Losing the host ends the run. A teammate who leaves drops what they carried.
+- Players pass through each other, and a teammate's body never pushes the RV.
+
+## Implementation contracts
+
+| Part | Owns |
+|---|---|
+| [CoopSession](../../coop/coop_session.gd) | The link, the roster, the start, and the Player of each machine |
+| [CoopBodies](../../coop/coop_bodies.gd) | Poses of players, the RV, loose items and monsters, and the key presses a guest sends |
+| [CoopState](../../coop/coop_state.gd) | Which items and monsters exist, the state of every node, requests to the host and one-off events |
+| [CoopLink](../../coop/coop_link.gd) | One incoming stream and its playout clock |
+
+- **Bodies.** A `puppet` is a Player moved by its owner's machine. A `mirrored` Player shows the host's word on health, items and seats and changes none of it. On the host a teammate is a puppet only, so the simulation treats it like any player. On a guest every Player is mirrored.
+- **Poses** travel relative to the ground, the RV or an interior, stamped with physics ticks. A change of frame is taken whole.
+- **Who moves a teammate.** Their own machine does, except while `held_by_host()`: a seat, a hold, a bed, death. When the host moves a teammate itself, `CoopBodies` notices the difference, raises the epoch and tells the owner. Poses from an older epoch are ignored.
+- **Key presses** go to the host with the view they were made from, and run through `Player.feed_input`. Code that handles keys checks `acts_on_keys()`. Climbing is the owner's own movement and stays on their machine.
+- **State.** A node takes part by having `net_state()` and `apply_net_state()`; `coop_state.gd` lists the rest of the contract. The host compares each node five times a second and sends what changed.
+- **Replicas.** The host creates every Item and Monster. One that a guest creates itself is removed with a warning. `_physics_process` stops on a replica unless it has `const NET_TICKS := true`.
+- **Requests.** A guest's menus call `Coop.ask(node, method, args)`. The method has to be in the node's `NET_CALLS`, and the host checks the request as it would a local one.
+- **Sounds.** `Sfx.play` on the host also plays for every teammate in earshot. A sound that each machine makes from its own picture, such as a footfall, passes `each_machine`.
+- `Coop` leaves its session untyped. Items load that file and the session knows every item, so a typed link would load them in a circle.
+- Tests: [coop_peer.gd](../../tests/support/coop_peer.gd) starts guests as further headless processes behind a relay that delays and loses packets.

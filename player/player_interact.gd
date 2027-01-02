@@ -262,7 +262,7 @@ func _physics_process(delta: float) -> void:
 	var obj: Node = ChargingDock.control_for(get_collider()) if is_colliding() else null
 	if is_instance_valid(obj) and obj.is_queued_for_deletion(): obj = null
 	action_progress.hide()
-	repair.step(player, obj, repair_pressed and not _repair_release_required, delta)
+	if not player.mirrored: repair.step(player, obj, repair_pressed and not _repair_release_required, delta)
 	repair_label.text = repair.message
 	var edges := _input_edges.duplicate()
 	_input_edges.clear()
@@ -286,7 +286,7 @@ func _physics_process(delta: float) -> void:
 	_update_control_hints(obj)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player.controls.is_local(): take_input(event)
+	if player.acts_on_keys(): take_input(event)
 
 func take_input(event: InputEvent) -> void:
 	if player.is_gameplay_input_blocked():
@@ -339,7 +339,7 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 		_e_done = false
 		if _can_drive_anchor(e_obj):
 			_e_done = true
-			_start_anchor(e_obj)
+			if not player.mirrored: _start_anchor(e_obj)
 		elif is_instance_valid(e_obj) and not _uses_hold(e_obj):
 			_e_done = true
 			_invoke(e_obj, "interact")
@@ -351,7 +351,7 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 			if _held_delivery(_e_target):
 				_invoke(_e_target, "accept_held_item")
 			elif _wheel_install(_e_target):
-				_e_target.install_wheel_from_player(player)
+				if not player.mirrored: _e_target.install_wheel_from_player(player)
 			else:
 				_invoke(_e_target, "interact_hold")
 		else:
@@ -372,12 +372,13 @@ func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) ->
 		_f_time += delta
 		if _f_time >= 2.0 and is_instance_valid(_f_target):
 			_f_done = true
-			if _f_target is RecoveryWinch and _f_target.busy(): _f_target.release("Hook retracted")
+			if player.mirrored: pass
+			elif _f_target is RecoveryWinch and _f_target.busy(): _f_target.release("Hook retracted")
 			else: _f_target.pickup(player)
 		elif is_instance_valid(_f_target):
 			_show_progress(_f_time / 2.0)
 	if not f_pressed:
-		if _f_was_pressed and not _f_done and _f_time < 2.0 and not player.inventory.active_item().is_empty():
+		if _f_was_pressed and not _f_done and _f_time < 2.0 and not player.inventory.active_item().is_empty() and not player.mirrored:
 			player.enter_equipment_placement()
 		_f_target = null
 		_f_time = 0.0
@@ -429,6 +430,8 @@ func _held_delivery(obj: Node) -> bool:
 
 func _invoke(obj: Node, method: String) -> void:
 	if not is_instance_valid(obj) or obj.is_queued_for_deletion(): return
+	# Climbing is the owner's own movement. Everything else happens on the host, which gets the same press.
+	if player.mirrored and not obj is RVLadder or player.puppet and obj is RVLadder: return
 	if not _can_interact(obj): return
 	if obj is PlantedStrikeDud:
 		if method == "interact_hold": obj.interact_hold(player)
@@ -483,6 +486,7 @@ func _invoke(obj: Node, method: String) -> void:
 	obj.call(method, player)
 
 func _show_recovery_result(message: String, jack: RecoveryJack = null) -> void:
+	if player.puppet: Coop.tell_owner(player, &"show_notice", [message])
 	_recovery_message = message
 	_recovery_message_time = 3.5
 	if jack != null and jack != _lifting_jack:

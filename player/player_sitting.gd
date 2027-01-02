@@ -29,7 +29,7 @@ func begin(player: Node3D, target: RestChair) -> String:
 	if player.is_gameplay_input_blocked() or player.get_player_mode() != player.PlayerMode.NORMAL or player.locomotion_state != player.LocomotionState.NORMAL:
 		return "Chair unavailable"
 	if player.inventory.is_holding_large_item(): return "Put down the large item to sit"
-	if player.is_crawling() or player.is_crouching() or not player.is_on_floor(): return "Stand up to use the chair"
+	if player.is_crawling() or player.is_crouching() or not player.grounded(): return "Stand up to use the chair"
 	var pose := _pose(target)
 	if not PlayerSleep.volume_clear(player, capsule, pose * POSE_COLLISION): return "Clear the space above the chair"
 	chair = target

@@ -11,7 +11,7 @@ func _enter_tree() -> void:
 	if _initial_placement_done: return
 	_initial_placement_done = true
 	var generator := get_node("WorldGenerator")
-	fresh_start = not generator.restoring_entities
+	fresh_start = not generator.restoring_entities or Coop.guest()
 	if not fresh_start: return
 	if not generator.profile.validation_error().is_empty(): return
 	generator.resolve_seed()
@@ -27,9 +27,11 @@ func _enter_tree() -> void:
 	$NewRv.transform = Transform3D(Basis.looking_at(facing), park)
 	$NewRv/Chassis.starter_kits = false
 	$Player.transform = Transform3D(Basis.looking_at(facing), park + facing.cross(Vector3.UP) * 5.0)
+	if Coop.active(): Coop.session.gather()
 	if not generator.gradual_opening: ready_for_play.connect(wake, CONNECT_ONE_SHOT)
 
 func wake() -> void:
+	if Coop.guest(): return Coop.session.settle_in_cabin()
 	if fresh_start and $WorldGenerator.profile.opening_shelter_id() == "relay":
 		$Player.recovery.wake_on_bed($NewRv/Chassis, false)
 		opening.wake()
@@ -38,7 +40,7 @@ func _ready() -> void:
 	super._ready()
 	if not restore_result.ok: return
 	get_node("StartRun").apply_actor_state()
-	if $WorldGenerator.profile.opening_shelter_id() == "relay":
+	if $WorldGenerator.profile.opening_shelter_id() == "relay" and not Coop.guest():
 		opening = OpeningRun.new()
 		opening.name = "Opening"
 		add_child(opening)

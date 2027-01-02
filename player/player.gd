@@ -56,6 +56,14 @@ const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
 ## Set a RemoteControls before the body enters the tree to make it a teammate's.
 var controls := PlayerControls.new()
+## Co-op, see docs/plans/coop.md. peer is whose body this is. A puppet is moved by its owner's machine.
+## A mirrored body shows what the host says about health, items and seats, and changes none of it here.
+const NET_CALLS: Array[StringName] = [&"suffer"]
+var peer := 0
+var puppet := false
+var mirrored := false
+var host_holds := false ## Guest: the host is moving this body, as in a grab.
+var _remote_grounded := false
 ## Set by the title or dispatch demo for this run. Direct scenes keep inventory.
 var drop_backpack_on_death := false
 var survival := PlayerSurvival.new()
@@ -772,6 +780,118 @@ func _advance_disposable_lights(delta: float) -> void:
 	if held != null and active.get("state", {}).get("id") == held.persistent_id:
 		held.show_record(active.state)
 
+## Standing on something, also for a body that never runs its own move_and_slide here.
+func grounded() -> bool: return _remote_grounded if puppet else is_on_floor()
+
+## True while the world, not the player, decides where this body is.
+func held_by_host() -> bool:
+	return host_holds or is_player_dead or is_instance_valid(seated_in) or is_grabbed() or is_executing() or sleep.active() or sitting.active()
+
+## False when presses at this machine go to the host instead.
+func acts_on_keys() -> bool: return controls.is_local() and not mirrored
+
+func show_remote_look(look: Vector2) -> void:
+	Players.view_of(self).rotation = Vector3(look.x, look.y if is_instance_valid(seated_in) else 0.0, 0.0)
+
+func show_remote_pose(pose: CoopBodies.Pose, weight: float, look_before: Vector2) -> void:
+	_remote_grounded = pose.flags & CoopBodies.Flag.GROUNDED != 0
+	sprinting = pose.flags & CoopBodies.Flag.SPRINTING != 0
+	current_stamina = pose.stamina
+	var crouched := pose.flags & CoopBodies.Flag.CROUCHING != 0
+	if crouching != crouched:
+		crouching = crouched
+		_apply_body_collision()
+	locomotion_state = pose.mode as LocomotionState
+	active_climb_rv = null
+	active_climb_ladder = null
+	if locomotion_state == LocomotionState.CLIMBING:
+		active_climb_rv = Coop.session.bodies.rv()
+		active_wall_normal = pose.wall
+		ladder_transition = pose.ladder as LadderTransition
+		ladder_transition_direction = pose.direction
+		ladder_landed = pose.flags & CoopBodies.Flag.LANDED != 0
+		ladder_landing_at_top = pose.flags & CoopBodies.Flag.LANDING_TOP != 0
+		if pose.flags & CoopBodies.Flag.LADDER: active_climb_ladder = _nearest_ladder(active_climb_rv)
+		rv_support.clear()
+	elif pose.frame == CoopBodies.CABIN: rv_support.capture(self)
+	else: rv_support.clear()
+	_sync_body_collision_to_locomotion()
+	if not is_grabbed(): show_remote_look(look_before.lerp(pose.look, weight))
+
+func _nearest_ladder(vehicle: Node3D) -> RVLadder:
+	var found: RVLadder = null
+	if vehicle == null: return null
+	for ladder: RVLadder in vehicle.find_children("*", "RVLadder", true, false):
+		if found == null or ladder.global_position.distance_squared_to(global_position) < found.global_position.distance_squared_to(global_position): found = ladder
+	return found
+
+## What every other machine has to know about this player. The body's pose travels on its own.
+func net_state() -> Dictionary:
+	return {"health": current_player_health, "hunger": snappedf(survival.hunger, 0.5), "san": snappedf(survival.san, 0.5), "god": god_mode,
+		"items": inventory.items, "slot": inventory.active_slot, "body": body_state.capture(),
+		"seat": Coop.session.state.ref(seated_in)}
+
+func apply_net_state(state: Dictionary) -> void:
+	if state.has("health"):
+		current_player_health = state.health
+		_update_health_bar()
+	if state.has("hunger"):
+		survival.hunger = state.hunger
+		_update_food_bar()
+	if state.has("san"):
+		survival.san = state.san
+		_update_san_bar()
+	if state.has("god"): god_mode = state.god
+	if state.has("body") and state.body != body_state.capture():
+		body_state.restore(state.body)
+		_apply_body_capabilities()
+	if state.has("items") or state.has("slot"):
+		if state.has("items"): inventory.items.assign(state["items"])
+		if state.has("slot"): inventory.active_slot = state.slot
+		refresh_inventory()
+	if state.has("seat"): _show_seat(Coop.session.state.resolve(state.seat))
+
+func _show_seat(seat: Node3D) -> void:
+	if seat == seated_in: return
+	if is_instance_valid(seated_in):
+		seated_in.show_driver(null)
+		if interaction != null: interaction.cancel_input_gestures()
+		controls.take_view(camera)
+	seated_in = seat
+	if seat != null:
+		_exit_climb_to_normal()
+		rv_support.clear()
+		_clear_rv_departure()
+		velocity = Vector3.ZERO
+		released_carrier_velocity = Vector3.ZERO
+		crouching = false
+		seat.show_driver(self)
+		controls.take_view(seat.seat_camera)
+	_apply_body_collision()
+	body_collision_shape.disabled = seat != null
+
+## Harm a guest's own movement met, such as a fall. The host decides what it does.
+func suffer(amount: float, cause: int, source: String) -> void:
+	if Coop.session.state.asking() != self: return
+	blame(source)
+	take_damage(amount, cause as InjuryEffects.Cause)
+
+## Guest: what the host answered to a press.
+func show_notice(message: String) -> void: interaction._show_recovery_result(message)
+
+## Host: this player's machine is gone. What they carried stays.
+func leave_run() -> void:
+	if is_instance_valid(seated_in): seated_in.exit_seat(true)
+	if is_grabbed(): grab_control.end("left")
+	while is_inside_tree() and inventory.item_count() > 0:
+		for slot in inventory.items.size():
+			if not inventory.items[slot].is_empty():
+				inventory.active_slot = slot
+				break
+		var count := inventory.item_count()
+		drop_item()
+		if inventory.item_count() == count: break
+
 func _enter_tree() -> void:
 	if not controls.is_local() and not get_tree().node_added.is_connected(_hide_remote_screen):
 		get_tree().node_added.connect(_hide_remote_screen)
@@ -798,7 +918,7 @@ func feed_input(event: InputEvent) -> void:
 	interaction.take_input(event)
 
 func _input(event: InputEvent) -> void:
-	if not controls.is_local(): return
+	if not acts_on_keys(): return
 	consumables.handle_input(self, event)
 	if event is InputEventKey and event.keycode == KEY_F12 and event.pressed and not event.echo:
 		HUDVisibility.toggle(get_tree())
@@ -814,12 +934,12 @@ func take_input(event: InputEvent) -> void:
 	if sitting.active():
 		sitting.handle_input(self, event)
 		return
-	weapon.handle_input(event)
+	if not mirrored: weapon.handle_input(event)
 	if in_ui_mode or is_player_dead or is_grabbed() or is_gameplay_input_blocked(): return
-	if event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
+	if not mirrored and event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
 		if held_item_node.open_panel(self): get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("use_held_item") and get_player_mode() == PlayerMode.NORMAL:
+	if not mirrored and event.is_action_pressed("use_held_item") and get_player_mode() == PlayerMode.NORMAL:
 		if held_item_node is Flashlight:
 			_toggle_flashlight()
 			get_viewport().set_input_as_handled()
@@ -842,6 +962,7 @@ func take_input(event: InputEvent) -> void:
 		# Clamp vertical rotation to avoid flipping backward
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-80), deg_to_rad(80))
 	
+	if mirrored: return # The session sends every press to the host.
 	handle_hotbar_input(event)
 
 	if event.is_action_pressed("drop_item"):
@@ -1509,13 +1630,15 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	_update_san_bar()
 
 func _physics_process(delta):
-	sprinting = false
+	if puppet and mirrored: return
+	sprinting = sprinting and puppet
 	if not controls.pressed("sprint"): _sprint_release_required = false
-	var survival_delta := sleep.advance(self, delta)
-	sitting.advance(self, delta)
-	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
-	consumables.advance_healing(self, delta)
-	consumables.advance(self, 0.0)
+	if not mirrored:
+		var survival_delta := sleep.advance(self, delta)
+		sitting.advance(self, delta)
+		_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
+		consumables.advance_healing(self, delta)
+		consumables.advance(self, 0.0)
 	_update_food_bar()
 	# Cover restored/direct inventory changes before applying any carrier motion.
 	_abort_climb_if_holding_large_item()
@@ -1539,7 +1662,13 @@ func _physics_process(delta):
 	if is_instance_valid(seated_in):
 		global_transform = seated_in.global_transform.orthonormalized()
 		return
-	if freeze_ui_movement:
+	if freeze_ui_movement or mirrored and host_holds:
+		return
+	if puppet:
+		drowning.advance(delta)
+		if in_ui_mode: return
+		consumables.advance(self, delta)
+		placement.update_ghost(self)
 		return
 	if locomotion_state == LocomotionState.NORMAL and drowning.advance(delta):
 		return
@@ -1565,6 +1694,7 @@ func _physics_process(delta):
 
 	if in_ui_mode:
 		return
+	if mirrored: return
 	# Climbing can start in this movement step; cancel before another tick.
 	consumables.advance(self, delta)
 	placement.update_ghost(self)
@@ -1590,6 +1720,10 @@ func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_lim
 	if god_mode or is_player_dead: return
 	if damage_cooldown > 0.0: return
 	if not is_finite(amount) or amount <= 0.0: return
+	if mirrored:
+		damage_cooldown = 0.5
+		if not puppet: Coop.ask(self, &"suffer", [amount, cause, _blamed if _blamed_at == Engine.get_process_frames() else HARM_NAMES[cause]])
+		return
 	if sleep.active(): sleep.request_wake()
 	sitting.request_stand()
 	consumables.cancel()

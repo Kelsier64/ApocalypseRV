@@ -45,7 +45,7 @@ func _ready() -> void:
 	layer.add_child(label)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	if not event is InputEventKey or not event.pressed or event.echo or Coop.active():
 		return
 	if get_tree().get_nodes_in_group(Groups.PLAYER).any(func(player): return player.get("settings_open") == true):
 		return

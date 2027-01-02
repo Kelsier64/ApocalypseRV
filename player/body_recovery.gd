@@ -232,7 +232,7 @@ func _update_watch() -> void:
 	_set_shade(maxf(1.0 - smoothstep(0.0, .45, elapsed), closing))
 
 func _input(event: InputEvent) -> void:
-	if player.controls.is_local(): take_input(event)
+	if player.acts_on_keys(): take_input(event)
 
 func take_input(event: InputEvent) -> void:
 	if phase == Phase.WATCHING and stalled and not condemned and event.is_action_pressed("interact"):

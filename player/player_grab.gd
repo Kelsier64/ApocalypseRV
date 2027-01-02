@@ -474,7 +474,7 @@ func submit_struggle() -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
-	if player.controls.is_local(): take_input(event)
+	if player.acts_on_keys(): take_input(event)
 
 ## True when the hold keeps the event from every later handler.
 func take_input(event: InputEvent) -> bool:

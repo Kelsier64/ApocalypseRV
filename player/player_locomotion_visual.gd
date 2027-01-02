@@ -172,18 +172,18 @@ func _physics_process(delta: float) -> void:
 		manual_top_departure = false
 		climb_rv = null
 	climb_pose_target = Vector3.ZERO
-	if climb_exit_remaining > 0.0 and (actor.is_on_floor() or (actor.velocity.y <= 0 and actor.velocity.y > -1.0)):
+	if climb_exit_remaining > 0.0 and (actor.grounded() or (actor.velocity.y <= 0 and actor.velocity.y > -1.0)):
 		if actor.in_ui_mode: return
 		climb_exit_remaining = maxf(0.0, climb_exit_remaining - delta)
 		_advance(delta, 1.0, delta, LADDER_TRANSITION_POSE_SPEED)
 		return
 	var in_stride := air_time < STRIDE_AIR_SECONDS and actor.velocity.y <= 0.2 and _gait_of(current_clip) != ""
-	if not actor.is_on_floor() and in_stride and not actor.in_ui_mode:
+	if not actor.grounded() and in_stride and not actor.in_ui_mode:
 		air_time += delta
 		last_vertical_speed = actor.velocity.y
 		_update_gait(delta)
 		return
-	if not actor.is_on_floor():
+	if not actor.grounded():
 		climb_exit_remaining = 0.0
 		# The controller freezes airborne motion in UI mode. Manual playback
 		# freezes alongside it without consuming the landing transition.
@@ -391,7 +391,7 @@ func _update_crouch(delta: float) -> void:
 	last_vertical_speed = 0.0
 	landing_remaining = 0.0
 	var local := actor.global_basis.orthonormalized().inverse() * actor.velocity
-	var speed := 0.0 if actor.is_gameplay_input_blocked() or not actor.is_on_floor() else Vector2(local.x, local.z).length()
+	var speed := 0.0 if actor.is_gameplay_input_blocked() or not actor.grounded() else Vector2(local.x, local.z).length()
 	var clip := "idle"
 	if speed > .12:
 		clip = "forward" if local.z < 0 else "back"

@@ -229,9 +229,87 @@ func has_working_engine() -> bool:
 func road_speed() -> float:
 	# Wheel constraint impulses can leave a small reported velocity even while
 	# parked. Instruments measure actual movement, excluding suspension travel.
-	return _road_speed
+	return _shown_speed if replica else _road_speed
+
+## Co-op, see CoopState. On a guest the RV is a moving picture of the host's: no solver, no wear, no energy.
+var replica := false
+var _shown_rpm := 0.0
+var _shown_speed := 0.0
+
+func become_replica() -> void:
+	replica = true
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	freeze = true
+	set_physics_process(false)
+
+## Values that change every tick, in the order show_remote_motion reads them.
+func coop_readings() -> PackedFloat32Array:
+	return [steering, throttle_input, _free_rev_pedal, brake_input, engine_rpm(), road_speed(), drivetrain.slip_speed, hull_scrape_speed]
+
+func show_remote_motion(pose: Transform3D, motion: Vector3, spin: Vector3, readings: PackedFloat32Array, wheels: Array[Transform3D]) -> void:
+	global_transform = pose
+	linear_velocity = motion
+	angular_velocity = spin
+	steering = readings[0]
+	throttle_input = readings[1]
+	_free_rev_pedal = readings[2]
+	brake_input = readings[3]
+	_shown_rpm = readings[4]
+	_shown_speed = readings[5]
+	drivetrain.slip_speed = readings[6]
+	_impact.hull_scrape_speed = readings[7]
+	for slot in 4:
+		if installed_wheels[slot] != null and wheels[slot] != Transform3D.IDENTITY: installed_wheels[slot].transform = wheels[slot]
+
+func net_state() -> Dictionary:
+	var state := {"id": persistent_id, "gear": gear, "handbrake": handbrake, "engine_on": energy.engine_running, "charging": energy.charging,
+		"fuel": snappedf(current_fuel, 0.1), "engine": get_engine().snapshot() if get_engine() != null else {},
+		"headlights": headlights_requested, "lamps": lamps_powered, "interior": interior_requested, "interior_on": interior_powered,
+		"materials": storage.items, "capacity": storage.capacity, "stored": stored_items,
+		"unlimited": [unlimited_materials, unlimited_fuel, unlimited_power],
+		"driver": Coop.session.state.ref(_player_driver) if is_player_driving else []}
+	for slot in 4:
+		state["wheel%d" % slot] = [wheel_ids[slot], snappedf(wheel_health[slot], 0.5), wheel_item_data[slot]] if installed_wheels[slot] != null else []
+	return state
+
+func apply_net_state(state: Dictionary) -> void:
+	persistent_id = state.get("id", persistent_id)
+	gear = state.get("gear", gear)
+	handbrake = state.get("handbrake", handbrake)
+	energy.engine_running = state.get("engine_on", energy.engine_running)
+	energy.charging = state.get("charging", energy.charging)
+	headlights_requested = state.get("headlights", headlights_requested)
+	lamps_powered = state.get("lamps", lamps_powered)
+	if state.has("interior"): interior_requested.assign(state.interior)
+	if state.has("interior_on"): interior_powered.assign(state.interior_on)
+	if state.has("materials"): storage.items.assign(state.materials)
+	storage.capacity = state.get("capacity", storage.capacity)
+	if state.has("stored"): stored_items.assign(state.stored)
+	if state.has("unlimited"):
+		unlimited_materials = state.unlimited[0]
+		unlimited_fuel = state.unlimited[1]
+		unlimited_power = state.unlimited[2]
+	if state.has("engine"): engine_bay.installed_engine = EngineState.new(state.engine) if not state.engine.is_empty() else null
+	if state.has("driver"):
+		_player_driver = Coop.session.state.resolve(state.driver)
+		is_player_driving = not state.driver.is_empty()
+	for slot in 4:
+		if not state.has("wheel%d" % slot): continue
+		var wheel: Array = state["wheel%d" % slot]
+		if wheel.is_empty():
+			remove_wheel(slot)
+			continue
+		wheel_ids[slot] = wheel[0]
+		wheel_health[slot] = wheel[1]
+		wheel_item_data[slot] = wheel[2]
+		_create_wheel_at(slot)
+		_update_wheel_condition(slot)
+	if state.has("fuel"):
+		current_fuel = state.fuel
+		fuel_changed.emit(current_fuel, max_fuel)
 
 func engine_rpm() -> float:
+	if replica: return _shown_rpm
 	if not energy.engine_running or not has_working_engine() or not has_usable_fuel():
 		return 0.0
 	if gear == 0 or handbrake or drive_blocked():

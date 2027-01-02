@@ -85,6 +85,14 @@ func _unhandled_input(event: InputEvent) -> void:
 func take_input(event: InputEvent) -> void:
 	if not current_driver or current_driver.is_grabbed() or not current_driver.can_drive() or current_driver.is_gameplay_input_blocked():
 		return
+	if event is InputEventMouseMotion and current_driver.controls.mouse_captured():
+		var sensitivity := MOUSE_SENSITIVITY * float(game_settings.get_setting(&"sensitivity"))
+		var y_direction := -1.0 if bool(game_settings.get_setting(&"invert_y")) else 1.0
+		seat_camera.rotation.y -= event.relative.x * sensitivity
+		seat_camera.rotation.x -= event.relative.y * sensitivity * y_direction
+		seat_camera.rotation.x = clamp(seat_camera.rotation.x, deg_to_rad(-80), deg_to_rad(80))
+		seat_camera.rotation.y = clamp(seat_camera.rotation.y, deg_to_rad(-120), deg_to_rad(120))
+	if current_driver.mirrored: return # The session sends every press to the host.
 	if event.is_action_pressed("use_held_item"):
 		var tablet := _survey_tablet()
 		if tablet:
@@ -94,14 +102,6 @@ func take_input(event: InputEvent) -> void:
 	if current_driver.handle_hotbar_input(event):
 		get_viewport().set_input_as_handled()
 		return
-
-	if event is InputEventMouseMotion and current_driver.controls.mouse_captured():
-		var sensitivity := MOUSE_SENSITIVITY * float(game_settings.get_setting(&"sensitivity"))
-		var y_direction := -1.0 if bool(game_settings.get_setting(&"invert_y")) else 1.0
-		seat_camera.rotation.y -= event.relative.x * sensitivity
-		seat_camera.rotation.x -= event.relative.y * sensitivity * y_direction
-		seat_camera.rotation.x = clamp(seat_camera.rotation.x, deg_to_rad(-80), deg_to_rad(80))
-		seat_camera.rotation.y = clamp(seat_camera.rotation.y, deg_to_rad(-120), deg_to_rad(120))
 
 	# Only fresh presses can trigger a drive action; skip the RV lookup otherwise.
 	if event.is_pressed() and not event.is_echo():
@@ -141,6 +141,12 @@ func driving_hints() -> Dictionary:
 	if rv.handbrake: return {"Space": "Release parking brake"}
 	if rv.gear == 0: return {}
 	return {"W": "Accelerate", "A D": "Steer"}
+
+## Guest: who sits here, as the host says.
+func show_driver(player: Node3D) -> void:
+	current_driver = player
+	seat_camera.rotation = REST_CAMERA_ROTATION
+	_reset_camera_motion()
 
 func exit_seat(forced: bool = false) -> void:
 	if not current_driver:

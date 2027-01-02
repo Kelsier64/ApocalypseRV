@@ -33,7 +33,7 @@ func begin(player: Node3D, target: Bed) -> String:
 	if rest_until(player) <= 0.0: return "Quota overdue. No rest until a delivery is made"
 	if player.is_gameplay_input_blocked() or player.get_player_mode() != player.PlayerMode.NORMAL or player.locomotion_state != player.LocomotionState.NORMAL:
 		return "Bed unavailable"
-	if player.is_crawling() or player.is_crouching() or player.inventory.is_holding_large_item() or not player.is_on_floor():
+	if player.is_crawling() or player.is_crouching() or player.inventory.is_holding_large_item() or not player.grounded():
 		return "Stand beside the bed to rest"
 	var pose: Transform3D = target.get_node("RestPose").global_transform.orthonormalized()
 	if not volume_clear(player, capsule, pose * POSE_COLLISION):
