@@ -10,6 +10,27 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Link the GitHub issue.** When a GitHub issue tracks the same bug, link it in the section's symptom.
 - **When fixed.** Delete the section in the fixing commit and put verification results in its message. If a GitHub issue tracks the bug, write `Fixes #N` in that message so the push to `main` closes it. A fix that lands through a PR closes it when the PR merges.
 
+## A streamed Barrel Man has no co-op replica state
+
+- **Symptom.** When an outdoor Barrel Man spawns during co-op, `CoopState._publish` calls the missing `BarrelMan.net_state()` and the guest receives no spawn.
+- **Reproduction.** At `7b8d6045` with the outdoor replication changes, start a two-player run at seed 4242, start the RV and move the streaming anchor north from the parking area toward tile `(-9, 91)`. The initial version of `test_coop_world.gd` reproduced this when it moved both players to a bed fixture near the relay building.
+- **Attempts.** Confirmed the host reaches `CoopState._publish` when the tile publishes a Barrel Man. The outdoor regression keeps the bed fixture above the RV parking site.
+- **Unknown.** Which other monster types lack replica support and how the Barrel Man's explosion state should be represented.
+
+## Co-op loading can time out on the real-time runner
+
+- **Symptom.** Both peers join, but neither reports the world playable. The host builds the opening tiles and the guest log contains only the Godot banner.
+- **Reproduction.** On `7b8d6045` with the outdoor replication changes, an initial `uv run scripts/test.py --test-filter test_coop_world.gd --real-time --timeout-seconds 480` reproduces this at seed 4242, port 24850.
+- **Attempts.** Both the default cadence and a later real-time retry passed the outdoor regression.
+- **Unknown.** Whether the timeout occurs outside the real-time runner or whether the guest received the dispatch before the loading barrier stalled.
+
+## The co-op death test can miss the guest's end report
+
+- **Symptom.** The host returns to the title, but the guest's result file does not appear before the host's test deadline. The test reports a missing guest ending and a null run account.
+- **Reproduction.** At `132d271c` with outdoor replication, run `uv run scripts/test.py --test-filter 'test_coop_death.gd,test_coop_run.gd,test_coop_world.gd' --smoke --keep-going`. The first check timed out at seed 4242.
+- **Attempts.** `test_coop_death.gd` passed when rerun alone on the same code. The co-op driving and outdoor checks and main-scene smoke passed in the combined run.
+- **Unknown.** Whether the guest missed the end notification or had yet to write its result when the host checked.
+
 ## Raker Lets Go of a Player Grabbed From Behind
 
 - **Symptom.** A Raker that grabs a standing player who faces away drops the hold after about 0.8 s, before the bite. The player loses nothing even without breaking free.

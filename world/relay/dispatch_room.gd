@@ -214,6 +214,9 @@ func speak(lines: PackedStringArray, lead := PackedByteArray()) -> void:
 	clock = 0.0
 	_drawn = ""
 	advance(0.0)
+	if Coop.hosting():
+		speech.clip.set_meta("relay_lines", lines)
+		speech.clip.set_meta("relay_lead", lead)
 	spoke.emit(speech.clip, speech.caption)
 
 

@@ -25,6 +25,20 @@ func _init(settings: DispatchProfile, start_point: Vector2) -> void:
 	profile = settings
 	anchor = start_point
 
+func net_state() -> Dictionary:
+	return {"phase": phase, "deadline": deadline, "anchor": anchor, "completed": completed,
+		"received": received, "repaired": repaired, "revealed": revealed}
+
+## Replica fields only. The authority's phase and delivery callbacks make new decisions.
+func apply_net_state(state: Dictionary) -> void:
+	phase = state.phase
+	deadline = state.deadline
+	anchor = state.anchor
+	completed.assign(state.completed)
+	received.assign(state.received)
+	repaired.assign(state.repaired)
+	revealed.assign(state.revealed)
+
 func _set_phase(value: Phase) -> void:
 	if value == phase: return
 	phase = value

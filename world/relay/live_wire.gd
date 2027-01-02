@@ -10,6 +10,7 @@ const INTERVAL := Vector2(0.5, 1.9) ## Seconds between sparks. Out here nobody w
 const REACH := 0.22 ## Metres from the wire that count as touching it.
 const HIGH := 2.2 ## The hanging part is within reach up to here.
 const TIP_SHARE := 0.6 ## Sparks at the bare end rather than along the wire.
+const NET_TICKS := true
 
 var station := ""
 var path := PackedVector3Array() ## Every point within reach, from the hanging part to the tip.
@@ -19,6 +20,7 @@ var _remaining := 0.0
 var _flash := 0.0
 var _cooldown := 0.0
 var _rng := RandomNumberGenerator.new()
+var _replica := false
 
 
 func setup(planned: Dictionary, abandoned: bool) -> void:
@@ -31,8 +33,15 @@ func setup(planned: Dictionary, abandoned: bool) -> void:
 
 
 func _ready() -> void:
+	_replica = Coop.guest()
 	_rng.randomize()
 	SoundAttenuation.set_level_db($Sound, $Sound.volume_db)
+
+func net_state() -> Dictionary:
+	return {"live": live}
+
+func apply_net_state(state: Dictionary) -> void:
+	live = state.get("live", live)
 
 
 ## The network answers once it has surveyed the station. Until then the seed's state holds.
@@ -45,6 +54,7 @@ func _powered() -> bool:
 func _physics_process(delta: float) -> void:
 	_flash -= delta
 	if _flash <= 0.0: $Flash.hide()
+	if _replica: return
 	_cooldown -= delta
 	_remaining -= delta
 	if _remaining <= 0.0:
@@ -76,13 +86,19 @@ func touches(player: CharacterBody3D) -> bool:
 
 func spark() -> void:
 	var at := path[-1] if _rng.randf() < TIP_SHARE else path[_rng.randi_range(path.size() / 2, path.size() - 1)]
+	var takes := BunkerHazard.ARCS
+	var take := (takes.find($Sound.stream) + _rng.randi_range(1, takes.size() - 1)) % takes.size()
+	var pitch := _rng.randf_range(0.9, 1.05)
+	Coop.tell(self, &"show_spark", [at, take, pitch])
+	show_spark(at, take, pitch)
+
+func show_spark(at: Vector3, take: int, pitch: float) -> void:
 	$Particles.position = at
 	$Particles.restart()
 	$Flash.position = at + Vector3.UP * 0.35
 	$Flash.show()
 	_flash = SETTINGS.flash_seconds
 	$Sound.position = at
-	var takes := BunkerHazard.ARCS
-	$Sound.stream = takes[(takes.find($Sound.stream) + _rng.randi_range(1, takes.size() - 1)) % takes.size()]
-	$Sound.pitch_scale = _rng.randf_range(0.9, 1.05)
+	$Sound.stream = BunkerHazard.ARCS[take]
+	$Sound.pitch_scale = pitch
 	$Sound.play()

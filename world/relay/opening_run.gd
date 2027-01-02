@@ -135,9 +135,12 @@ func _feed() -> Control:
 
 func _order() -> void:
 	var feed := _feed()
-	if feed == null: return
-	if run.phase == "preparing": feed.show_order(PARTS if _terminal_told else TERMINAL)
-	elif run.order_pending: feed.show_order("Station %s requires power. Locate the station." % _code())
+	var order := ""
+	if run.phase == "preparing": order = PARTS if _terminal_told else TERMINAL
+	elif run.order_pending: order = "Station %s requires power. Locate the station." % _code()
+	if order.is_empty(): return
+	if Coop.hosting(): run.opening_order = order
+	if feed != null: feed.show_order(order)
 
 
 func _terminal_settled() -> bool:
@@ -181,6 +184,7 @@ func _process(delta: float) -> void:
 		# Any station will do: the second one is an offer, not a gate.
 		_released = true
 		run.order_pending = false
+		if Coop.hosting(): run.opening_order = ""
 		var feed := _feed()
 		if feed != null: feed.clear_order()
 	elif run.order_pending and rv.has_usable_power() and cab != null and cab.ready_for_reminder():

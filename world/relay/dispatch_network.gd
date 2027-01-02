@@ -66,6 +66,41 @@ func _init() -> void:
 	strikes.network = self
 	add_child(strikes)
 
+func _ready() -> void:
+	if Coop.guest():
+		set_process(false)
+	elif Coop.hosting():
+		announced.connect(func(lines: PackedStringArray, urgent: bool) -> void:
+			Coop.tell(self, &"show_announcement", [lines, urgent]))
+		reminded.connect(func(lines: PackedStringArray) -> void:
+			Coop.tell(self, &"show_reminder", [lines]))
+
+func net_state() -> Dictionary:
+	return {"quota": dispatch.quota.net_state() if dispatch != null else {}, "stations": _stations,
+		"list": list, "coverage": coverage, "records": records, "deaths": deaths}
+
+func apply_net_state(state: Dictionary) -> void:
+	_field = get_parent().get_node("WorldGenerator").field
+	if state.has("quota"):
+		if state.quota.is_empty(): dispatch = null
+		else:
+			if dispatch == null: dispatch = RelayDirectory.dispatch(_field, rules())
+			dispatch.quota.apply_net_state(state.quota)
+	if state.has("stations"): _stations.assign(state.stations)
+	if state.has("list"): list.assign(state.list)
+	if state.has("coverage"): coverage = state.coverage
+	if state.has("records"): records.assign(state.records)
+	deaths = state.get("deaths", deaths)
+	if state.has("quota") or state.has("stations"):
+		for id in _buildings: _show(id)
+	changed.emit()
+
+func show_announcement(lines: PackedStringArray, urgent: bool) -> void:
+	announced.emit(lines, urgent)
+
+func show_reminder(lines: PackedStringArray) -> void:
+	reminded.emit(lines)
+
 
 func _process(delta: float) -> void:
 	_next -= delta
@@ -296,6 +331,7 @@ static func megahertz(frequency: int) -> String:
 
 ## One item into a station's port or socket. Returns whether the network takes it.
 func offer(id: String, item_name: String) -> bool:
+	if Coop.guest(): return false
 	var wanted := demand(id)
 	if wanted == null or not dispatch.quota.offer(wanted, item_name, station(id).point, now()): return false
 	changed.emit()
@@ -304,6 +340,7 @@ func offer(id: String, item_name: String) -> bool:
 
 ## The player walked in. A dead station the list calls online is corrected once.
 func arrive(id: String) -> void:
+	if Coop.guest(): return
 	var wanted := demand(id)
 	if wanted == null or not dispatch.quota.reveal(wanted, now()): return
 	_warned = false # The extension may lead up to a second deadline.
@@ -325,6 +362,7 @@ func just_unlocked(id: String) -> String:
 
 ## Puts a repaired station's old survey record on the map. Returns how many sites it held.
 func open_record(id: String) -> int:
+	if Coop.guest(): return 0
 	var sites: Array = _found.get(id, [])
 	_found.erase(id)
 	var added := 0
@@ -338,6 +376,7 @@ func open_record(id: String) -> int:
 
 ## What the supervisor says about the weather after this station's delivery, or "" when it does not.
 func forecast(id: String) -> String:
+	if Coop.guest(): return ""
 	var clock := get_parent().get_node_or_null("WorldClock") as WorldClock
 	if clock == null or dispatch == null or not dispatch.rolls(id, "forecast", rules().forecast_chance): return ""
 	var ahead := clock.weather.forecast(rules().forecast_hours * DispatchProfile.HOUR)
@@ -370,6 +409,10 @@ func quota_text() -> String:
 
 ## A line from the supervisor in the local player's message feed.
 func notice(text: String, severity := "normal") -> void:
+	Coop.tell(self, &"show_notice", [text, severity])
+	show_notice(text, severity)
+
+func show_notice(text: String, severity: String) -> void:
 	var player := Players.local(self)
 	if player != null and is_instance_valid(player.get("health_bar")): player.health_bar.feed.push("DSP", text, severity)
 
@@ -391,8 +434,15 @@ func _show(id: String) -> void:
 ## The horns on a station's roof repeat what its terminal says.
 func call_out(id: String, clip: AudioStream, caption: String) -> void:
 	if not roof_horns: return
+	if Coop.hosting() and clip.has_meta("relay_lines"):
+		Coop.tell(self, &"show_roof_message", [id, clip.get_meta("relay_lines"), clip.get_meta("relay_lead")])
 	var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
 	if building != null: building.call("call_out", clip, caption)
+
+func show_roof_message(id: String, lines: PackedStringArray, lead: PackedByteArray) -> void:
+	if not _buildings.has(id) or _buildings[id].get_ref() == null: return
+	var speech := SupervisorVoice.record(lines, lead)
+	if not speech.is_empty(): call_out(id, speech.clip, speech.caption)
 
 
 ## Whoever repairs a station is indoors when it comes up, so its roof names it again once anyone is outside.
@@ -409,7 +459,12 @@ func _pay_sign_on(delta: float) -> void:
 		_owed[id] -= delta
 		if _owed[id] > 0.0: continue
 		_owed.erase(id)
-		var speech := SupervisorVoice.record(PackedStringArray([SupervisorVoice.sign_on(self, id)]), SupervisorVoice.ident())
+		var lines := PackedStringArray([SupervisorVoice.sign_on(self, id)])
+		var lead := SupervisorVoice.ident()
+		var speech := SupervisorVoice.record(lines, lead)
+		if Coop.hosting():
+			speech.clip.set_meta("relay_lines", lines)
+			speech.clip.set_meta("relay_lead", lead)
 		call_out(id, speech.clip, speech.caption)
 
 

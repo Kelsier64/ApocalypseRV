@@ -19,6 +19,28 @@ class DetailCell:
 var _cells: Array[DetailCell] = []
 var _last_eye := Vector3.INF
 
+func _ready() -> void:
+	if not Coop.guest(): return
+	var chunk := get_parent() as ChunkGenerator
+	if chunk == null: return
+	var changes := OutdoorChanges.at(chunk)
+	if changes == null: return
+	changes.tree_felled.connect(_fell_replica)
+	# A fall can arrive while this body's meshes are being assembled over several frames.
+	for child in get_children():
+		var id: String = child.get_meta("tree_id", "")
+		if chunk.field.destroyed_trees.has(id): _hide_tree(child)
+
+func _fell_replica(id: String, direction: Vector3, vehicle_position: Vector3) -> void:
+	var chunk := get_parent() as ChunkGenerator
+	var prefix := "shrub" if is_shrub else "forest"
+	if not id.begins_with("%s:%d:%d:" % [prefix, chunk.key.x, chunk.key.y]): return
+	for shape: CollisionShape3D in get_children():
+		if shape.get_meta("tree_id", "") != id or shape.disabled or broken.has(shape): continue
+		broken[shape] = true
+		_break_tree.call_deferred(shape, direction, vehicle_position)
+		return
+
 func track_detail(batch: MultiMesh, center: Vector3, reduced: Mesh) -> void:
 	var cell := DetailCell.new()
 	cell.batch = batch
@@ -66,6 +88,7 @@ func vehicle_tree_is_broken(shape_index: int) -> bool:
 	return shape != null and (shape.disabled or broken.has(shape))
 
 func vehicle_tree_impact(shape_index: int, direction: Vector3, vehicle_position: Vector3 = Vector3.INF) -> bool:
+	if Coop.guest(): return false
 	var shape := shape_owner_get_owner(shape_find_owner(shape_index)) as CollisionShape3D
 	if shape == null or shape.disabled or broken.has(shape): return false
 	broken[shape] = true
@@ -73,12 +96,14 @@ func vehicle_tree_impact(shape_index: int, direction: Vector3, vehicle_position:
 	if chunk != null:
 		var key: String = shape.get_meta("tree_id")
 		chunk.field.destroyed_trees[key] = true
+		if Coop.hosting():
+			var changes := OutdoorChanges.at(chunk)
+			if changes != null: Coop.tell(changes, &"fell_tree", [key, direction, vehicle_position])
 	_break_tree.call_deferred(shape, direction, vehicle_position)
 	return true
 
 func _break_tree(shape: CollisionShape3D, direction: Vector3, vehicle_position: Vector3) -> void:
 	if not is_instance_valid(shape) or not is_inside_tree(): return
-	shape.disabled = true
 	var point: Vector3 = shape.get_meta("tree_point")
 	var entry: Dictionary = visuals[point]
 	var batch_node: MultiMeshInstance3D = entry.node
@@ -91,8 +116,13 @@ func _break_tree(shape: CollisionShape3D, direction: Vector3, vehicle_position: 
 	fallen.set_meta("bury", shape.get_meta("bury", 0.0))
 	get_parent().add_child(fallen)
 	fallen.global_transform = batch_node.global_transform * pose
-	# Only the hit instance disappears; its neighbours retain their transforms.
-	batch_node.multimesh.set_instance_transform(entry.index, Transform3D(Basis.from_scale(Vector3.ZERO), pose.origin))
+	_hide_tree(shape)
 	TreeFall.spawn(fallen, direction, vehicle_position, is_shrub)
 	var chunk := get_parent() as ChunkGenerator
 	if chunk != null and not is_shrub: TreeImpact.navigation_changed(chunk, to_global(point), shape.get_meta("tree_id", ""))
+
+func _hide_tree(shape: CollisionShape3D) -> void:
+	shape.disabled = true
+	var entry: Dictionary = visuals[shape.get_meta("tree_point")]
+	# Only the hit instance disappears; its neighbours retain their transforms.
+	entry.node.multimesh.set_instance_transform(entry.index, Transform3D(Basis.from_scale(Vector3.ZERO), entry.pose.origin))

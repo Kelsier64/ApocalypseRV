@@ -27,6 +27,8 @@ var _round: Node3D
 var _trail: MeshInstance3D
 var _plume: CPUParticles3D
 var _hit := false
+var replica_id := 0
+var each_machine := false
 
 
 ## `lead` is the wait until the hit; the ground is prepared now.
@@ -90,6 +92,12 @@ func advance(delta: float) -> void:
 	_pose()
 
 
+## The replica can draw the flight before the host resolves the exact point of impact.
+func approach(delta: float) -> void:
+	if _hit: advance(delta)
+	else: advance(clampf(-time - 0.001, 0.0, delta))
+
+
 func _pose() -> void:
 	var side := _back.cross(Vector3(0.31, 0, 0.95)).normalized()
 	var facing := Basis(side, _back, side.cross(_back))
@@ -117,13 +125,14 @@ func _strike() -> void:
 		_stand()
 		_smoke()
 		_dust(18, 1.4, 2.0, 5.0, 0.9)
-		get_node("/root/Sfx").play(DUD, self, _target)
+		get_node("/root/Sfx").play(DUD, self, _target, 0.0, each_machine)
 		return
 	var blast := BLAST.new()
-	blast.boom = BOOM
+	blast.boom = SoundEvent.new() if each_machine else BOOM
 	blast.blast_scale = BLAST_SCALE
 	blast.position = _target + Vector3.UP * 0.6
 	add_child(blast)
+	if each_machine: get_node("/root/Sfx").play(BOOM, self, _target + Vector3.UP * 0.6, 0.0, true)
 	# The oil barrel's own scraps do not belong here.
 	for scrap in blast.fragments: scrap.mesh.queue_free()
 	blast.fragments.clear()

@@ -42,6 +42,18 @@ static func build(chunk: ChunkGenerator, planned: Array) -> void:
 	result._area = result._area.grow(3.0)
 	chunk.add_child(result)
 
+func _ready() -> void:
+	if not Coop.guest(): return
+	set_physics_process(false)
+	var changes := OutdoorChanges.at(get_parent())
+	if changes != null: changes.mine_spent.connect(_remove_mine)
+
+func _remove_mine(id: String) -> void:
+	if not _models.has(id): return
+	_models[id].queue_free()
+	_models.erase(id)
+	var index := mines.find_custom(func(item: Dictionary) -> bool: return item.id == id)
+	if index >= 0: mines.remove_at(index)
 
 func _physics_process(delta: float) -> void:
 	if mines.is_empty(): return
@@ -86,6 +98,7 @@ func _roll(rv: Chassis, delta: float) -> void:
 
 
 func detonate(index: int, rv: Node3D = null) -> void:
+	if Coop.guest(): return
 	var item := mines[index]
 	mines.remove_at(index)
 	field.spent_mines[item.id] = true
@@ -100,7 +113,12 @@ func detonate(index: int, rv: Node3D = null) -> void:
 	for player in Players.all(self):
 		if player.has_method("blame"): player.blame(CAUSE)
 	# The model stands for the source: the blast's own latch belongs to one mine.
-	BarrelExplosion.explode(model, origin, rv, blast(), Color("5b4a35"))
+	var changes := OutdoorChanges.at(get_parent()) if Coop.hosting() else null
+	if changes != null:
+		BarrelExplosion.damage(model, origin, rv, blast())
+		changes.show_mine_blast(origin)
+		Coop.tell(changes, &"spend_mine", [item.id, origin])
+	else: BarrelExplosion.explode(model, origin, rv, blast(), Color("5b4a35"))
 	model.queue_free()
 
 

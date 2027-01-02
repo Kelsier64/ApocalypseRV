@@ -19,12 +19,14 @@ var _taken := 0 ## Sent items the supervisor has not answered yet: wanted and un
 var _refused := 0
 var _present := false
 var _next := 0.0
+var _replica := false
 
 
 func setup(interior: Node3D, dispatch_room: DispatchRoom, world_network: DispatchNetwork) -> void:
 	inside = interior
 	room = dispatch_room
 	network = world_network
+	_replica = Coop.guest()
 	id = DispatchNetwork.station_of(inside.instance_id)
 	var online := powered()
 	room.abandon(not online)
@@ -68,7 +70,7 @@ func powered() -> bool:
 
 func _process(delta: float) -> void:
 	var present := Players.all(self).any(func(person: Node3D) -> bool: return WorldEntities.same_world(room, person) and room.contains(person.global_position))
-	if present and not _present and _awake() and not room.speaking: room.notice()
+	if not _replica and present and not _present and _awake() and not room.speaking: room.notice()
 	_present = present
 	# The one beating line shows whoever stands nearest. With nobody alive here it may show the dead.
 	var player := Players.nearest(Players.here(room), room.global_position)
@@ -77,11 +79,15 @@ func _process(delta: float) -> void:
 		var health: float = clampf(player.get("current_player_health") / maxf(player.get("max_player_health"), 1.0), 0.0, 1.0)
 		room.beats = lerpf(FAILING, CALM, health)
 	if network != null: room.fallen = network.deaths
-	if not _loaded.is_empty(): DisposableLight.advance_record(_loaded, delta)
-	if _taken + _refused > 0 and room.shipments.is_empty() and not room.speaking: _answer()
+	if not _replica:
+		if not _loaded.is_empty(): DisposableLight.advance_record(_loaded, delta)
+		if _taken + _refused > 0 and room.shipments.is_empty() and not room.speaking: _answer()
 	_next -= delta
 	if _next <= 0.0:
 		_next = 1.0
+		if _replica and room.abandoned == powered():
+			room.abandon(not powered())
+			if powered(): room.charge(true)
 		_refresh()
 
 
@@ -124,11 +130,13 @@ func _mouth_hint(player: Node3D) -> String:
 
 
 func _use_hatch() -> void:
+	if _replica: return
 	if room.hatch_open(): _close()
 	elif room.hatch_ready() and _wants(): room.open_hatch()
 
 
 func _reach_in(player: Node3D) -> void:
+	if _replica: return
 	if not room.hatch_open(): return
 	if not _loaded.is_empty(): _take_back(player)
 	elif player.get_active_item_name().is_empty(): _close()
@@ -144,6 +152,7 @@ func _takes_held(player: Node3D) -> bool:
 
 
 func _load(item: Dictionary) -> void:
+	if _replica: return
 	_loaded = item
 	room.put(load(item.scene_path))
 	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/release.tres"), room.mouth_control, DispatchRoom.MOUTH)
@@ -214,6 +223,7 @@ func _socket_hint(player: Node3D) -> String:
 
 
 func _install(player: Node3D) -> void:
+	if _replica: return
 	if network == null or room.charged: return
 	var held: Dictionary = player.inventory.active_item()
 	if not DispatchNetwork.powers(held) or not network.offer(id, held.name): return
@@ -256,6 +266,7 @@ func _spread_light() -> void:
 
 
 func _repeat() -> void:
+	if _replica: return
 	if not _awake(): return
 	room.tube.press(room.device.get_node("RepeatButton"), 0.008)
 	if network == null: return

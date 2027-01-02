@@ -16,6 +16,34 @@ var shelter_site: Dictionary = {}
 var _spawn_applied := false
 var _departure_check := 0.0
 var _status: Label
+var opening_order := ""
+var _gate_state: Array = []
+var _net_ready := false
+
+func net_state() -> Dictionary:
+	return {"phase": phase, "home_supplied": home_supplied, "order_pending": order_pending,
+		"order": opening_order, "gate": [snappedf(gate.progress, 0.002), gate.target] if is_instance_valid(gate) else []}
+
+func apply_net_state(state: Dictionary) -> void:
+	home_supplied = state.get("home_supplied", home_supplied)
+	order_pending = state.get("order_pending", order_pending)
+	if state.has("gate"): _gate_state = state.gate
+	if is_instance_valid(gate) and not _gate_state.is_empty(): gate.follow(_gate_state[0], _gate_state[1])
+	if state.has("phase") and state.phase != phase:
+		phase = state.phase
+		if _net_ready: phase_changed.emit(phase)
+		elif is_instance_valid(shelter) and shelter.has_node("GarageButton"): shelter.get_node("GarageButton").sync_phase()
+	_net_ready = true
+	if state.has("order") and opening_order != state.order:
+		opening_order = state.order
+		var player := Players.local(self)
+		if player != null:
+			if opening_order.is_empty(): player.health_bar.feed.clear_order()
+			else: player.health_bar.feed.show_order(opening_order)
+
+func show_gate_cue(path: String) -> void:
+	if is_instance_valid(gate):
+		get_node("/root/Sfx").play(load(path), gate, ShelterGarageGate.DRIVE_AT, 0.0, true)
 
 static func valid_state(data: Variant) -> bool:
 	return data is Dictionary and data.size() == 4 and data.get("version") == 2 and data.get("phase") in STABLE_PHASES \
@@ -47,7 +75,7 @@ func _bind_engine() -> void:
 		rv.engine_started.connect(_engine_started, CONNECT_ONE_SHOT)
 
 func _engine_started() -> void:
-	if phase == "preparing": _set_phase("started")
+	if phase == "preparing" and not Coop.guest(): _set_phase("started")
 
 func save_block_reason() -> String:
 	if phase in ["opening", "closing"] or (is_instance_valid(gate) and not gate.stable()):
@@ -55,6 +83,7 @@ func save_block_reason() -> String:
 	return ""
 
 func _ready() -> void:
+	if Coop.guest(): set_physics_process(false)
 	_apply_simulation()
 	if quiet(get_parent()):
 		_bind_engine()
@@ -86,11 +115,15 @@ func bind_shelter(building: Node3D, site: Dictionary) -> void:
 		button.set_script(BUTTON_SCRIPT)
 		button.configure(self)
 	_apply_gate()
+	if Coop.guest() and not _gate_state.is_empty(): gate.follow(_gate_state[0], _gate_state[1])
 	var world := get_parent() as Node3D
 	if not _spawn_applied and world.get("fresh_start") == true:
 		_spawn_applied = true
 		var spawn: Transform3D = building.get_node("PlayerSpawn").global_transform
 		var crew := _players()
+		if Coop.active():
+			var roster: Array[int] = Coop.session.roster
+			crew.sort_custom(func(a: Node3D, b: Node3D) -> bool: return roster.find(a.peer) < roster.find(b.peer))
 		for i in crew.size(): crew[i].global_transform = spawn.translated_local(Vector3.RIGHT * SPOTS[i % SPOTS.size()])
 		var rv: Chassis = world.get_node("NewRv/Chassis")
 		rv.global_transform = building.get_node("RVSpawn").global_transform
@@ -107,6 +140,7 @@ func unbind_shelter() -> void:
 	shelter = null
 
 func begin_run(player: Node3D) -> String:
+	if Coop.guest(): return ""
 	if phase != "preparing": return "Journey already started"
 	var world := get_parent() as Node3D
 	if not world.get("play_ready") or not is_instance_valid(gate): return "World is preparing. Please wait."
@@ -159,6 +193,7 @@ func _on_obstructed() -> void:
 		_set_phase("started")
 		_departure_check = 1.0
 		_show_obstruction_feedback()
+		Coop.tell(self, &"_show_obstruction_feedback")
 
 func _show_obstruction_feedback() -> void:
 	if not is_instance_valid(_status) or _status.visible: return

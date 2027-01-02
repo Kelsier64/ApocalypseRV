@@ -58,7 +58,7 @@ The main world and most playgrounds use new_rv: engine, battery, tablet, complet
 | Module | File | Boundary |
 |---|---|---|
 | Player Coordination | [player.gd](player/player.gd) | Camera, movement, climbing, life, seats/UI/placement authorization, handheld appearance |
-| Co-op | [coop/](coop/) | Session, roster, poses, replicas and requests. The host simulates and the others show it. [System doc](docs/systems/coop.md) |
+| Co-op | [coop/](coop/) | Session, roster, poses, replicas and requests. The host simulates and the others show it. [OutdoorChanges](world/outdoor_changes.gd) applies seeded scenery events to each guest's world field. [System doc](docs/systems/coop.md) |
 | Player controls | [player_controls.gd](player/player_controls.gd), [remote_controls.gd](player/remote_controls.gd) | What one player holds down, and whether this machine shows their view. Player code never reads `Input` directly. A teammate's body has a RemoteControls, gets key presses through `Player.feed_input`, and its HUD is never drawn or clicked |
 | Player Backpack | [player_inventory.gd](player/player_inventory.gd) | 6 slots, selection, large limit and consumption, no scene node ownership |
 | Player Parts | [player_body_state.gd](player/player_body_state.gd) | Head, left and right whole arms, left and right whole legs integrity. Player authorization capabilities, amputation and safe respawn, visual effects do not hold save truth values |

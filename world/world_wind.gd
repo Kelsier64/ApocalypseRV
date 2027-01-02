@@ -171,6 +171,17 @@ func mean_dust_at(biome: BiomeMap.BiomeBlend) -> float:
 func description() -> String:
 	return DESCRIPTIONS[target_tier()]
 
+func net_segment() -> Array:
+	_sync()
+	return [override_tier, override_heading, _source_strength, _source_heading]
+
+func apply_net_segment(segment: Array) -> void:
+	override_tier = segment[0]
+	override_heading = segment[1]
+	_sync()
+	_source_strength = segment[2]
+	_source_heading = segment[3]
+
 static func dryness_for(biome: BiomeMap.BiomeBlend) -> float:
 	return (1.0 - biome.amount(&"moisture")) * (1.0 - biome.amount(&"canopy"))
 

@@ -132,6 +132,8 @@ Scenery only has appearance and collision, no resources or enemies:
 
 ## Implementation contracts
 
+- The host resolves outdoor vehicle and hazard contact in co-op. Stable tree and mine ids keep the destruction in sync through tile reloads. Live wire sparks use the host's position along the wire, and the RV's wheel state carries punctures from tire strips.
+
 ### The same seed generates the same world
 
 - Surface, road and site plans use the seed, generation profile, and coordinates without consulting loaded nodes or the global RNG. Consumers that need to know whether scenery is still standing also read the shared destruction ledger.
