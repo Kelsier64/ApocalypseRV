@@ -3,7 +3,7 @@ class_name CoopEntry
 ## The hidden way in, until co-op has been accepted: arguments after `--`, and nothing on the menu.
 ## --coop-host[=port] opens a run others can join. --coop-join=address[:port] joins one.
 
-static var _closed := "" ## Why the last run ended, for the title to say.
+static var closed_because := "" ## Why the last run ended, for the title to say.
 
 ## [hosting, address, port], or nothing when this is solo play.
 static func requested(arguments := OS.get_cmdline_user_args()) -> Array:
@@ -20,8 +20,8 @@ static func requested(arguments := OS.get_cmdline_user_args()) -> Array:
 static func bind(title: TitleScreen) -> void:
 	var wanted := requested()
 	if wanted.is_empty() and not Coop.active(): return
-	if not _closed.is_empty(): title.coop_notice = _closed
-	_closed = ""
+	title.coop_notice = closed_because
+	closed_because = ""
 	if not Coop.active() or Coop.session.stage == CoopSession.Stage.CLOSED:
 		if Coop.active(): Coop.session.free()
 		if CoopSession.open(wanted[0], wanted[1], wanted[2]) == null:
@@ -29,12 +29,10 @@ static func bind(title: TitleScreen) -> void:
 			return
 	var session := Coop.session
 	session.roster_changed.connect(title.queue_redraw_menu)
-	session.closed.connect(func(reason: String) -> void:
-		if is_instance_valid(title) and not title.starting: title.coop_notice = reason)
+	session.closed.connect(title.link_closed)
 	if not session.is_host: session.run_started.connect(title.start_linked)
 
 static func status(session: CoopSession) -> String:
-	if session.stage == CoopSession.Stage.CLOSED: return "link: lost"
 	if not session.is_host and session.roster.is_empty(): return "link: searching"
 	var count := "units linked: %d/%d" % [session.roster.size(), CoopSession.MAX_PLAYERS]
 	return count if session.is_host else count + ", waiting for dispatch"

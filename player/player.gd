@@ -829,9 +829,13 @@ func _nearest_ladder(vehicle: Node3D) -> RVLadder:
 func net_state() -> Dictionary:
 	return {"health": current_player_health, "hunger": snappedf(survival.hunger, 0.5), "san": snappedf(survival.san, 0.5), "god": god_mode,
 		"items": inventory.items, "slot": inventory.active_slot, "body": body_state.capture(),
-		"seat": Coop.session.state.ref(seated_in)}
+		"seat": Coop.session.state.ref(seated_in), "dead": is_player_dead, "crouched": is_player_dead or crouching, "death": recovery.shared()}
 
 func apply_net_state(state: Dictionary) -> void:
+	if state.has("dead") and state.dead != is_player_dead:
+		if state.dead: _show_death(state.get("death", []))
+		else: _show_wake(state.get("crouched", false))
+	if state.has("death"): recovery.show_shared(state.death)
 	if state.has("health"):
 		current_player_health = state.health
 		_update_health_bar()
@@ -850,6 +854,36 @@ func apply_net_state(state: Dictionary) -> void:
 		if state.has("slot"): inventory.active_slot = state.slot
 		refresh_inventory()
 	if state.has("seat"): _show_seat(Coop.session.state.resolve(state.seat))
+
+## Guest: the same death, without its consequences. The host has dealt with the backpack and the print.
+func _show_death(record: Array) -> void:
+	san_effects.reset()
+	injury_effects.reset()
+	consumables.cancel()
+	weapon.cancel_actions()
+	drowning.reset()
+	close_settings()
+	grab_control.clear_view_recovery()
+	death_velocity = velocity
+	if is_instance_valid(seated_in): _show_seat(null)
+	if locomotion_state == LocomotionState.CLIMBING: death_velocity = climb_carrier_velocity
+	elif is_instance_valid(rv_support.rv): death_velocity += rv_support.carrier_velocity
+	_exit_climb_to_normal()
+	is_player_dead = true
+	rv_support.clear()
+	_clear_rv_departure()
+	released_carrier_velocity = Vector3.ZERO
+	velocity = Vector3.ZERO
+	exit_ui_mode()
+	if is_instance_valid(held_item_node): held_item_node.hide()
+	recovery.begin()
+	if not record.is_empty() and float(record[4]) == 0.0: recovery._set_shade(1.0 if float(record[5]) == 0.0 else 0.0)
+	_begin_death_physics.call_deferred()
+
+func _show_wake(crouched: bool) -> void:
+	recovery.reset()
+	ragdoll_control.stop()
+	_finish_respawn(crouched)
 
 func _show_seat(seat: Node3D) -> void:
 	if seat == seated_in: return
@@ -1796,7 +1830,7 @@ func kill(sudden := false) -> void:
 	kill_from(DeathReason.ORDINARY, sudden)
 
 func kill_from(reason: DeathReason, sudden := false) -> void:
-	if god_mode or is_player_dead: return
+	if god_mode or is_player_dead or mirrored: return
 	current_player_health = 0.0
 	_update_health_bar()
 	_player_die(sudden, reason)
@@ -1927,6 +1961,7 @@ func _begin_death_physics() -> void:
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
 
 func _respawn():
+	if mirrored or recovery.phase == recovery.Phase.WAITING: return
 	if not is_player_dead or recovery.awaiting_print() or recovery.condemned or recovery.lost: return
 	if recovery.phase != recovery.Phase.IDLE and not recovery.attempted: return
 	if ragdoll_control.active:

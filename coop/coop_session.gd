@@ -12,6 +12,7 @@ const PORT := 24545
 const MAX_PLAYERS := 4
 const PROTOCOL := 1
 const HOST := 1
+const RETRY_SECONDS := 2.0
 ## Parts of the world that only ever decide things. A guest keeps the nodes, standing still.
 const HOST_ONLY: Array[String] = ["DeviationPressure", "WhiteApparitionEncounter", "BlackApparitionEncounter", "CrawlerEncounter", "WindowScareEncounter"]
 enum Stage { LOBBY, LOADING, PLAYING, CLOSED }
@@ -28,11 +29,16 @@ var state: CoopState
 var _loaded := {}
 var _reported := false
 var _late := CoopLateTick.new()
+var _ending := false ## The run is over and the world may go.
+var _address := ""
+var _port := PORT
 
 static func open(hosting: bool, address := "127.0.0.1", port := PORT) -> CoopSession:
 	var session := CoopSession.new()
 	session.name = "CoopSession"
 	session.is_host = hosting
+	session._address = address
+	session._port = port
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_server(port, MAX_PLAYERS - 1) if hosting else peer.create_client(address, port)
 	if error != OK:
@@ -59,8 +65,8 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_left)
 	multiplayer.connected_to_server.connect(_reached_host)
-	multiplayer.connection_failed.connect(_close.bind("The host did not answer"))
-	multiplayer.server_disconnected.connect(_close.bind("The host ended the run"))
+	multiplayer.connection_failed.connect(_search_again)
+	multiplayer.server_disconnected.connect(_search_again)
 
 func _exit_tree() -> void:
 	state.detach()
@@ -68,15 +74,47 @@ func _exit_tree() -> void:
 	multiplayer.multiplayer_peer = null
 	if Coop.session == self: Coop.session = null
 
+## Ends this machine's part. A new run needs a new session.
 func leave() -> void:
-	_close("You left the run")
+	_ending = true
+	_close("")
 	queue_free()
 
 func _close(reason: String) -> void:
 	if stage == Stage.CLOSED: return
+	var in_world := stage in [Stage.LOADING, Stage.PLAYING]
 	stage = Stage.CLOSED
 	state.detach()
 	closed.emit(reason)
+	if in_world and not _ending: _back_to_title.call_deferred(reason)
+
+## The host is gone, and the world with it.
+func _back_to_title(reason: String) -> void:
+	CoopEntry.closed_because = reason
+	get_node("/root/Sfx").stop_all()
+	get_tree().paused = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	get_tree().change_scene_to_file(RunEnding.TITLE)
+
+## Host: everyone's run is lost. Each machine shows it, and its own player's cause where the run has none of its own.
+func end_run(cause: String, each_own: bool, day: int, denied: bool, record: Dictionary) -> void:
+	for peer: int in players:
+		var mate := player_of(peer)
+		if peer != HOST and mate != null: _run_lost.rpc_id(peer, mate.death_cause if each_own and not mate.death_cause.is_empty() else cause, day, denied, record)
+
+@rpc("authority", "call_remote", "reliable", 2) func _run_lost(cause: String, day: int, denied: bool, record: Dictionary) -> void:
+	_ending = true
+	RunEnding.receive(get_tree().root, cause, day, denied, record)
+
+## Guest: the two windows may open in any order, so a missing host is asked again.
+func _search_again() -> void:
+	if stage != Stage.LOBBY: return _close("The host ended the run")
+	roster.clear()
+	roster_changed.emit()
+	await get_tree().create_timer(RETRY_SECONDS).timeout
+	if stage != Stage.LOBBY or not is_inside_tree(): return
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_client(_address, _port) == OK: multiplayer.multiplayer_peer = peer
 
 # ---- Lobby ----
 

@@ -21,15 +21,29 @@ static func begin(player: Node, why: String, blocked := &"") -> RunEnding:
 	var root := player.get_tree().root
 	var running := root.get_node_or_null("RunEnding") as RunEnding
 	if running != null: return running
-	var ending := RunEnding.new()
-	ending.name = "RunEnding"
-	ending.cause = why
 	var network := DispatchNetwork.find(player)
-	if network != null: ending.day = network.day()
 	denied = network != null and network.under_strike()
 	var quota: DispatchQuota = network.dispatch.quota if network != null and network.dispatch != null else null
 	record = {"bodies": maxi(1, network.deaths) if network != null else 1, "deliveries": quota.completed.size() if quota != null else 0,
 		"repaired": quota.repaired.size() if quota != null else 0, "blocked": player.recovery.reprint_blocker() if blocked.is_empty() else blocked}
+	var day := network.day() if network != null else 1
+	if Coop.hosting(): Coop.session.end_run(why, why == player.death_cause, day, denied, record)
+	return _open(root, why, day)
+
+
+## A guest's run ends with the host's, and with the host's account of it.
+static func receive(root: Node, why: String, on_day: int, refused: bool, account: Dictionary) -> void:
+	if root.get_node_or_null("RunEnding") != null: return
+	denied = refused
+	record = account
+	_open(root, why, on_day)
+
+
+static func _open(root: Node, why: String, on_day: int) -> RunEnding:
+	var ending := RunEnding.new()
+	ending.name = "RunEnding"
+	ending.cause = why
+	ending.day = on_day
 	root.add_child(ending)
 	return ending
 
@@ -66,6 +80,7 @@ func _hand_over() -> void:
 	var tree := get_tree()
 	var old := tree.current_scene
 	tree.paused = false
+	if Coop.active(): Coop.session.leave()
 	tree.change_scene_to_file(TITLE)
 	while tree.current_scene == null or tree.current_scene == old: await tree.process_frame
 	queue_free()

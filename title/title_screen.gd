@@ -632,10 +632,15 @@ func start_linked(rules: Dictionary) -> void:
 	start()
 
 
+func link_closed(reason: String) -> void:
+	coop_notice = reason
+	queue_redraw_menu()
+
+
 func queue_redraw_menu() -> void:
 	if shell and not starting:
 		feed.pop_back()
-		say(CoopEntry.status(Coop.session))
+		say(CoopEntry.status(Coop.session) if coop_notice.is_empty() else "link: " + coop_notice)
 		prompt_line()
 
 
