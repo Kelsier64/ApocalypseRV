@@ -59,13 +59,11 @@ func run() -> void:
 	player.camera.rotation.y = 0
 	start = statue.position.z
 	statue._physics_process(dt)
-	check(statue.stops == 1 and statue.stop_left > 0 and statue.position.z == start, "Freeze on first visible tick")
+	check(statue.stops == 1 and is_equal_approx(statue.position.z - start, statue.move_speed * dt), "Slow glide on first visible tick")
 	await create_timer(0.08).timeout
 	check(not is_zero_approx(statue.ladle.rotation.x) and statue.get_node("Stop").playing, "Ladle and piano")
-	for i in ceili(statue.stop_seconds / dt) - 1: statue._physics_process(dt)
-	check(statue.position.z == start and statue.stops == 1, "Single stop, no movement")
 	statue._physics_process(dt)
-	check(statue.position.z > start, "Slow restart")
+	check(statue.stops == 1 and is_equal_approx(statue.position.z - start, 2 * statue.move_speed * dt), "Continuous glide with one cue")
 	var witness := Witness.new()
 	witness.position = Vector3(0.6, 0, 6)
 	stage.add_child(witness)
@@ -80,7 +78,6 @@ func run() -> void:
 	witness.free()
 	statue._physics_process(dt)
 	check(statue.stops == 2 and statue.target_player == player, "New viewer arrests the rush")
-	statue.stop_left = 0.0
 	var ledge := box(stage, Vector3(0, 0.55, 4), Vector3(8, 1.1, 0.1))
 	await physics_frame
 	check(statue.watched(player), "Exposed upper body over a low wall")
@@ -92,8 +89,9 @@ func run() -> void:
 	check(statue.position.z < wall.position.z and not player.is_player_dead, "Sweep cannot cross closed door")
 	wall.free()
 	await physics_frame
+	var boundary := statue.position
 	statue._physics_process(dt)
-	check(statue.stops == 3, "Stop after reopening")
+	check(statue.stops == 3 and is_equal_approx(statue.position.distance_to(boundary), statue.move_speed * dt), "Immediate slow glide after reopening")
 	var replica: BronzeStatue = load(BronzeStatue.SCENE_PATH).instantiate()
 	replica.become_replica()
 	stage.add_child(replica)
@@ -104,7 +102,10 @@ func run() -> void:
 	replica.position.z += 0.4
 	check(visual.global_position == held, "Guest cannot see fast interpolation while waiting for host")
 	replica.apply_net_state(statue.net_state())
-	check(visual.global_position.is_equal_approx(statue.position) and replica.stops == statue.stops, "Guest sees the stop pose")
+	check(visual.global_position.is_equal_approx(boundary) and replica.stops == statue.stops, "Guest sees the end of the rush")
+	replica._process(dt)
+	replica.position = statue.position
+	check(visual.global_position.is_equal_approx(statue.position), "Guest follows slow glide without delay")
 	replica.free()
 	var packet := StreamPeerBuffer.new()
 	var pose := CoopBodies.Pose.new()
@@ -114,7 +115,12 @@ func run() -> void:
 	packet.seek(0)
 	var decoded := CoopBodies._take_pose(packet)
 	check(decoded.eyes_closed and decoded.mode == pose.mode and packet.get_available_bytes() == 0, "Blink travels with climbing pose")
-	statue.stop_left = 0.0
+	var approach := statue.global_basis
+	while statue.position.distance_to(player.position) > 1.4 and not player.is_player_dead:
+		start = statue.position.z
+		statue._physics_process(dt)
+		if statue.position.z <= start: break
+	check(statue.position.distance_to(player.position) <= 1.4 and statue.global_basis.is_equal_approx(approach), "No extra turn at close range")
 	var san: PlayerSanEffects = player.san_effects
 	san._blink_duration = 0.24
 	san._blink_remaining = san._blink_duration

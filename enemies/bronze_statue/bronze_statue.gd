@@ -8,9 +8,7 @@ const SAMPLES := [CHEST, PALM, Vector3(-0.16, 1.72, 0.27), Vector3(0, 0.4, 0),
 	Vector3(0.45, 1.22, 0), Vector3(-0.44, 1.26, 0.3), Vector3(-0.16, 2.07, 0.2)]
 const Perception := preload("res://core/apparition_perception.gd")
 @export var rush_speed := 4.0
-@export var stop_seconds := 0.45
 @onready var ladle: Node3D = $Model/Ladle
-var stop_left := 0.0
 var rushed := false
 var stops := 0
 var _memory := 0.0
@@ -60,7 +58,7 @@ func _physics_process(delta: float) -> void:
 		disengage()
 		return
 	var seen := people.any(watched)
-	if seen and rushed: _halt()
+	if seen and rushed: _end_rush()
 	if _memory <= 0.0 and not seen: return
 	var nearest: CharacterBody3D
 	var distance := detection_range
@@ -80,9 +78,6 @@ func _physics_process(delta: float) -> void:
 			disengage()
 			return
 	if _touch(people): return
-	if stop_left > 0.0:
-		stop_left = maxf(0.0, stop_left - delta)
-		return
 	var direction := _direction()
 	if direction.is_zero_approx(): return
 	var remaining := minf((move_speed if seen else rush_speed) * delta, (_goal - global_position).slide(Vector3.UP).length())
@@ -93,9 +88,7 @@ func _physics_process(delta: float) -> void:
 			global_position + motion - Vector3.UP * 0.18, collision_mask, [get_rid()])
 		if get_world_3d().direct_space_state.intersect_ray(support).is_empty(): break
 		var before := global_position
-		# Keep the reaching hand in front of the target on the final approach.
-		var aim := 0.29 * (1.0 - smoothstep(1.0, 2.5, distance))
-		global_rotation = Vector3(0, atan2(direction.x, direction.z) + aim, 0)
+		global_rotation = Vector3(0, atan2(direction.x, direction.z), 0)
 		var hit := move_and_collide(motion)
 		if not seen and before.distance_to(global_position) > 0.0001:
 			if not rushed:
@@ -103,7 +96,7 @@ func _physics_process(delta: float) -> void:
 				if Coop.hosting(): Coop.session.state.touch(self)
 			reset_physics_interpolation()
 			if people.any(watched):
-				_halt()
+				_end_rush()
 				_touch(people)
 				break
 		if _touch(people) or hit != null: break
@@ -145,9 +138,8 @@ func _touch(people: Array) -> bool:
 				break
 	return killed
 
-func _halt() -> void:
+func _end_rush() -> void:
 	rushed = false
-	stop_left = stop_seconds
 	stops += 1
 	_stop_pose = transform
 	play_stop()
@@ -157,7 +149,6 @@ func disengage() -> void:
 	target_player = null
 	_memory = 0.0
 	rushed = false
-	stop_left = 0.0
 
 func play_stop() -> void:
 	$Stop.play()
@@ -175,9 +166,8 @@ func become_replica() -> void:
 
 # A guest can reopen their eyes before that pose reaches the host. Hold the
 # rendered figure still while the last fast movement samples arrive.
-func _process(delta: float) -> void:
-	stop_left = maxf(0.0, stop_left - delta)
-	var hold := stop_left > 0.0
+func _process(_delta: float) -> void:
+	var hold := false
 	if rushed:
 		var local := Players.local(self)
 		hold = local != null and not local.is_player_dead and WorldEntities.same_world(self, local) and watched(local)
@@ -198,6 +188,5 @@ func apply_net_state(state: Dictionary) -> void:
 	elif state.get("stops", stops) > stops:
 		stops = state.stops
 		transform = _stop_pose
-		stop_left = stop_seconds
 		$Model.global_transform = global_transform
 		play_stop()

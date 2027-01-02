@@ -23,7 +23,7 @@ General monsters will detour around fixed objects. Equipment supports that are d
 
 ### Bronze statue
 
-After first sight, the invulnerable statue slides at 0.6 m/s while any living player sees it. When everyone looks away, loses sight or blinks fully shut, it moves at 4 m/s. Forced blinks give no protection. On seeing it again after actual fast travel, it stops for 0.45 s. The ladle swings from the pot ear as the [three piano notes](../../assets/audio/bronze_statue_stop.wav) sound. Holding the gaze keeps it slow after the pause.
+After first sight, the invulnerable statue slides at 0.6 m/s while any living player sees it. When everyone looks away, loses sight or blinks fully shut, it moves at 4 m/s. Forced blinks give no protection. When any player sees it again after fast travel, it immediately resumes the slow glide without pausing. The ladle swings from the pot ear as the [three piano notes](../../assets/audio/bronze_statue_stop.wav) sound. The statue faces its direction of travel without extra yaw at close range.
 
 A closed door blocks touch and motion. The statue follows the last clear position for up to four seconds. [Copper death](player.md#copper-death) uses normal reprinting.
 
