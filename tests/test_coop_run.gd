@@ -136,9 +136,9 @@ func driving() -> void:
 	var standing := in_cabin(me)
 	# Short of the nearest wall, which would throw everyone aboard.
 	if guest: key(KEY_W, true)
-	await peer.seconds(1.2)
+	# By distance, since a busy computer runs fewer ticks in the same time.
+	await peer.wait_for(func() -> bool: return rv.global_position.distance_to(start) > 1.0, "the guest's pedal moves the RV", 15000)
 	if guest: key(KEY_W, false)
-	peer.check(rv.global_position.distance_to(start) > 1.0, "the guest's pedal moves the RV, by %.2f m" % rv.global_position.distance_to(start))
 	if not guest: peer.check(in_cabin(me).distance_to(standing) < 0.3, "the host rides along, from %s to %s at %.1f m/s" % [standing, in_cabin(me), rv.linear_velocity.length()])
 	if guest:
 		await tap(KEY_S, 1.5)
