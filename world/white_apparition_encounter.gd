@@ -1,6 +1,7 @@
 extends Node3D
 ## Owns the transient outdoor apparition for this world.
 
+const Perception := preload("res://core/apparition_perception.gd")
 const APPARITION_SCENE := preload("res://enemies/white_apparition/white_apparition.tscn")
 
 @onready var world := get_parent() as Node3D
@@ -10,31 +11,34 @@ const APPARITION_SCENE := preload("res://enemies/white_apparition/white_appariti
 @onready var clock := world.get_node("WorldClock") as WorldClock
 
 var _apparition: WhiteApparition
+var _player: Node3D
 var _rng: RandomNumberGenerator
 
 func _ready() -> void:
 	_rng = generator.field.rng_for(0, "white_apparition")
 
 func _physics_process(_delta: float) -> void:
-	if instances.busy or not instances.active_id.is_empty():
+	_player = Perception.subject(world, _player)
+	# With nobody left outdoors the wait is kept for whoever comes back up.
+	if instances.busy and not PlayerSurvival.simulation_active(_player) or _player == null and _anyone_away():
 		if is_instance_valid(_apparition): _apparition.suspend_outdoors()
 		return
-	var player := world.get_node_or_null("Player") as Node3D
-	if not _outdoor_player_available(player):
+	if _player == null or not _outdoors_open():
 		_reset_encounter()
 		return
 	if not is_instance_valid(_apparition):
 		var container := WorldEntities.get_container(world)
 		_apparition = APPARITION_SCENE.instantiate() as WhiteApparition
 		container.add_child(_apparition)
-	_apparition.configure(player, clock, _rng)
+	_apparition.configure(_player, clock, _rng)
 	_apparition.set_physics_process(true)
 
-func _outdoor_player_available(player: Node3D) -> bool:
+func _anyone_away() -> bool:
+	return Players.all(world).any(func(player: Node3D) -> bool: return not WorldEntities.same_world(world, player))
+
+func _outdoors_open() -> bool:
 	return world.get("play_ready") and not generator.restoring_entities \
-		and start.phase in ["started", "closing", "sealed"] \
-		and WorldEntities.same_world(world, player) and not player.is_queued_for_deletion() \
-		and not player.get("is_player_dead")
+		and start.phase in ["started", "closing", "sealed"]
 
 func _reset_encounter() -> void:
 	if is_instance_valid(_apparition): _apparition.queue_free()

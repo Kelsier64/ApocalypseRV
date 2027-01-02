@@ -18,6 +18,7 @@ class SeedSource extends Node:
 	var restoring_entities := false
 
 class Survivor extends CharacterBody3D:
+	var controls: PlayerControls
 	var camera: Camera3D
 	var seated_in: Node3D
 	var in_ui_mode := false
@@ -26,6 +27,9 @@ class Survivor extends CharacterBody3D:
 	var grabbed := false
 	var lethal_contacts := 0
 	var survival := PlayerSurvival.new()
+
+	func _init() -> void:
+		add_to_group(Groups.PLAYER)
 
 	func is_gameplay_input_blocked() -> bool:
 		return blocked
@@ -258,7 +262,122 @@ func _check_encounter() -> void:
 	await _check_confirmed_encounter(apparition, player, world, clock)
 	await _check_lethal_pursuit(apparition, player, world, clock)
 	await _check_seated_contact(apparition, player, player_shape, world)
+	player.seated_in = null
+	player.is_player_dead = false
+	player_shape.disabled = false
+	await _check_white_company(apparition, player, world, clock)
 	viewport.free()
+
+## A teammate's body, with eyes that are never on this screen.
+func _teammate(world: Node3D, at: Vector3) -> Survivor:
+	var mate := Survivor.new()
+	mate.controls = RemoteControls.new()
+	mate.camera = Camera3D.new()
+	mate.camera.position = Vector3(0, 1.55, 0)
+	mate.add_child(mate.camera)
+	_box(mate, Vector3(0, 1.55, 0), Vector3.ONE)
+	mate.position = at
+	world.add_child(mate)
+	return mate
+
+func _check_white_company(apparition: Apparition, player: Survivor, world: Node3D, clock: WorldClock) -> void:
+	const TICK := 1.0 / 60.0
+	clock.elapsed_seconds = 14.0 * 3600.0
+	player.camera.look_at(Vector3(0, 1.55, 1))
+	var mate := _teammate(world, Vector3(10, 0, -15))
+	await physics_frame
+	await physics_frame
+	apparition.configure(player, clock)
+	apparition._physics_process(0.0)
+	_check(apparition._try_emerge(player.camera), "The shared fixture can force an emergence")
+	var place := Vector3(0, 0.04, -15)
+	apparition.global_position = place
+	var chest := apparition.to_global(Apparition.CHEST)
+	mate.camera.look_at(chest)
+	var san := player.survival.san
+	apparition._update_visible(player.camera, Apparition.GAZE_SECONDS)
+	_check(apparition._phase == Apparition.Phase.CONFIRMED, "A teammate's gaze confirms the apparition")
+	apparition._update_visible(player.camera, 0.1)
+	var drain := Apparition._san_drain_rate(mate.camera.global_position.distance_to(chest)) * 0.1
+	_check(is_equal_approx(mate.survival.san, PlayerSurvival.MAX_SAN - drain) and player.survival.san == san, "Only the one looking at it loses SAN")
+	mate.camera.rotate_y(deg_to_rad(35.0))
+	apparition._update_visible(player.camera, 0.1)
+	_check(apparition.global_position == place, "It does not move while a teammate still has it in view")
+	mate.camera.rotate_y(deg_to_rad(145.0))
+	apparition._update_visible(player.camera, 0.1)
+	_check(apparition.global_position != place, "It moves once nobody sees it")
+
+	# Back to back, the two see most of the ground around them.
+	mate.global_position = Vector3(2, 0, 0)
+	mate.camera.look_at(Vector3(2, 1.55, -1))
+	await physics_frame
+	for attempt in 6:
+		var point := apparition._find_emergence(player.camera)
+		_check(not point.is_finite() or not apparition._seen_by_others(point), "It never appears in a teammate's view")
+	mate.camera.look_at(Vector3(2, 1.55, 1))
+	var exposed := 0
+	for attempt in 6:
+		var point := apparition._find_emergence(player.camera)
+		mate.camera.look_at(Vector3(2, 1.55, -1))
+		exposed += int(point.is_finite() and apparition._seen_by_others(point))
+		mate.camera.look_at(Vector3(2, 1.55, 1))
+	_check(exposed > 0, "Those places would show it to a teammate who looked there")
+
+	mate.global_position = Vector3(0, 0, -4)
+	apparition.global_position = Vector3(0, 0.04, -6)
+	await physics_frame
+	await physics_frame
+	apparition._phase = Apparition.Phase.VISIBLE
+	apparition._time_left = 10.0
+	for tick in 120:
+		apparition._physics_process(TICK)
+		if mate.is_player_dead: break
+	_check(mate.lethal_contacts == 1 and not player.is_player_dead, "It kills a teammate in its way, and nobody else")
+	_check(apparition._phase == Apparition.Phase.HIDDEN and not apparition.visible, "Killing a teammate ends the appearance")
+	mate.free()
+
+## One encounter of each kind, around one player at a time.
+func _check_shared_encounters(world: Node3D, player: Survivor) -> void:
+	var white := WhiteEncounter.new()
+	var black := BlackApparitionEncounter.new()
+	world.add_child(white)
+	world.add_child(black)
+	var mate := _teammate(world, Vector3(5, 0, 0))
+	var tick := func() -> void:
+		white._physics_process(0.0)
+		if white._apparition.is_physics_processing(): white._apparition._physics_process(0.0)
+		black._physics_process(0.0)
+	tick.call()
+	_check(white._apparition._player == player and black._player == player, "An encounter starts with the local player")
+	var apparition: WhiteApparition = white._apparition
+	var wait := apparition._time_left
+	var inside := SubViewport.new()
+	inside.own_world_3d = true
+	root.add_child(inside)
+	player.reparent(inside)
+	tick.call()
+	_check(white._apparition == apparition and apparition._player == mate and apparition.is_physics_processing(), "With one player indoors it turns to a teammate outdoors")
+	_check(apparition._time_left == wait, "The wait goes on around the next player")
+	_check(black._player == mate and black._delay > 0.0, "So does the Black apparition")
+	player.reparent(world)
+	player.camera.make_current()
+	tick.call()
+	_check(apparition._player == mate and black._player == mate, "It keeps its player while they stay")
+	mate.is_player_dead = true
+	tick.call()
+	_check(apparition._player == player and black._player == player, "When that player dies it turns to the other")
+	mate.reparent(inside)
+	player.reparent(inside)
+	wait = apparition._time_left
+	tick.call()
+	_check(is_instance_valid(white._apparition) and not apparition.is_physics_processing() and apparition._time_left == wait, "With nobody outdoors the wait is kept")
+	_check(black._player == null, "With nobody outdoors the Black apparition is cleared")
+	player.reparent(world)
+	player.camera.make_current()
+	inside.free()
+	WorldEntities.get_container(world).free()
+	white.free()
+	black.free()
 
 func _check_spawn_bands(apparition: Apparition, camera: Camera3D) -> void:
 	var frustum := camera.get_frustum()
@@ -556,6 +675,7 @@ func _check_seeded_outdoor_encounters(world: Node3D, player: Survivor, clock: Wo
 		_check(first[type] == replay[type], type + " repeats its delay and position independently of other draws")
 		_check(first[type].delay != other_seed[type].delay and first[type].point != other_seed[type].point,
 			type + " varies both delay and position with the world seed")
+	_check_shared_encounters(world, player)
 	start.free()
 	instances.free()
 	generator.free()
@@ -698,8 +818,40 @@ func _check_black_apparition() -> void:
 			break
 	_check(player.is_player_dead and player.lethal_contacts == 1, "Frenzied pursuit kills exactly once on contact")
 	beam.queue_free()
+	await _check_black_company(black, player, world)
 	floor.queue_free()
 	viewport.free()
+
+func _check_black_company(black: BlackApparition, player: Survivor, world: Node3D) -> void:
+	var sfx := root.get_node("Sfx")
+	sfx.set_listener_viewport(world.get_viewport())
+	var spawn := Vector3(0, 0.04, -6.0)
+	var mate := _teammate(world, Vector3(5, 0, -6))
+	player.is_player_dead = false
+	player.camera.look_at(Vector3(0, 1.55, 1))
+	await physics_frame
+	await physics_frame
+	sfx._chase_wait = 0.0
+	black.emerge(spawn, player.camera)
+	mate.camera.look_at(spawn + Vector3.UP * 1.55)
+	black._physics_process(BlackApparition.GAZE_SECONDS * 0.6)
+	_check(black.phase == BlackApparition.Phase.OBSERVING, "A teammate's glance leaves it standing")
+	black._physics_process(BlackApparition.GAZE_SECONDS * 0.6)
+	_check(black.phase == BlackApparition.Phase.FRENZIED and black.is_pursuing(mate) and not black.is_pursuing(player), "A teammate's stare turns it on them")
+	_check(sfx._chase_wait == 0.0, "A teammate's chase leaves this screen without the sting")
+	for tick in 180:
+		black._physics_process(1.0 / 60.0)
+		if mate.is_player_dead: break
+	_check(mate.lethal_contacts == 1 and not player.is_player_dead, "It kills the one who stared")
+	black._player = player
+	black.emerge(spawn, player.camera)
+	player.camera.look_at(spawn + Vector3.UP * 1.55)
+	for step in 2: black._physics_process(BlackApparition.GAZE_SECONDS * 0.6)
+	_check(black.is_pursuing(player) and sfx._chase_wait > 0.0, "The local player's own chase has its sting")
+	sfx._chase_wait = 0.0
+	sfx._music.stop()
+	sfx.set_listener_viewport(root)
+	mate.free()
 
 func _check_sounds() -> void:
 	var sfx := root.get_node("Sfx")

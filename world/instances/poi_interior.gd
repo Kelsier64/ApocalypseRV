@@ -53,6 +53,7 @@ var rebaking := false
 var current_room := 0
 var current_floor := 0
 var _sample_time := 0.0
+var _visitors: Array = [] # Players let in and still down here.
 var _map: Control
 
 func build(seed_value: int, saved: Dictionary = {}) -> bool:
@@ -259,9 +260,14 @@ func _powered() -> bool:
 	return network == null or network.online(DispatchNetwork.station_of(instance_id))
 
 func bind_player(player: CharacterBody3D, field: WorldField, site_seed: int, entry_count: int) -> void:
+	# Whoever joins someone down here finds the place as it stands.
+	var here := Players.here(self)
+	_visitors = _visitors.filter(func(other) -> bool: return is_instance_valid(other) and other != player and other in here)
+	_visitors.append(player)
+	if _visitors.size() > 1: return
 	var rules := profile.content_rules
 	if rules == null or rules.encounter_rates.is_empty():
-		BlackApparitionEncounter.attach_interior(self, player, field, site_seed, entry_count)
+		if not has_node("BlackApparitionEncounter"): BlackApparitionEncounter.attach_interior(self, field, site_seed, entry_count)
 		return
 	for actor in entities.get_children():
 		if actor is BlackApparition or actor is Overprint: actor.bind_bunker_player(player, self)

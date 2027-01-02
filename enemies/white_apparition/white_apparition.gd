@@ -9,6 +9,7 @@ const CHEST := Vector3(0.0, 2.00, 0.0)
 const HEAD := Vector3(0.0, 2.45, 0.0)
 const BODY_CENTER := Vector3(0.0, 1.3, 0.0)
 const BODY_VIEW_RADIUS := 2.5
+const REPOSITION_MIN := 12.0
 const SPAWN_MIN := 35.0
 const SPAWN_MAX := 55.0
 const MAX_SPAWN_ATTEMPTS := 16
@@ -53,8 +54,14 @@ func is_present() -> bool:
 func configure(player: Node3D, clock: WorldClock, encounter_rng: RandomNumberGenerator = null) -> void:
 	if is_instance_valid(_player) and player == _player and clock == _clock: return
 	if encounter_rng != null: _rng = encounter_rng
+	var handed_over := _world_id != 0 and clock == _clock and WorldEntities.same_world(self, player)
 	_player = player
 	_clock = clock
+	if handed_over:
+		# The wait goes on around the next player. One that was out for the last is gone.
+		_camera_id = 0
+		if _phase != Phase.HIDDEN: _enter_hidden()
+		return
 	_world_id = 0
 	_reset()
 
@@ -106,7 +113,7 @@ func _physics_process(delta: float) -> void:
 	if _phase == Phase.HIDDEN:
 		if daytime: _advance_refresh(camera, delta)
 		return
-	if _ending_at_dusk and _body_outside_view(global_position, camera.get_frustum()):
+	if _ending_at_dusk and _body_outside_view(global_position, camera.get_frustum()) and not _seen_by_others(global_position):
 		_enter_hidden()
 		return
 	if _phase == Phase.VISIBLE and not _ending_at_dusk: _time_left -= delta
@@ -129,7 +136,18 @@ static func _refresh_chance(elapsed: float) -> float:
 	return 0.6
 
 func _active_player_camera() -> Camera3D:
-	return Perception.player_camera(self, _player)
+	return Perception.subject_camera(self, _player)
+
+## Everyone whose look counts now, with their eyes.
+func _watchers() -> Dictionary[Node3D, Camera3D]:
+	var found: Dictionary[Node3D, Camera3D] = {}
+	for player in Perception.company(self, _player):
+		var view := Perception.player_camera(self, player)
+		if view != null: found[player] = view
+	return found
+
+func _seen_by_others(point: Vector3) -> bool:
+	return Perception.witness(self, _player, PackedVector3Array([point + BODY_CENTER, point + CHEST, point + HEAD]), BODY_VIEW_RADIUS) != null
 
 func _update_visible(camera: Camera3D, delta: float) -> bool:
 	var points: PackedVector3Array = _visual.gaze_points()
@@ -139,7 +157,8 @@ func _update_visible(camera: Camera3D, delta: float) -> bool:
 	if _phase == Phase.CONFIRMED:
 		return _update_confirmed(camera, chest, head, delta)
 
-	var watched := _can_confirm(camera, chest, head)
+	var views := _watchers()
+	var watched := views.keys().any(func(player: Node3D) -> bool: return _can_confirm(views[player], chest, head, player))
 	_gaze_elapsed = _gaze_elapsed + delta if watched else 0.0
 	if _gaze_elapsed >= GAZE_SECONDS:
 		_phase = Phase.CONFIRMED
@@ -148,25 +167,31 @@ func _update_visible(camera: Camera3D, delta: float) -> bool:
 		_enter_hidden()
 	return watched
 
-func _can_confirm(camera: Camera3D, chest: Vector3, head: Vector3) -> bool:
+func _can_confirm(camera: Camera3D, chest: Vector3, head: Vector3, player: Node3D = _player) -> bool:
 	if not is_visible_in_tree(): return false
 	return _point_in_frame(camera, chest, CENTER) and camera.is_position_in_frustum(head) \
-		and _clear_sight(camera, chest) and _clear_sight(camera, head)
+		and _clear_sight(camera, chest, player) and _clear_sight(camera, head, player)
 
 func _update_confirmed(camera: Camera3D, chest: Vector3, head: Vector3, delta: float) -> bool:
-	var chest_clear := _clear_sight(camera, chest)
-	var head_clear := _clear_sight(camera, head)
-	var chest_in_frame := camera.is_position_in_frustum(chest)
-	var head_in_frame := camera.is_position_in_frustum(head)
-	var centered := _point_in_frame(camera, chest, CENTER)
-	var watched := centered and chest_clear and head_clear and head_in_frame
-	if watched:
-		_reposition_armed = true
-		var distance := camera.get_camera_transform().origin.distance_to(to_global(CHEST))
-		_player.drain_san(_san_drain_rate(distance) * delta)
-
-	var seen := (chest_clear and chest_in_frame) or (head_clear and head_in_frame)
-	var covered := not chest_clear and not head_clear
+	var views := _watchers()
+	var centered := false
+	var watched := false
+	var seen := false
+	var covered := not views.is_empty()
+	for player in views:
+		var view := views[player]
+		var chest_clear := _clear_sight(view, chest, player)
+		var head_clear := _clear_sight(view, head, player)
+		var head_in_frame := view.is_position_in_frustum(head)
+		var faced := _point_in_frame(view, chest, CENTER)
+		if faced: centered = true
+		if faced and chest_clear and head_clear and head_in_frame:
+			watched = true
+			_reposition_armed = true
+			var distance := view.get_camera_transform().origin.distance_to(to_global(CHEST))
+			player.drain_san(_san_drain_rate(distance) * delta)
+		if (chest_clear and view.is_position_in_frustum(chest)) or (head_clear and head_in_frame): seen = true
+		if chest_clear or head_clear: covered = false
 	_unseen_elapsed = 0.0 if seen else _unseen_elapsed + delta
 	_covered_elapsed = _covered_elapsed + delta if covered else 0.0
 	if _covered_elapsed >= COVER_DESPAWN_SECONDS or _unseen_elapsed >= UNSEEN_DESPAWN_SECONDS:
@@ -175,7 +200,7 @@ func _update_confirmed(camera: Camera3D, chest: Vector3, head: Vector3, delta: f
 
 	if _reposition_armed and not covered and not centered:
 		var frustum := camera.get_frustum()
-		if not _body_outside_view(global_position, frustum): return false
+		if not _body_outside_view(global_position, frustum) or _seen_by_others(global_position): return false
 		_reposition_armed = false
 		var point := _find_reposition(camera, frustum)
 		if point.is_finite():
@@ -198,9 +223,10 @@ func _pursue(delta: float, speed: float) -> void:
 		var ground := _grounded_position(space, next, 0.25, 0.40)
 		var motion := ground - global_position if ground.is_finite() else Vector3.ZERO
 		var hit := move_and_collide(motion, true, safe_margin, true)
-		if hit != null and hit.get_collider() == _player:
+		var touched := _player_hit(hit)
+		if touched != null:
 			move_and_collide(motion, false, safe_margin, true)
-			_touch_player()
+			_touch_player(touched)
 			return
 		if hit == null and ground.is_finite():
 			move_and_collide(motion)
@@ -208,13 +234,22 @@ func _pursue(delta: float, speed: float) -> void:
 		if hit != null and _step_over_ground_lip(hit, motion):
 			break
 
-	if _phase != Phase.HIDDEN and Perception.touching_seated_player(self, _player, _capsule):
-		_touch_player()
+	if _phase == Phase.HIDDEN: return
+	for player in Perception.company(self, _player):
+		if Perception.touching_seated_player(self, player, _capsule):
+			_touch_player(player)
+			return
 
-func _touch_player() -> void:
-	_player.blame("unknown") # The network has no word for it.
-	_player.kill()
-	if not _player.is_player_dead: _enter_hidden()
+func _player_hit(hit: KinematicCollision3D) -> Node3D:
+	if hit == null: return null
+	for player in Perception.company(self, _player):
+		if hit.get_collider() == player: return player
+	return null
+
+func _touch_player(player: Node3D = _player) -> void:
+	player.blame("unknown") # The network has no word for it.
+	player.kill()
+	if player != _player or not _player.is_player_dead: _enter_hidden()
 
 func _step_over_ground_lip(hit: KinematicCollision3D, motion: Vector3) -> bool:
 	if hit.get_normal().y < MIN_SUPPORT_NORMAL_Y or not _is_terrain_support(hit.get_collider()): return false
@@ -227,8 +262,8 @@ func _step_over_ground_lip(hit: KinematicCollision3D, motion: Vector3) -> bool:
 	move_and_collide(lift)
 	move_and_collide(across)
 	var landing := move_and_collide(Vector3.UP * (motion.y - PURSUIT_STEP_HEIGHT))
-	if landing != null and landing.get_collider() == _player:
-		_touch_player()
+	var touched := _player_hit(landing)
+	if touched != null: _touch_player(touched)
 	return true
 
 static func _san_drain_rate(distance: float) -> float:
@@ -248,8 +283,8 @@ func _body_outside_view(point: Vector3, frustum: Array[Plane]) -> bool:
 		if plane.distance_to(center) > BODY_VIEW_RADIUS: return true
 	return false
 
-func _clear_sight(camera: Camera3D, point: Vector3) -> bool:
-	return Perception.clear_sight(camera, _player, point)
+func _clear_sight(camera: Camera3D, point: Vector3, player: Node3D = _player) -> bool:
+	return Perception.clear_sight(camera, player, point)
 
 func _try_emerge(camera: Camera3D) -> bool:
 	var point := _find_emergence(camera)
@@ -267,10 +302,7 @@ func _try_emerge(camera: Camera3D) -> bool:
 	return true
 
 func _find_emergence(camera: Camera3D) -> Vector3:
-	var max_distance := minf(camera.far, SPAWN_MAX)
-	var environment := camera.environment if camera.environment != null else get_world_3d().environment
-	if environment != null and environment.fog_enabled and environment.fog_mode == Environment.FOG_MODE_DEPTH and environment.fog_density >= 0.999:
-		max_distance = minf(max_distance, environment.fog_depth_end)
+	var max_distance := minf(Perception.sight_limit(camera), SPAWN_MAX)
 	if max_distance <= SPAWN_MIN: return Vector3.INF
 
 	var view := camera.get_camera_transform()
@@ -288,6 +320,7 @@ func _find_emergence(camera: Camera3D) -> Vector3:
 		if view.origin.distance_to(chest) > max_distance: continue
 		if not _clear_sight(camera, chest) or not _clear_sight(camera, point + HEAD): continue
 		if not space.intersect_shape(_clearance_at(point), 1).is_empty(): continue
+		if Perception.near_others(self, _player, point, SPAWN_MIN) or _seen_by_others(point): continue
 		return point
 	return Vector3.INF
 
@@ -319,12 +352,13 @@ func _find_reposition(camera: Camera3D, frustum: Array[Plane]) -> Vector3:
 	var side := -1.0 if _rng.randf() < 0.5 else 1.0
 
 	# Change sides around the observer so even a nearby apparition jumps far.
-	for radius: float in [clampf(offset.length() * 0.75, 12.0, 22.0), 30.0]:
+	for radius: float in [clampf(offset.length() * 0.75, REPOSITION_MIN, 22.0), 30.0]:
 		for angle: float in [60.0, -60.0, 75.0, -75.0, 90.0, -90.0, 120.0, -120.0, 150.0, -150.0]:
 			var direction := bearing.rotated(Vector3.UP, deg_to_rad(angle) * side)
 			var point := _grounded_position(space, observer + direction * radius, 6.0, 10.0)
 			if not point.is_finite() or not _body_outside_view(point, frustum): continue
 			if not space.intersect_shape(_clearance_at(point), 1).is_empty(): continue
 			if not _clear_sight(camera, point + CHEST) or not _clear_sight(camera, point + HEAD): continue
+			if Perception.near_others(self, _player, point, REPOSITION_MIN) or _seen_by_others(point): continue
 			return point
 	return Vector3.INF

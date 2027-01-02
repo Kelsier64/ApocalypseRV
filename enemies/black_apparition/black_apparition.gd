@@ -23,8 +23,7 @@ var _player: CharacterBody3D
 var _bunker: Node3D
 var _indoors := false
 var _rng := RandomNumberGenerator.new()
-var _gaze_time := 0.0
-var _gaze_camera: Camera3D
+var _gazes := {} # Seconds of unbroken stare, by camera.
 var _relocation_time := 0.0
 var _light_time := 0.0
 var _lost_time := 0.0
@@ -91,7 +90,7 @@ func _return_to_bunker_darkness() -> void:
 	phase = Phase.OBSERVING
 	_visual.running = false
 	_visual.begin_appearance()
-	_gaze_time = 0.0
+	_gazes.clear()
 	_light_time = 0.0
 	_lost_time = 0.0
 	_last_seen = Vector3.ZERO
@@ -117,7 +116,7 @@ func set_daylight(daylight: bool) -> void:
 	_daylight = daylight and not _indoors
 
 func try_emerge() -> bool:
-	var camera := Perception.player_camera(self, _player)
+	var camera := Perception.subject_camera(self, _player)
 	if camera == null: return false
 	var point := _find_dark_spot(camera)
 	if not point.is_finite(): return false
@@ -133,25 +132,24 @@ func emerge(at: Vector3, camera: Camera3D) -> void:
 	_visual.begin_appearance()
 	_visual.focus = camera.global_position
 	phase = Phase.OBSERVING
-	_gaze_camera = camera
-	_gaze_time = 0.0
+	_gazes.clear()
 	_light_time = 0.0
 	_relocation_time = _rng.randf_range(12.0, 24.0)
 	show()
 
 func _physics_process(delta: float) -> void:
+	# One placed in a bunker outlives its prey and turns to whoever is nearest.
+	if is_instance_valid(_bunker) and not (is_instance_valid(_player) and _player in Players.here(self)):
+		var nearest := Players.nearest(Players.here(self), global_position)
+		if nearest != null: _player = nearest
 	if phase == Phase.HIDDEN or not is_instance_valid(_player) or not WorldEntities.same_world(self, _player) or not PlayerSurvival.simulation_active(_player):
-		_gaze_time = 0.0
+		_gazes.clear()
 		return
-	var camera := Perception.player_camera(self, _player)
+	var camera := Perception.subject_camera(self, _player)
 	if camera == null:
-		_gaze_time = 0.0
+		_gazes.clear()
 		return
-	if _touches_player():
-		_player.blame("unknown") # The network has no word for it.
-		_player.kill()
-		_retire()
-		return
+	if _take_touched(): return
 	if phase == Phase.FRENZIED:
 		_chase(camera, delta)
 	else:
@@ -159,36 +157,41 @@ func _physics_process(delta: float) -> void:
 
 func _observe(camera: Camera3D, delta: float) -> void:
 	_visual.focus = camera.global_position
-	if _daylight and _outside_view(camera, global_position):
+	if _daylight and _outside_view(camera, global_position) and _witness(global_position) == null:
 		_retire()
 		return
-	if camera != _gaze_camera:
-		_gaze_camera = camera
-		_gaze_time = 0.0
 	var points: PackedVector3Array = _visual.gaze_points()
 	if points.size() != 2: points = _body_points(global_position)
-	var watched := (Perception.point_in_frame(camera, points[0], CENTER) or Perception.point_in_frame(camera, points[1], CENTER)) \
-		and camera.is_position_in_frustum(points[1]) and Perception.clear_sight(camera, _player, points[0]) \
-		and Perception.clear_sight(camera, _player, points[1])
-	_gaze_time = _gaze_time + delta if watched else 0.0
-	if _gaze_time >= GAZE_SECONDS:
-		_frenzy()
-		return
+	var gazes := {}
+	for player in Perception.company(self, _player):
+		var view := Perception.player_camera(self, player)
+		if view == null or not _watched(view, player, points): continue
+		gazes[view] = _gazes.get(view, 0.0) + delta
+		if gazes[view] >= GAZE_SECONDS:
+			_frenzy(player)
+			return
+	_gazes = gazes
 	_light_time -= delta
 	if _light_time <= 0.0:
 		_light_time = LIGHT_INTERVAL
 		points.append(global_position + Vector3.UP * (_capsule.height * 0.29))
 		if Exposure.is_exposed(self, points, Exposure.active_lights(self)):
-			_frenzy()
+			_frenzy(Players.nearest(Perception.company(self, _player), global_position))
 			return
 	_relocation_time -= delta
-	if not placed_in_bunker and _relocation_time <= 0.0 and _outside_view(camera, global_position):
+	if not placed_in_bunker and _relocation_time <= 0.0 and _outside_view(camera, global_position) and _witness(global_position) == null:
 		_relocation_time = _rng.randf_range(12.0, 24.0)
 		var point := _find_dark_spot(camera)
 		if point.is_finite(): emerge(point, camera)
 
-func _frenzy() -> void:
-	get_node("/root/Sfx").accent(&"chase", self)
+func _watched(camera: Camera3D, player: Node3D, points: PackedVector3Array) -> bool:
+	return (Perception.point_in_frame(camera, points[0], CENTER) or Perception.point_in_frame(camera, points[1], CENTER)) \
+		and camera.is_position_in_frustum(points[1]) and Perception.clear_sight(camera, player, points[0]) \
+		and Perception.clear_sight(camera, player, points[1])
+
+func _frenzy(prey: Node3D = null) -> void:
+	if prey != null: _player = prey
+	if PlayerControls.of(_player).is_local(): get_node("/root/Sfx").accent(&"chase", self)
 	phase = Phase.FRENZIED
 	_visual.running = true
 	_last_seen = _player.global_position
@@ -204,6 +207,10 @@ func _chase(camera: Camera3D, delta: float) -> void:
 		_lost_time = 0.0
 	else:
 		_lost_time += delta
+		var witness := _witness(global_position) if _lost_time >= LOST_SECONDS else null
+		if witness != null:
+			_frenzy(witness)
+			return
 		if _lost_time >= LOST_SECONDS and (placed_in_bunker or _outside_view(camera, global_position)):
 			if placed_in_bunker and is_instance_valid(_bunker): _return_to_bunker_darkness()
 			else: _retire()
@@ -217,15 +224,23 @@ func _chase(camera: Camera3D, delta: float) -> void:
 	move_and_slide()
 	_visual.advance_stride((global_position - before).slide(Vector3.UP).length(), delta)
 	for index in get_slide_collision_count():
-		if get_slide_collision(index).get_collider() == _player:
-			_player.blame("unknown") # The network has no word for it.
-			_player.kill()
-			_retire()
+		for player in Perception.company(self, _player):
+			if get_slide_collision(index).get_collider() != player: continue
+			_take(player)
 			return
-	if _touches_player():
-		_player.blame("unknown") # The network has no word for it.
-		_player.kill()
-		_retire()
+	_take_touched()
+
+func _take_touched() -> bool:
+	for player in Perception.company(self, _player):
+		if not _touches(player): continue
+		_take(player)
+		return true
+	return false
+
+func _take(player: Node3D) -> void:
+	player.blame("unknown") # The network has no word for it.
+	player.kill()
+	_retire()
 
 func _chase_direction(sees_player: bool, delta: float) -> Vector3:
 	# The same world's navmesh routes around walls and other solid obstacles.
@@ -246,16 +261,16 @@ func _chase_direction(sees_player: bool, delta: float) -> Vector3:
 		return (_last_seen - global_position).slide(Vector3.UP).normalized()
 	return Vector3.ZERO
 
-func _touches_player() -> bool:
-	if Perception.touching_seated_player(self, _player, _capsule): return true
-	if _player.global_position.distance_squared_to(global_position) > 9.0: return false
+func _touches(player: Node3D) -> bool:
+	if Perception.touching_seated_player(self, player, _capsule): return true
+	if not player is CollisionObject3D or player.global_position.distance_squared_to(global_position) > 9.0: return false
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _capsule
 	query.transform = _body.global_transform
-	query.collision_mask = _player.collision_layer
+	query.collision_mask = player.collision_layer
 	query.margin = 0.015
 	for hit in get_world_3d().direct_space_state.intersect_shape(query, 12):
-		if hit.collider == _player: return true
+		if hit.collider == player: return true
 	return false
 
 func _retire() -> void:
@@ -265,11 +280,20 @@ func _retire() -> void:
 	if placed_in_bunker: queue_free()
 
 func _outside_view(camera: Camera3D, point: Vector3) -> bool:
-	var radius := 2.4 if phase == Phase.FRENZIED else 1.45
+	var radius := _view_radius()
 	var center := point + Vector3.UP * (_capsule.height * 0.5)
 	for plane in camera.get_frustum():
 		if plane.distance_to(center) > radius: return true
 	return false
+
+func _view_radius() -> float:
+	return 2.4 if phase == Phase.FRENZIED else 1.45
+
+## Another player who could see it standing there.
+func _witness(point: Vector3) -> Node3D:
+	var points := _body_points(point)
+	points.insert(0, point + Vector3.UP * (_capsule.height * 0.5))
+	return Perception.witness(self, _player, points, _view_radius())
 
 func _body_points(point: Vector3) -> PackedVector3Array:
 	return PackedVector3Array([
@@ -287,10 +311,7 @@ func _find_dark_spot(camera: Camera3D) -> Vector3:
 	if view_forward.is_zero_approx(): view_forward = Vector3.FORWARD
 	var min_distance := 5.0 if _indoors else 20.0
 	var max_distance := 17.0 if _indoors else 39.0
-	var frustum_distance := minf(max_distance, camera.far)
-	var environment := camera.environment if camera.environment != null else get_world_3d().environment
-	if environment != null and environment.fog_enabled and environment.fog_mode == Environment.FOG_MODE_DEPTH and environment.fog_density >= 0.999:
-		frustum_distance = minf(frustum_distance, environment.fog_depth_end)
+	var frustum_distance := minf(max_distance, Perception.sight_limit(camera))
 	if frustum_distance <= min_distance: return Vector3.INF
 	var lights := Exposure.active_lights(self)
 	for _attempt in SPAWN_ATTEMPTS:
@@ -317,7 +338,8 @@ func _find_dark_spot(camera: Camera3D) -> Vector3:
 			if not Perception.clear_sight(camera, _player, points[1]): continue
 		var light_points := _body_points(point)
 		light_points.append(point + Vector3.UP * (_capsule.height * 0.29))
-		if not Exposure.is_exposed(self, light_points, lights): return point
+		if Exposure.is_exposed(self, light_points, lights): continue
+		if not Perception.near_others(self, _player, point, min_distance) and _witness(point) == null: return point
 	return Vector3.INF
 
 func _spawn_floor(space: PhysicsDirectSpaceState3D, map: RID, sample: Vector3) -> Vector3:

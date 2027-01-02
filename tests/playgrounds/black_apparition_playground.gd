@@ -43,7 +43,7 @@ func _physics_process(_delta: float) -> void:
 		status.text = "Contact was fatal. Press R to restart."
 		return
 	var phase: String = BlackApparition.Phase.keys()[apparition.phase].capitalize()
-	var gaze := minf(apparition._gaze_time, BlackApparition.GAZE_SECONDS)
+	var gaze := minf(apparition._gazes.get(player.camera, 0.0), BlackApparition.GAZE_SECONDS)
 	var hint := "\n" + _spawn_feedback if not _spawn_feedback.is_empty() else ""
 	status.text = "%s   Gaze %.1f / %.1f s   SAN %.1f%s" % [
 		phase, gaze, BlackApparition.GAZE_SECONDS, player.survival.san, hint]
