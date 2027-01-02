@@ -61,17 +61,15 @@ var balconies: Array[Vector3] = [] ## Middle of the floor at the face of the mas
 var rooms: Array[Dictionary] = [] ## {id, purpose, level, rect, clear, doors: [{side, at, leaf, up: metres over the floor}], torn, round: radius inside a drum, rect then being the square around it}
 var passages: Array[Dictionary] = [] ## Ways through the shell: {at: inner end, size, hinge and reach: metres out to the door and the end of the cut, rise: of the floor on the way}
 var steel := Transform3D.IDENTITY ## The steel door's threshold, +Z into the room. Its room has {side, at} under steel; without one it is on the lowest landing.
+var supplies := {} ## Of the opening station: {kit, fuel}, the ids of the ground floor rooms that hold what the first repair needs.
 var solids: Array[Dictionary] = [] ## What is left of the shell for the colliders: {pose, size} or {points}, and low, its underside.
 var _masks := {}
 var _themed := 0
 var _entered: Array[int] = [] ## Whole storeys of silos below the gallery over the drums.
 static var _guard := Mutex.new()
 
-static func supports(source: Dictionary) -> bool:
-	return MegashelterPlan.FAMILIES[source.family] in MegashelterPlan.FAMILIES and not source.get("instanced", false)
 ## The layout belongs to the plan: workers and the scene read the same one.
 static func of(source: Dictionary) -> StationLayout:
-	if not supports(source): return null
 	_guard.lock()
 	if not source.has("station"): source.station = StationLayout.new(source)
 	var layout: StationLayout = source.station
@@ -320,7 +318,7 @@ func _ground() -> void:
 	var front := _front(rows)
 	var middle := shaft.get_center().x
 	var door := roundi(plan.access_point.x)
-	var tight := MegashelterPlan.FAMILIES[plan.family] != &"flak"
+	var tight: bool = MegashelterPlan.FAMILIES[plan.family] != &"flak" or plan.get("opening", false)
 	var halls := _options(rows, Vector2i(16, 12), Vector2i(30, 20) if not bridge.is_empty() else Vector2i(22, 16) if MegashelterPlan.FAMILIES[plan.family] == &"topheavy" else Vector2i(26, 20), func(rect: Rect2i) -> bool:
 		var gap := front - rect.end.y
 		return rect.position.y == shaft.end.y and rect.position.x <= middle - 3 and rect.end.x >= middle + 3 and rect.position.x <= door - 7 and rect.end.x >= door + 3 and (gap == 0 or gap >= 4))
@@ -345,12 +343,33 @@ func _ground() -> void:
 		_take(rows, porch.rect)
 		_connect(porch, hall, false)
 	var uses: Array = [&"sleeping", &"medical", &"storage", &"canteen", &"services", &"sanitary"]
-	var early := tight and _attach_beside(hall, uses[rng.randi_range(0, uses.size() - 1)], rows)
+	var first: StringName = uses[rng.randi_range(0, uses.size() - 1)]
+	if plan.get("opening", false): first = &"services"
+	var early := tight and _attach_beside(hall, first, rows)
 	if early: uses.erase(rooms[-1].purpose)
 	_dispatch(hall, rows)
 	_shuffle(uses)
-	for index in rng.randi_range(2, 3) - int(early): _attach(hall, uses.pop_back(), rows)
+	uses.reverse()
+	_put_first(uses)
+	for index in rng.randi_range(2, 3) - int(early): _attach(hall, uses.pop_front(), rows)
+	_name_supplies()
 	_place_steel_door(rows)
+
+## The opening station always has machinery with fuel, and a store where a second room fits.
+func _put_first(uses: Array) -> void:
+	if not plan.get("opening", false): return
+	for purpose: StringName in [&"storage", &"services"]:
+		if purpose not in uses: continue
+		uses.erase(purpose)
+		uses.push_front(purpose)
+
+func _name_supplies() -> void:
+	if not plan.get("opening", false): return
+	for room in rooms:
+		if room.purpose == &"services" and not supplies.has("fuel"): supplies.fuel = room.id
+		elif room.purpose == &"storage" and not supplies.has("kit"): supplies.kit = room.id
+	if not supplies.has("fuel"): push_error("No machinery in opening station %d" % plan.seed)
+	elif not supplies.has("kit"): supplies.kit = supplies.fuel
 
 ## The seed picks a room of the ground floor or the lowest landing, then a place on its
 ## walls. `rows` is the concrete nothing was cut from. Its own stream leaves the rooms as they are.
@@ -815,8 +834,10 @@ func _silo_ground() -> void:
 	_dispatch(hall, rows)
 	var uses: Array = [&"sleeping", &"medical", &"storage", &"canteen", &"services"]
 	_shuffle(uses)
+	_put_first(uses)
 	var used: Array[int] = []
 	_chain(hall, 0, used, uses, rng.randi_range(2, 3))
+	_name_supplies()
 	_place_steel_door(rows)
 
 func _silo_storeys() -> void:

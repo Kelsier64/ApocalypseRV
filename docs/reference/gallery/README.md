@@ -15,7 +15,7 @@ The game defaults to the low-resolution retro look (`GameSettings.PRESETS[0]`). 
 - [dust-storm](dust-storm.jpg) — Windblown dust around the parked RV.
 - [roadside-site](roadside-site.jpg) — A roadside shed viewed from its forecourt.
 - [megashelter-exterior](megashelter-exterior.jpg) — Relay station K7 from its approach in fog.
-- [megashelter-interior](megashelter-interior.jpg) — A public room inside a generated Megashelter.
+- [megashelter-interior](megashelter-interior.jpg) — The shelter hall on the ground floor of a relay station.
 - [bunker-flooded](bunker-flooded.jpg) — A flooded bunker hall with light reflected on the water.
 - [dispatch-room](dispatch-room.jpg) — The powered dispatch room at relay station K7.
 - [raker](raker.jpg) — The Raker in a bunker doorway, wearing its torn suit and split mask.

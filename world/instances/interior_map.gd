@@ -7,7 +7,7 @@ func _draw() -> void:
 	if interior == null: return
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.025,0.04,0.045,0.94))
 	var font := ThemeDB.fallback_font
-	var floor_label: String = "GROUND FLOOR" if interior.profile_id == &"megashelter" else "B%d" % (floor_index+1)
+	var floor_label := "B%d" % (floor_index+1)
 	draw_string(font,Vector2(16,28),floor_label,HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color.WHITE)
 	var visible_rooms: Array[int] = []
 	var bounds := Rect2(Vector2(-5,-5),Vector2(10,10))

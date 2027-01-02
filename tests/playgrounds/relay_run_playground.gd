@@ -222,21 +222,16 @@ func _tune(row: Dictionary) -> void:
 	else: tablet.refresh()
 
 
-## This station's rooms once they work: its real floors, or the instance the player is in.
-func _inside() -> Node3D:
+## This station's rooms once they work.
+func _inside() -> StationFloors:
 	for floors: StationFloors in get_tree().get_nodes_in_group(&"station_floors"):
 		if floors.instance_id == site.id and floors.station != null: return floors
-	var interior: PoiInterior = $PoiInstances.interior
-	return interior if interior != null and interior.station != null else null
+	return null
 
 
 ## Repairs a dark station on the way.
 func _stand_at_port() -> void:
-	var manager: PoiInstanceManager = $PoiInstances
 	if network.need(site.id).get("power", false): network.offer(site.id, DispatchNetwork.rules().power_items[0])
-	if _inside() == null and manager.interior == null:
-		for found in get_tree().get_nodes_in_group("poi_entrances"):
-			if found.get_meta("poi_id", "") == site.id: await manager.enter(player, found, site.id, found.get_meta("poi_seed"))
 	if _inside() == null: return
 	var room: DispatchRoom = _inside().station.room
 	if room.abandoned: room.come_online()
@@ -298,7 +293,7 @@ func _tune_through() -> void:
 func _use_port() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(CAPTURES))
 	await _expect(func() -> bool: return get_tree().get_nodes_in_group("poi_entrances").any(func(found: Node) -> bool: return found.get_meta("poi_id", "") == site.id), "the station streams in")
-	await _expect(func() -> bool: return StationLayout.supports(plan) == (_inside() != null), "its rooms are ready")
+	await _expect(func() -> bool: return _inside() != null, "its rooms are ready")
 	await _stand_at_port()
 	_give()
 	player._set_active_slot(1)
@@ -350,7 +345,6 @@ func _walk() -> void:
 	await _expect(func() -> bool: return screen.powered and screen.page.rows.size() > 0, "the RV screen shows the list")
 	var before: String = network.list[0].id
 	await _look(screen.to_global(Vector3(0.05, 0.02, 0.95)), screen.global_position, "rv_screen")
-	var manager: PoiInstanceManager = $PoiInstances
 	await _expect(func() -> bool:
 		for found in get_tree().get_nodes_in_group("poi_entrances"):
 			if found.get_meta("poi_id", "") == site.id: building = found
@@ -362,7 +356,6 @@ func _walk() -> void:
 	await _look(view, site.building * Vector3(plan.access_point.x, 5.5, plan.depth * 0.5), "outside")
 	view = site.building * Vector3(plan.access_point.x + 16.0, 3.0, plan.depth * 0.5 + 34.0)
 	await _look(view, site.building * Vector3(plan.access_point.x, 14.0, plan.depth * 0.5), "code")
-	if not StationLayout.supports(plan): await manager.enter(player, building, site.id, building.get_meta("poi_seed"))
 	await _expect(func() -> bool: return _inside() != null, "the interior opens with its station")
 	var room: DispatchRoom = _inside().station.room
 	var outside := player.global_transform
@@ -383,15 +376,13 @@ func _walk() -> void:
 	await _shoot("room_after")
 	await _expect(func() -> bool: return network.broadcasting(site.id) if needed.power else network.completed(site.id), "the repair or delivery counts")
 	await get_tree().create_timer(6.0).timeout
-	player.global_transform = _inside().rooms[1 if manager.interior != null else 0].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
+	player.global_transform = _inside().rooms[0].global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 0))
 	await _shoot("hall_after")
 	var programmes: SignalProgrammes = rv.get_node("SurveyAntenna").programmes
-	var indoors := manager.interior == null or programmes.now(site.id, network) == null
-	if manager.interior != null: await manager.leave()
-	else: player.global_transform = outside
+	player.global_transform = outside
 	if needed.power:
 		var opening := func() -> bool: return programmes.now(site.id, network) != null and programmes.now(site.id, network).index == 0
-		await _expect(func() -> bool: return indoors and opening.call(), "a repaired station starts its programme once the player is outside")
+		await _expect(func() -> bool: return opening.call(), "a repaired station starts its programme once the player is outside")
 		print("RELAY_RUN programme %s at %.1f s" % [_describe(programmes.now(site.id, network)), programmes.clock])
 	await _expect(func() -> bool: return not network.list.is_empty() and network.list.all(func(row: Dictionary) -> bool: return row.id != site.id or needed.power and not row.power), "the list moves on")
 	print("RELAY_RUN list ", before, " -> ", network.list.map(func(row: Dictionary) -> String: return row.code), " quota ", network.quota_text())

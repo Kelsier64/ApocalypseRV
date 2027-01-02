@@ -3,13 +3,13 @@ class_name MegashelterInteriorLighting
 ## Failed circuits are stable per saved room; entry and circulation stay lit.
 ## A station without power is dark throughout, apart from the dispatch room's own equipment.
 const DARK_FRACTION := 0.5
+const CIRCUITS := ["sleeping", "medical", "storage", "canteen", "services", "sanitary"] ## Rooms that can lose theirs.
 const AMBIENT_ENERGY := BunkerLighting.AMBIENT_ENERGY
 
-static func dark_room_ids(layout: Dictionary, profile: InteriorProfile) -> Array[String]:
+static func dark_room_ids(layout: Dictionary) -> Array[String]:
 	var candidates: Array[Dictionary] = []
 	for room: Dictionary in layout.rooms:
-		var definition := profile.room(room.definition, room.content_version)
-		if definition == null or definition.role != &"ordinary" or definition.selection_group in [&"hall", &"passage", &"corridor", &"dispatch"]: continue
+		if str(room.definition).trim_suffix("_large") not in CIRCUITS: continue
 		var rank := ("megashelter-lights-v1:%d:%s" % [int(layout.seed), room.id]).sha256_text()
 		candidates.append({"id": str(room.id), "rank": rank})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:

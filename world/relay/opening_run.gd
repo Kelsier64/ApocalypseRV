@@ -177,7 +177,8 @@ func _process(delta: float) -> void:
 
 func _remind(delta: float, cab: DispatchSpeaker) -> void:
 	if _repeated or player.is_player_dead: return
-	if get_parent().get_node("PoiInstances").active_id == field.opening.id:
+	var floors := StationFloors.enclosing(player)
+	if floors != null and floors.instance_id == field.opening.id:
 		_repeated = true
 		return
 	var grounds := field.grounds(field.opening.plan)

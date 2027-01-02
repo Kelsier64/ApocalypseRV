@@ -8,8 +8,7 @@ const WRONG_SCENE := "res://props/food/canned_food.tscn"
 const SEED := 913
 
 
-static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, check: Callable) -> void:
-	manager.interior_factory = Callable()
+static func run(tree: SceneTree, arena: Node3D, player: CharacterBody3D, check: Callable) -> void:
 	var network := DispatchNetwork.new()
 	network.name = "DispatchNetwork"
 	network.dispatch = RelayDispatch.new(SEED, Vector2.ZERO, PROFILE, RelayDirectory.known_recipes(), "")
@@ -26,9 +25,9 @@ static func run(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, pla
 	check.call(DispatchNetwork.station_of(live.id + ":stairs:bunker") == live.id and DispatchNetwork.station_of("region:1,2:slot:0").is_empty(),
 		"Nested interiors belong to their relay and other sites to none")
 	await _wire(tree, arena, player, dead.id, false, check)
-	await _repair(tree, arena, manager, player, network, dead.id, check)
+	await _repair(tree, arena, player, network, dead.id, check)
 	await _wire(tree, arena, player, dead.id, true, check)
-	await _deliver(tree, arena, manager, player, network, live.id, check)
+	await _deliver(tree, arena, player, network, live.id, check)
 	network.free()
 
 
@@ -51,17 +50,32 @@ static func _wire(tree: SceneTree, arena: Node3D, player: CharacterBody3D, id: S
 	player.global_position -= Vector3(0, 0, 1.5)
 	wire.free()
 
-static func _enter(arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, id: String, check: Callable) -> Node3D:
+## The station stands again, and the player is in its hall with empty hands.
+static func _enter(tree: SceneTree, arena: Node3D, player: CharacterBody3D, id: String, check: Callable) -> ModularMegashelter:
 	player.inventory.items.clear()
 	player.inventory.active_slot = 0
 	player.refresh_inventory()
 	var site := {"id": id, "seed": SEED, "definition_id": "modular_megashelter", "placement": "off_road",
-		"building": Transform3D(Basis.IDENTITY, Vector3(250, 0, 0)), "exterior_plan": MegashelterPlan.generate(SEED).merged({"instanced": true})}
-	var building := POISpawner.new().spawn_site(site, arena, false)
-	await manager.enter(player, building, id, SEED)
-	var ok: bool = manager.interior != null and manager.interior.station != null
-	check.call(ok, "A relay station opens with its dispatch room: " + manager.last_error)
-	return building if ok else null
+		"building": Transform3D(Basis.IDENTITY, Vector3(250, 0, 0)), "exterior_plan": MegashelterPlan.generate(SEED)}
+	var building := POISpawner.new().spawn_site(site, arena) as ModularMegashelter
+	var ok := await Wait.until(tree, func() -> bool: return building.floors != null and building.floors.station != null, 10000, true)
+	check.call(ok, "A relay station opens with its dispatch room")
+	if not ok: return null
+	var hall := building.floors.rooms.filter(func(room: PoiRoom) -> bool: return str(room.room_id).begins_with("common_hall"))[0] as PoiRoom
+	player.global_position = hall.to_global(Vector3(0, 0.1, 0))
+	for i in 3: await tree.physics_frame
+	check.call(StationFloors.enclosing(player) == building.floors, "The player stands in the station")
+	return building
+
+
+static func _step_out(tree: SceneTree, building: ModularMegashelter, player: CharacterBody3D) -> void:
+	player.global_position = building.to_global(Vector3(0, 0.1, building.exterior_plan.depth * 0.5 + 40.0))
+	for i in 3: await tree.physics_frame
+
+
+static func _pull_down(tree: SceneTree, building: ModularMegashelter) -> void:
+	building.free()
+	for i in 3: await tree.physics_frame
 
 
 ## What low SAN does per minute with the player standing at a point.
@@ -84,9 +98,9 @@ static func _hold(player: CharacterBody3D, item: String, scene: String) -> void:
 	player.refresh_inventory()
 
 
-static func _lit(interior: PoiInterior) -> int:
-	var dispatch := interior.station.room.room
-	return interior.rooms.filter(func(module: PoiRoom) -> bool: return module != dispatch and module.find_children("*", "Light3D", true, false).any(
+static func _lit(floors: StationFloors) -> int:
+	var dispatch := floors.station.room.room
+	return floors.rooms.filter(func(module: PoiRoom) -> bool: return module != dispatch and module.find_children("*", "Light3D", true, false).any(
 		func(light: Light3D) -> bool: return light.visible and light.light_energy > 0.0)).size()
 
 
@@ -94,12 +108,12 @@ static func _airy(station: RelayStation) -> Array:
 	return station.ducts.values().map(func(duct: StationDuct) -> bool: return duct.running)
 
 
-static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
+static func _repair(tree: SceneTree, arena: Node3D, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
 	var quota := network.dispatch.quota
 	var deadline := quota.deadline
-	var building := await _enter(arena, manager, player, id, check)
+	var building := await _enter(tree, arena, player, id, check)
 	if building == null: return
-	var station: RelayStation = manager.interior.station
+	var station := building.floors.station
 	var room := station.room
 	var field := WorldField.new(SEED)
 	var relay: Dictionary = preload("res://tests/support/open_sites.gd").by_definition(field, "modular_megashelter", 0, 30)
@@ -107,16 +121,13 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	var apron := RelayApron.build(grounds, RelayApron.prepare(grounds, true), true)
 	arena.add_child(apron)
 	building.attach_apron(apron)
-	if building._tower == null: # The fixture spawns without visuals.
-		building._tower = AntennaTower.new()
-		building.get_node("Visuals").add_child(building._tower)
 	network.register_building(building, id)
 	quota.restored.connect(network._restored)
 	var lamp: Light3D = apron.get_node("DoorLamp")
 	check.call(not lamp.visible, "An abandoned station's door is dark")
 	check.call(is_equal_approx(quota.deadline - deadline, PROFILE.stale_extension_hours * DispatchProfile.HOUR), "Walking into a wrongly listed station extends the quota once")
-	check.call(room.abandoned and not room.charged and _lit(manager.interior) == 0, "An abandoned station has no working lamp and an empty socket")
-	check.call(station.ducts.size() == manager.interior.rooms.size() - 1 and not _airy(station).any(func(on: bool) -> bool: return on), "Every other room has a horn, and no air moves without power")
+	check.call(room.abandoned and not room.charged and _lit(building.floors) == 0, "An abandoned station has no working lamp and an empty socket")
+	check.call(station.ducts.size() == building.floors.rooms.size() - 1 and not _airy(station).any(func(on: bool) -> bool: return on), "Every other room has a horn, and no air moves without power")
 	var inside: Vector3 = room.global_transform * Vector3(0, 1, 0)
 	check.call(not room.shelters(inside), "An abandoned dispatch room protects nobody")
 	var dark := _san_rate(player, inside)
@@ -142,10 +153,10 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(room.charged and player.get_active_item_name().is_empty() and network.online(id), "One battery is locked in and brings the station up")
 	check.call(not network.completed(id) and is_equal_approx(quota.deadline - deadline, PROFILE.repair_extension_hours * DispatchProfile.HOUR), "It extends the quota without counting as the delivery")
 	network._found[id] = [{"id": "region:0,0:slot:0", "point": Vector2.ZERO, "name": "BUNKER"}] as Array
-	var normal := manager.interior.rooms.size() - 1 - MegashelterInteriorLighting.dark_room_ids(manager.interior.layout, manager.interior.profile).size()
+	var normal := building.floors.rooms.size() - 1 - building.floors.dark_rooms().size()
 	var limit := Engine.get_physics_frames() + 40 * Engine.physics_ticks_per_second
-	while Engine.get_physics_frames() < limit and _lit(manager.interior) < normal: await tree.physics_frame
-	check.call(room.awake == 1.0 and _lit(manager.interior) == normal, "The machine wakes, then every working lamp in the building returns")
+	while Engine.get_physics_frames() < limit and _lit(building.floors) < normal: await tree.physics_frame
+	check.call(room.awake == 1.0 and _lit(building.floors) == normal, "The machine wakes, then every working lamp in the building returns")
 	check.call(_airy(station).count(true) == normal, "The air returns with the lamps and stays off where they failed")
 	while Engine.get_physics_frames() < limit and not room.speaking: await tree.physics_frame
 	var ident := SupervisorVoice.IDENT.data
@@ -156,27 +167,26 @@ static func _repair(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager,
 	check.call(horns.playing and horns.stream == said and station.ducts.values().all(func(duct: StationDuct) -> bool: return duct.voice.playing and duct.voice.stream == said), "Every horn in the building and on its roof says it together")
 	check.call(network.online(id) and room.shelters(inside), "The repaired station is online and its dispatch room is safe")
 	check.call(_san_rate(player, inside) > 0.0, "Its dispatch room restores SAN")
-	var hall := manager.interior.navigation_anchor(manager.interior.rooms.find_custom(func(module: PoiRoom) -> bool: return module != room.room))
-	var lit := _san_rate(player, hall)
+	var lit := _san_rate(player, player.global_position)
 	check.call(lit <= 0.0 and lit > dark, "The rest of a powered station hardly wears SAN down")
 	check.call(lamp.visible, "Repairing a station lights its door")
 	quota.restored.disconnect(network._restored)
 	apron.free()
 	horns.stop()
-	await manager.leave()
+	await _step_out(tree, building, player)
 	limit = Engine.get_physics_frames() + 10 * Engine.physics_ticks_per_second
 	while Engine.get_physics_frames() < limit and not horns.playing: await tree.physics_frame
 	check.call(horns.playing and horns.stream != said and network._owed.is_empty(), "The roof names the station once the player steps out")
-	building.queue_free()
-	building = await _enter(arena, manager, player, id, check)
+	await _pull_down(tree, building)
+	building = await _enter(tree, arena, player, id, check)
 	if building == null: return
-	check.call(not manager.interior.station.room.abandoned and manager.interior.station.room.charged, "A repaired station stays up on the next visit")
-	check.call(_airy(manager.interior.station).count(true) == normal, "And its air is already running")
+	check.call(not building.floors.station.room.abandoned and building.floors.station.room.charged, "A repaired station stays up on the next visit")
+	check.call(_airy(building.floors.station).count(true) == normal, "And its air is already running")
 	check.call(not network.need(id).power, "A repaired station asks for a supply of its own")
-	await _send_all(tree, player, network, id, manager.interior.station.room, check)
+	await _send_all(tree, player, network, id, building.floors.station.room, check)
 	check.call(quota.phase == DispatchQuota.Phase.WAITING, "Its delivery resets the quota")
-	await manager.leave()
-	building.queue_free()
+	await _step_out(tree, building, player)
+	await _pull_down(tree, building)
 
 
 static func _scene(item: String) -> String:
@@ -195,12 +205,12 @@ static func _send_all(tree: SceneTree, player: CharacterBody3D, network: Dispatc
 	check.call(network.completed(id) and network.need(id).is_empty(), "The last item completes the delivery while it still travels")
 
 
-static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
-	var building := await _enter(arena, manager, player, id, check)
+static func _deliver(tree: SceneTree, arena: Node3D, player: CharacterBody3D, network: DispatchNetwork, id: String, check: Callable) -> void:
+	var building := await _enter(tree, arena, player, id, check)
 	if building == null: return
-	var station: RelayStation = manager.interior.station
+	var station := building.floors.station
 	var room := station.room
-	check.call(not room.abandoned and room.charged and _lit(manager.interior) > 0, "An online station is lit and already has its battery")
+	check.call(not room.abandoned and room.charged and _lit(building.floors) > 0, "An online station is lit and already has its battery")
 	for recipe in PROFILE.demand_recipes:
 		check.call(TubeRun.takes({"scene_path": RecipeCatalog.find(recipe).scene_path}), "The port takes every supply a station can ask for: " + recipe)
 	for big in ["props/wheel", "props/engine_standard", "props/oil_barrel", "props/printed_player", "props/corpse", "props/scavenge_loot/bald_tire", "equipment/crafting_station", "equipment/scrapper", "equipment/bed", "equipment/driver_seat"]:
@@ -209,10 +219,7 @@ static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager
 		scene.free()
 	await _work_hatch(tree, player, network, id, station, check)
 	for dies in [false, true]:
-		building = await _abandon_goods(tree, arena, manager, player, network, id, building, dies, check)
-		if building == null: return
-	station = manager.interior.station
-	room = station.room
+		await _abandon_goods(tree, arena, player, network, id, building, dies, check)
 	await _send_several(tree, player, network, id, station, check)
 	var need := {"item": WRONG}
 	_hold(player, need.item, WRONG_SCENE)
@@ -227,8 +234,8 @@ static func _deliver(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager
 		check.call(SupervisorVoice.BANK.missing(WordBank.tokenize(SupervisorVoice.SPOKEN[item])).is_empty(), "The supervisor can say " + item)
 	for recipe in PROFILE.demand_recipes:
 		check.call(RecipeCatalog.find(recipe).display_name in SupervisorVoice.SPOKEN, "The supervisor has words for " + recipe)
-	await manager.leave()
-	building.queue_free()
+	await _step_out(tree, building, player)
+	await _pull_down(tree, building)
 
 
 static func _aimed(room: DispatchRoom, at: Vector3) -> Object:
@@ -332,24 +339,27 @@ static func _drop_in(tree: SceneTree, player: CharacterBody3D, network: Dispatch
 
 
 ## Leaving, or dying and waking in the RV, with an item in the open port.
-static func _abandon_goods(tree: SceneTree, arena: Node3D, manager: PoiInstanceManager, player: CharacterBody3D, network: DispatchNetwork, id: String, building: Node3D, dies: bool, check: Callable) -> Node3D:
-	var room := manager.interior.station.room
+static func _abandon_goods(tree: SceneTree, arena: Node3D, player: CharacterBody3D, network: DispatchNetwork, id: String, building: ModularMegashelter, dies: bool, check: Callable) -> void:
+	var room := building.floors.station.room
+	var back := player.global_position
 	var before: int = network.need(id).count
 	var item: String = network.need(id).item
-	var left := func() -> int: return manager.interior.entities.get_children().filter(func(node: Node) -> bool: return node is Item and node.item_name == item and manager.interior.station.room.contains(node.global_position)).size()
+	var left := func() -> int: return WorldEntities.get_container(arena).get_children().filter(func(node: Node) -> bool: return node is Item and node.item_name == item and room.contains(node.global_position)).size()
 	var lying: int = left.call()
 	_hold(player, item, _scene(item))
 	await Port.open(tree, room, player)
 	await Port.put(tree, room, player)
 	check.call(player.inventory.items.is_empty() and room.goods != null, "An item lies in the open port as the player goes")
-	if dies: manager.return_to_print_bed(player)
-	else: await manager.leave()
-	building.queue_free()
+	player.is_player_dead = dies
+	if not dies: await _step_out(tree, building, player)
+	for i in 3: await tree.physics_frame
+	player.is_player_dead = false
 	check.call(network.need(id).count == before, "Goods in an open port are not delivered")
-	building = await _enter(arena, manager, player, id, check)
-	if building == null: return null
-	check.call(left.call() == lying + 1 and manager.interior.station.room.goods == null, "They lie once on the floor by the shut port on the next visit")
-	return building
+	check.call(left.call() == lying + 1 and room.goods == null, "They lie once on the floor by the shut port afterwards")
+	player.global_position = back
+	room.port_control.interact(player)
+	check.call(not room.opening, "The empty hatch shuts again")
+	await Wait.until(tree, room.hatch_ready, 5000, true)
 
 
 ## A wrong and several right items under way together.

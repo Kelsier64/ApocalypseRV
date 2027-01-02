@@ -231,23 +231,21 @@
     },
     {
       "id": "megashelter-interior",
-      "title": "A public room inside a generated Megashelter.",
-      "scene": "tests/playgrounds/megashelter_interior_playground.tscn",
+      "title": "The shelter hall on the ground floor of a relay station.",
+      "scene": "tests/playgrounds/megashelter_world_playground.tscn",
       "args": [
-        "--seed=42",
-        "--gallery-room=0"
+        "--scenario=Flak tower online"
       ],
       "seed": 42,
       "sources": [
-        "tests/playgrounds/megashelter_interior_playground.tscn",
+        "tests/playgrounds/megashelter_world_playground.gd",
         "world/megashelter",
-        "world/instances/catalog/megashelter",
-        "world/instances/megashelter_interior_layout.gd",
+        "world/instances/megashelter_room_furniture.gd",
         "world/poi_kit",
         "assets/materials/megashelter"
       ],
-      "commit": "81587a5592f2e3d930062658f8427e91b2980a53",
-      "date": "2026-12-31"
+      "commit": "a1eed605a9e46b83b84f31e0bbd82de4523ef1b6",
+      "date": "2027-01-02"
     },
     {
       "id": "bunker-flooded",

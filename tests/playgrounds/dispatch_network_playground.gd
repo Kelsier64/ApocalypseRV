@@ -114,7 +114,7 @@ func _setup_room(controls: PlaygroundControls) -> void:
 	var adaptation := NightVisionEffect.new()
 	adaptation.profile = PoiInterior.DARK_ADAPTATION_PROFILE
 	add_child(adaptation)
-	var room: PoiRoom = preload("res://world/poi_kit/rooms/megashelter/dispatch.tscn").instantiate()
+	var room: PoiRoom = preload("res://world/poi_kit/rooms/megashelter/dispatch_large.tscn").instantiate()
 	add_child(room)
 	MegashelterInteriorLighting.apply(room, null, false)
 	station = DispatchRoom.furnish(room, "--mirror" in OS.get_cmdline_user_args())

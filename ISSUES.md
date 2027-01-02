@@ -125,20 +125,6 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Attempts.** Limiting giant edges to 4.4 m (`NavigationSeams.GIANT_LARGEST` = 4) left 2 of 10350 at the four seed 42 places first measured, but made its oblique routes about 2% longer on average. It was not adopted, to keep the giant's pursuit unchanged.
 - **Unknown.** Whether this ever holds up a giant's chase.
 
-## Relay station navigation bake drops overlapping edges
-
-- **Symptom.** Godot logs a navmesh edge merge warning from `_build_step_find_edge_connection_pairs` while building one furnished ground floor. The station builds and its stairs door stays reachable from the entrance.
-- **Reproduction.** At 266905ce build a `PoiInterior` with profile `megashelter`, seed 23 and an `exterior_area` of 1600 or 2600.
-- **Attempts.** Building 24 seeds at 800, 1392, 1600 and 2600 m2 gave the warning only for seed 23 at the two larger areas. The same 96 builds before the furniture was added gave none. With generation 34, running [the opening floor test](tests/test_opening.gd) over seeds −64 through 63 produced four overlapping edges on world seed 40 (interior 94548975). Navigation to every repair supply still passed.
-- **Unknown.** Which pieces cause it, and whether a path elsewhere on that floor takes a detour.
-
-## A relay station failed to build once
-
-- **Symptom.** `PoiInterior.build()` returned false at once, without an error message, for profile `megashelter`, seed 0 and an `exterior_area` of 1392. A player would not have been able to enter that station.
-- **Reproduction.** Not reproduced. It happened in one headless run of 96 builds on 2026-12-24, before the ground floor was furnished.
-- **Attempts.** The same case built in two later runs of the same 96 cases. `MegashelterInteriorLayout.generate()` returned a layout for seeds 0 to 399 at 800, 1392, 1600 and 2600 m2.
-- **Unknown.** The cause. Other sessions were editing files in the same checkout at the time.
-
 ## Winched Wreck Drags the RV When a Person Stands Between
 
 - **Symptom.** With the winch hooked to a road wreck, a player standing between the wreck and the parked RV stops the wreck. The line then drags the RV about 0.5 m with its handbrake on.

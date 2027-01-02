@@ -17,7 +17,6 @@ Locations along roads and in the wilderness where loot can be scavenged: gas sta
 | Random Military Bunker | Multi-level room maze with depth-based loose supplies, monsters, and a heavy jackpot | [InteriorContentGenerator](../../world/instances/interior_content_generator.gd), [Bunker rules](../../world/instances/catalog/bunker/content.tres), [BunkerLighting](../../world/instances/bunker_lighting.gd), [Bunker Guide](../guides/bunker-interior.md) | [bunker](../../tests/playgrounds/bunker_playground.tscn) |
 | Service stairs and unlit column hall | Linked interiors extend the route below bunker and Megashelter service doors | [bunker_stair_access.gd](../../world/instances/bunker_stair_access.gd), `InteriorProfiles.STAIR_DESTINATIONS` | |
 | Megashelter Exterior | A sealed, windowless building grown from a seed | [MegashelterPlan](../../world/megashelter/megashelter_plan.gd), [ModularMegashelter](../../world/megashelter/modular_megashelter.gd), [Exterior Guide](../guides/megashelter-exteriors.md) | [megashelter](../../tests/playgrounds/megashelter_playground.tscn), [world](../../tests/playgrounds/megashelter_world_playground.tscn), [viewer](../../tests/playgrounds/megashelter_viewer.tscn) |
-| Megashelter Interior | A small public shelter on the ground floor | [MegashelterInteriorLayout](../../world/instances/megashelter_interior_layout.gd), [MegashelterInteriorContent](../../world/instances/megashelter_interior_content.gd), [Interior Guide](../guides/megashelter-interiors.md) | [interior](../../tests/playgrounds/megashelter_interior_playground.tscn) |
 | Exploration map | Press M indoors to show visited rooms | [interior_map.gd](../../world/instances/interior_map.gd) | |
 | Room Kit | Shared components for rooms, door interfaces, furniture, supply points, and entrances | [world/poi_kit/](../../world/poi_kit/README.md) | |
 
@@ -37,7 +36,7 @@ Automatic Testing: [test_poi_transition_persistence.gd](../../tests/test_poi_tra
 | Mile End rural station | `mile_end` | Walkable | Connected supply slot | Store dimensions and furnishing variants follow the site seed. Grocery shelves, the workshop, the refuge, and the outside delivery area have separate loot markers. |
 | Small roadside site | `roadside_<theme>_<0–2>` with themes `wreck`, `camp`, `shed`, `checkpoint`, `cargo`, and `rest` | Walk-in | Roadside or spur. `camp` and `shed` also appear in wild slots | A small amount of supplies. For `shed`, `checkpoint` and `cargo` the seed also decides mirroring, damage, dressing and where the supplies lie (see [seeded sites](../../world/roadside_pois/README.md#seeded-sites)). `cargo` and `shed` may hide a Barrel Man |
 | Civilian shelter | `civilian_shelter`, `courtyard_shelter` | Walkable | Roadside, spur or wild slots | Abandoned small concrete shelter with supplies |
-| Megashelter | `modular_megashelter` | Instance entrance | Relay station, one per relay group | Ground-floor public shelter. Its service stair can lead to a bunker or an unlit column hall |
+| Megashelter | `modular_megashelter` | Instance entrance | Relay station, one per relay group | Public shelter with real floors up to the roof or the ruin. The stairs below its steel door lead to a bunker or an unlit column hall |
 
 [SitePlanner](../../world/terrain/site_planner.gd) rolls each slot's role first. A connected slot is a supply stop (fuel station) 22% of the time, a deep site (bunker entrance) 13%, and a scavenging site otherwise. A wild slot is deep 13% of the time and scavenging otherwise. The planner then picks a definition with that role whose `access_modes` allow the slot, weighted by `PoiDefinition.weight`; a definition allowed both roadside and on a spur goes roadside 65% of the time. Up to 24 positions are tried per slot, and placement can still reject the candidate. Megashelters appear only as relay stations. Civilian and courtyard shelters share the same access and weight, so they split shelter rolls evenly.
 
@@ -123,7 +122,7 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 
 ### Maintenance stairs and unlit hall
 
-- The Megashelter ground floor and some bunkers have a service door. A bunker seed must pass a one-in-three check. Both entrances require an unused socket with a viable landing and path from the entry.
+- Every relay station has a steel door to the underground, and some bunkers have a service door. A bunker seed must pass a one-in-three check, and needs an unused socket with a viable landing and path from the entry.
 - A service door leads to a stairwell. The lower landing gives the bottom door its full approach clearance. That door leads to a bunker or unlit column hall, using `InteriorProfiles.STAIR_DESTINATIONS`. The stair destination is deterministic and reused on revisits.
 - The unlit column hall is a passive interior with no supply or enemy population. Its far door leads to another stairwell. The chain can continue when a bunker has a service door.
 - Returning along the original path, one floor at a time, each door returns to the original entrance position. Each instance is saved separately.
@@ -131,13 +130,10 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 ### Megashelter
 
 - **Shell**: A sealed, windowless building in one of five [silhouette families](../guides/megashelter-exteriors.md#silhouette-families). The seed rolls its dimensions, arrangement and annexes, without a fixed planar template. The shell itself has no supplies or monsters. [Forest and undergrowth](world.md#relay-surroundings) crowd it on every side. Specifications see [Shell Guide](../guides/megashelter-exteriors.md), materials see [Material Description](../../assets/materials/megashelter/README.md).
-- **Two kinds of interior.** Stations have [real floors](#real-floors) inside their shells. Only the opening station, whatever its family, still loads the ground floor as an instance, which the next points describe. A staged profile can ask for the same with `relay_instanced`.
-- **Interior Configuration**: Reception room, lobby, service corridor, plus three to five functional rooms (bedroom, medical, storage, dining, service, hygiene, selected randomly). The larger the shell area, the more functional rooms there are. When the area is large enough, larger room types are used. The formula is in `MegashelterInteriorLayout.generate`. The [opening station](opening.md) always includes storage and services. Both stay lit without lamp faults. The generator reserves repair supplies in those rooms and dispatch before placing ordinary loot.
-- **Furniture.** [Station furniture](../../world/instances/megashelter_room_furniture.gd) furnishes every room but the dispatch room from its `ROOMS` table, with the layout seed and room ID. Working rooms stand in ranks. The hall is a makeshift refuge whose camps gather around the four piers. Nothing taller than `SIGHT_HEIGHT` stands in the quarter of the hall between the entrance and the dispatch room. The first candidate for the stairs door is reserved before furnishing. Built-in pieces (desk, counter, benches, stalls, piers) stay in `MegashelterRoom`, which lists them in `fittings` because its visuals are batched into room-sized meshes.
-- **Ambience.** Rooms in the `LEAKS` table can hold one leaking pipe. It drips all the time, and the same [facility scheduler](../../world/instances/bunker_facility.gd) as the bunkers plays its knocks and falling clamps. The station's own ducts already supply air and speech, so there are no separate fans, speakers or terminals.
-- **Content.** One ration-table draw and one general supply are guaranteed as loose items. The generator adds two to four loose items by functional-room area, alternating those tables, and places a Circuit Board Rack on the services room floor when it fits. The timed apparition still runs. [Megashelter content rules](../../world/instances/catalog/megashelter/content.tres)
-- **Lighting**: Functional rooms have `MegashelterInteriorLighting.DARK_FRACTION` of the lights turned off, reception room, lobby, and corridors remain lit. Lit rooms draw the same seeded lamp faults as the bunkers, both on entry and after a repair restores power. Abandoned stations have no working lamps.
-- **Exit**: The main and small doors in the reception room can leave.
+- **Interior.** Every station has [real floors](#real-floors) inside its shell. Only the underground is an instance.
+- **Furniture.** [Station furniture](../../world/instances/megashelter_room_furniture.gd) furnishes every room but the dispatch room from its `ROOMS` table, with the layout seed and room ID. Working rooms stand in ranks. The hall is a makeshift refuge. Built-in pieces (desk, counter, benches, stalls) stay in `MegashelterRoom`, which lists them in `fittings` because its visuals are batched into room-sized meshes.
+- **Lighting.** About `MegashelterInteriorLighting.DARK_FRACTION` of the function rooms are dark on a working station. Lit rooms draw the same seeded lamp faults as the bunkers, also after a repair restores power. An abandoned station has no working lamps.
+- **Apparition.** The timed Black Apparition can appear in the station the player stands in, never in its yard. Each visit rolls its own delay.
 
 ### Real floors
 
@@ -155,7 +151,6 @@ The bunker layout records up to one retired loop in `collapses`. Its sockets rem
 ### Not yet done
 
 - Fuel pump's fueling or trading function.
-- Real floors for the opening station. See the [relay floors plan](../plans/relay-floors.md).
 
 ## Implementation contracts
 
@@ -214,7 +209,7 @@ Each interior owns an [IndoorNoise](../../world/instances/indoor_noise.gd) signa
 
 ### Station floors
 
-- [StationLayout](../../world/megashelter/station_layout.gd) belongs to an exterior plan and is the one source for rooms, doors, stairs, the holes in the shell and the colliders that remain. Read it with `StationLayout.of(plan)`, which returns null for a station that keeps its instance (`supports`). Use the building's own `exterior_plan`: a dead station has a different layout than the intact plan of the same seed.
+- [StationLayout](../../world/megashelter/station_layout.gd) belongs to an exterior plan and is the one source for rooms, doors, stairs, the holes in the shell and the colliders that remain. Read it with `StationLayout.of(plan)`. Use the building's own `exterior_plan`: a dead station has a different layout than the intact plan of the same seed.
 - **Steel door.** `StationLayout.steel` is its threshold, and its room carries `steel` with the wall. It has a random stream of its own and needs `STEEL_BEHIND` metres of uncut concrete behind it, so it never seems to lead into the next room. Fittings, furniture and supplies leave its approach free.
 - **Stairs.** `StationLayout.stairs` lists the flights as `{rect, low, high, doors}`: two for twin towers, which overlap on the bridge storey, and one for every other family. `terrace` is the level of the walkable roof of stepped blocks, `hoist` the storey and place of the loading bay of top-heavy ones ([StationHoist](../../world/megashelter/station_hoist.gd)). `broken` is the bite the torn storeys belong to, `bridge` the storey, place and state of the crossing, and `balconies` the open bays.
 - **Round rooms.** A room in a silo carries `round`, its radius; `rect` is then only the square around it, so ask `StationLayout.round_cuts()` or the radius whether a point is inside. [StationRoundRoom](../../world/megashelter/station_round_room.gd) builds and furnishes it, with doors on the axes only. `bin` names the empty silo and its gallery storeys. Around it `StationFloors` shows the rooms of every gallery storey, one more each frame, because an open door there would otherwise show the sky.

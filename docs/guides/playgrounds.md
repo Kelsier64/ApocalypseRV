@@ -69,16 +69,16 @@ The player starts with a fully charged flashlight. Turn right to find the white 
 
 ## Complete scene catalog (2026-11-02)
 
-The inventory of scene files and scripts counts **59 local scenes** in `tests/playgrounds/` and at the top level of `tests/`. These include **54 playgrounds** (52 top-level, 2 nested) and **5 viewers, workshops, or review scenes**. **57 are tracked in Git and 2 are local-only and ignored**. The tables cover them all and list 5 play or art entry points under `world/`.
+The inventory of scene files and scripts counts **58 local scenes** in `tests/playgrounds/` and at the top level of `tests/`. These include **53 playgrounds** (51 top-level, 2 nested) and **5 viewers, workshops, or review scenes**. **56 are tracked in Git and 2 are local-only and ignored**. The tables cover them all and list 5 play or art entry points under `world/`.
 
 “Production systems” means a playground uses the production actors, equipment, or services. “Main world” means it uses the production world or a derived scene. “Standalone experiment” denotes visual or model research and does not imply main-game integration. A playground can still raise HP, freeze the RV, or remove monsters while using production systems. See the sections below and the scene scripts for details.
 
 Run from the project root and substitute the path of any scene in the tables.
 
 ```console
-uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn
+uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://tests/playgrounds/megashelter_world_playground.tscn
 # Put scene-specific arguments after the second -- (the first starts Godot's arguments)
-uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://tests/playgrounds/megashelter_interior_playground.tscn -- --seed=42 --replay
+uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://tests/playgrounds/megashelter_world_playground.tscn -- '--scenario=Silos online'
 ```
 
 ### Main game and other world entry points
@@ -111,7 +111,6 @@ uv run scripts/agent/launch-godot.py -- --log-file .godot/playground.log res://t
 | [poi_instance_playground](../../tests/playgrounds/poi_instance_playground.tscn) | Main world bunker entrance, indoor instance, and return | Starts at the nearest seeded bunker entrance. F6 or `--replay` uses production E interactions to enter and return (`--replay` then closes the game), F7 exterior, F8 capture. |
 | [megashelter_playground](../../tests/playgrounds/megashelter_playground.tscn) | Standalone production asset for the Megashelter exterior, growth modules, and parking | F2 exterior, F3 entrance, F4 walk, F5 next seed, F6 random seed, F7 weather/time, F8 modules, F10 wheel-driven replay, F11 or `--ruined` for the abandoned ruin. |
 | [megashelter_world_playground](../../tests/playgrounds/megashelter_world_playground.tscn) | Main world Megashelter placement, grades, and parking | Defaults to `--world-seed=42 --relay=0` (nearest). F2 exterior, F3 entrance, F4 walk, F9 capture, F10 parking replay. Use `--road-end --world-seed=1` to start beside the RV in light fog; add `--mix=line,front,fence,grass,wreck` (any of them) for the nearest station whose walk has everything named. Add `--capture --quit-after-review` for road, gap and court views. `'--scenario=Open grassland'` (also Canyon, Marsh, Birch forest, Dense conifers, Burnt forest) starts beside the RV with relay haze, weather, wind and time controls in the Playground tab. `'--scenario=Flak tower online'`, `Flak tower broken open`, `Twin towers online`, `Twin towers broken open`, `Stepped blocks online`, `Stepped blocks broken open`, `Silos online`, `Silos broken open`, `Top-heavy block online` and `Top-heavy block broken open` start beside the RV at a station with real floors, with a flashlight and a battery before the gate, and jumps, a Raker, weather and time in the same tab. |
-| [megashelter_interior_playground](../../tests/playgrounds/megashelter_interior_playground.tscn) | Standalone production entrance, indoor manager, and player, covering all rooms and the return carry | F1 walk, F2 overview, F3 cutaway, F4 next room, F5 carry replay, F6 next seed, F7 entrance, F8 capture. E returns, L toggles the flashlight, M opens the map. |
 | [megashelter_viewer](../../tests/playgrounds/megashelter_viewer.tscn) | Production exterior viewer without walking or interior checks | Right mouse orbits, middle mouse pans, scroll zooms. 1 overview, 2 entrance, 3 roof, F5 next seed, F6 random seed, F7 ruin. |
 
 ### RV, equipment, and items (13)

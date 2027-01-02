@@ -2,7 +2,7 @@
 extends PoiRoom
 ## Authored structural kit; generated children are disposable, scene properties
 ## and the existing furniture wrappers remain the editing surface.
-@export var function_id := "reception"
+@export var function_id := "dispatch"
 var _built := false
 var _batches: Array[MegashelterKit.Batch] = []
 var _room_visuals: Node3D
@@ -14,9 +14,6 @@ var fittings: Array[AABB] = []
 const STALL := 1.5 ## Between the partitions of the washroom's cubicles.
 const DUCT := 1.1 ## From the north edge to the middle of the ceiling duct.
 const SURFACE = preload("res://world/megashelter/megashelter_surface.gdshader")
-## The reception's doors stand on the same sides as the entrance outside.
-const LARGE_DOOR_X := 0.95
-const PEDESTRIAN_DOOR_X := -2.45
 const FINISH = preload("res://world/megashelter/interior_finish.gdshader")
 const FITTINGS = preload("res://world/megashelter/megashelter_interior_kit.gd")
 
@@ -77,7 +74,7 @@ func _build() -> void:
 		var openings := _openings(side)
 		_wall(pose, span, openings, side)
 		for index in openings.size(): _frame(pose, openings[index], side, "" if index == 0 else "_%d" % index)
-		if function_id != "reception" or side != 2: _detail_wall(pose, span, side)
+		_detail_wall(pose, span, side)
 	# Thick perimeter piers and downstand beams leave the centre of every door clear.
 	for x in [-half.x + 0.47, half.x - 0.47]:
 		for z in [-half.y + 0.47, half.y - 0.47]:
@@ -95,23 +92,6 @@ func _build() -> void:
 	var anchor := Marker3D.new()
 	anchor.name = "Anchor"
 	get_node("Walkway").add_child(anchor)
-	if function_id == "reception":
-		var spawn := Marker3D.new()
-		spawn.name = "Spawn"
-		spawn.position = Vector3(LARGE_DOOR_X, 0.08, half.y - 2.05)
-		get_node("Walkway").add_child(spawn)
-		var exit := Marker3D.new()
-		exit.name = "Exit"
-		exit.position = Vector3(LARGE_DOOR_X, 0, half.y - 0.82)
-		exit.rotation.y = PI
-		exit.set_meta("opening", Vector2(3.7, 3.03))
-		get_node("Walkway").add_child(exit)
-		var pedestrian := Marker3D.new()
-		pedestrian.name = "PedestrianExit"
-		pedestrian.position = Vector3(PEDESTRIAN_DOOR_X, 0, half.y - 0.82)
-		pedestrian.rotation.y = PI
-		pedestrian.set_meta("opening", Vector2(0.94, 2.2))
-		get_node("Walkway").add_child(pedestrian)
 	_batches.clear()
 
 ## The socket and the steel frame of a doorway.
@@ -149,14 +129,9 @@ func _frame(pose: Transform3D, opening: Rect2, side: int, tag: String) -> void:
 ## Doorways in a wall as seen from inside, from left to right: x from its middle, y from the floor.
 func _openings(side: int) -> Array[Rect2]:
 	match function_id:
-		"reception":
-			if side != 0: return []
 		"dispatch": # The machine, the port and the sealed door take the other walls.
 			if side != 2: return []
-	# The short spine's side openings are offset toward its far end so
-	# the largest lateral rooms meet the hall without intersecting it.
-	var offset := 2.0 * (-1 if side == 1 else 1) if function_id == "service_spine" and side % 2 == 1 else 0.0
-	return [Rect2(offset - 1.4, 0, 2.8, 3.0)]
+	return [Rect2(-1.4, 0, 2.8, 3.0)]
 
 func _wall(pose: Transform3D, span: float, openings: Array[Rect2], side: int) -> void:
 	var pieces: Array[Vector3] = []
@@ -195,17 +170,8 @@ func _wall_finish(pose: Transform3D, face: Rect2, damage: Rect2) -> void:
 	_batches[2]._damage = 0.0
 	_batches[2].add_box(pose, Vector3(centre.x, 0.095, 0.268), Vector3(face.size.x, 0.19, 0.032), 0.74)
 
-func finish_sealed_sockets(connections: Array) -> void:
-	_begin_batches(3)
-	for socket: PoiDoorSocket in get_node("DoorSockets").get_children():
-		if str(socket.socket_id) in connections: continue
-		var face := Rect2(Vector2(-socket.opening.x * 0.5, 0), socket.opening)
-		_wall_finish(socket_transform(socket), face, Rect2())
-	_finish_batches("Sealed")
-	_batches.clear()
-
 func _damaged_side(side: int) -> bool:
-	return (function_id != "reception" or side != 2) and side == posmod(str(room_id).hash(), 4)
+	return side == posmod(str(room_id).hash(), 4)
 
 func _subtract(rect: Rect2, cut: Rect2) -> Array[Rect2]:
 	if not cut.has_area() or not rect.intersects(cut): return [rect]
@@ -325,9 +291,6 @@ func _furniture() -> void:
 	var hx := footprint.x * 0.5
 	var hz := footprint.y * 0.5
 	match function_id:
-		"reception":
-			if _fits(_desk()): _table(Vector3(-hx + 1.4, 0, -0.9), Vector2(1.5, 3.0))
-			_entrance_doors()
 		"common_hall":
 			for x in [-hx + 1.1, hx - 1.1]:
 				if _fits(AABB(Vector3(x - 0.4, 0, hz - 4.6), Vector3(0.8, 1.0, 2.2))): _bench(Vector3(x, 0, hz - 3.5))
@@ -352,9 +315,6 @@ func _furniture() -> void:
 func _fits(_box: AABB) -> bool:
 	return true
 
-func _desk() -> AABB:
-	return AABB(Vector3(-footprint.x*0.5 + 0.65, 0, -2.4), Vector3(1.6, 1.0, 3.0))
-
 func _counter() -> AABB:
 	return AABB(Vector3(footprint.x*0.5 - 1.75, 0, -footprint.y*0.5 + 0.7), Vector3(1.3, 1.0, 2.9))
 
@@ -371,15 +331,6 @@ func _function_details() -> void:
 	var hx := footprint.x*0.5
 	var hz := footprint.y*0.5
 	match function_id:
-		"reception":
-			# An abandoned registration desk: drawers, files and a few curled sheets.
-			for z in [-1.6, -0.75] if _fits(_desk()) else []:
-				_piece(Vector3(-hx+2.16, 0.65, z), Vector3(0.035, 0.26, 0.7), 1, "bevel")
-				_piece(Vector3(-hx+2.2, 0.65, z), Vector3(0.06, 0.025, 0.2), 2)
-			if _fits(_desk()):
-				_papers(Vector3(-hx+1.5, 0.915, -1.4), 3)
-				_piece(Vector3(-hx+1.5, 0.94, -0.3), Vector3(0.34, 0.035, 0.26), 5, "bevel")
-			_notice_board(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.29, 2.05, 0.5)))
 		"common_hall":
 			_notice_board(Transform3D(Basis(Vector3.UP, PI*0.5), Vector3(-hx+0.29, 1.8, -hz+3.0)))
 			# Drainage and loose grit remain against the wall, away from the aisle.
@@ -445,12 +396,6 @@ func _function_details() -> void:
 				FITTINGS._part(roll,Vector3(0,-0.1,0.16),Vector3(0.16,0.15,0.008),6,"box")
 				_append_pieces(Transform3D(Basis.IDENTITY if z < 0 else Basis(Vector3.UP,PI),Vector3(hx-1.1,0.9,z+(-STALL if z < 0 else STALL)+(0.05 if z < 0 else -0.05))),roll)
 
-func _papers(at: Vector3, count: int) -> void:
-	for i in count:
-		var pose := Transform3D(Basis(Vector3.UP, i*0.12), at+Vector3(i*0.025,i*0.003,0))
-		_piece_local(pose,Vector3.ZERO,Vector3(0.24,0.004,0.32),6)
-		_piece_local(pose,Vector3(0.02,0.004,-0.025),Vector3(0.15,0.003,0.006),4)
-
 func _notice_board(pose: Transform3D) -> void:
 	if not _fits(pose * AABB(Vector3(-0.85, -0.5, -0.05), Vector3(1.7, 1.0, 0.1))): return
 	_piece_local(pose,Vector3.ZERO,Vector3(1.65,0.96,0.055),2,"bevel")
@@ -503,13 +448,6 @@ func _append_pieces(pose: Transform3D, pieces: Array[Dictionary]) -> void:
 			_collider(pose * piece.center, piece.size, pose.basis * piece.basis)
 	_fit(bounds)
 
-func _entrance_doors() -> void:
-	var assembly := Node3D.new()
-	assembly.name = "EntranceDoors"
-	_room_visuals.add_child(assembly)
-	_model(assembly, "LargeDoor", Transform3D(Basis(Vector3.UP, PI), Vector3(LARGE_DOOR_X, 0, footprint.y*0.5-0.35)), FITTINGS.large_door())
-	_model(assembly, "PedestrianDoor", Transform3D(Basis(Vector3.UP, PI), Vector3(PEDESTRIAN_DOOR_X, 0, footprint.y*0.5-0.35)), FITTINGS.pedestrian_door())
-
 func add_stair_access(pose: Transform3D) -> Transform3D:
 	# The wall behind the closed door remains solid across the instance boundary.
 	var assembly := Node3D.new()
@@ -546,11 +484,11 @@ func _material(index: int) -> Material:
 	_materials[index] = material
 	return material
 
-func _finish_batches(prefix := "") -> void:
+func _finish_batches() -> void:
 	for i in _batches.size():
 		if _batches[i].vertices.is_empty(): continue
 		var visual := MeshInstance3D.new()
-		visual.name = prefix + ["WallStructure", "PaintFinish", "SteelServices", "Ceramic", "Gaskets", "OldTimber", "Paper"][i]
+		visual.name = ["WallStructure", "PaintFinish", "SteelServices", "Ceramic", "Gaskets", "OldTimber", "Paper"][i]
 		visual.mesh = _batches[i].mesh()
 		visual.material_override = _material(i)
 		_room_visuals.add_child(visual)

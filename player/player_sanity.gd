@@ -92,14 +92,11 @@ func _safe(actor: CharacterBody3D, reason: String) -> Array:
 	return [reason, RATES.safe_place if actor.survival.san < ceiling() else -RATES.calm]
 
 func _indoors(actor: CharacterBody3D, interior: PoiInterior) -> Array:
-	if interior.station != null and interior.station.powered():
-		if interior.station.room.shelters(actor.global_position): return _safe(actor, "Dispatch room")
-		return ["Station with power", -RATES.calm]
 	var level := interior.floor_at(actor.global_position)
 	var bunker := interior.profile_id == &"bunker"
 	if bunker and level in interior.content.powered_floors: return ["Floor with power", -RATES.calm]
 	var room := _room_at(actor, interior)
-	if interior.station == null and room != null and not BunkerLighting.is_dark(room) and _has_fixtures(room):
+	if room != null and not BunkerLighting.is_dark(room) and _has_fixtures(room):
 		if not bunker: return ["Lit interior", -RATES.calm]
 		return ["Lit room, floor without power", -RATES.bunker_lit_room]
 	var lit := has_light(actor)

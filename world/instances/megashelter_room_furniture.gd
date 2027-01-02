@@ -3,8 +3,6 @@ extends RefCounted
 ## ranks they were laid out in; the hall is where the last people camped.
 
 const Furniture := preload("res://world/instances/bunker_room_furniture.gd")
-const Mounting := preload("res://world/instances/bunker_facility_placement.gd")
-const Rules := preload("res://world/poi_kit/poi_furniture_placement_rules.gd")
 const BEDROLL := preload("res://world/poi_kit/furniture/bunker/bedroll.tscn")
 const CAMP_COT := preload("res://world/poi_kit/furniture/bunker/camp_cot.tscn")
 const CAMP_FLOOR := preload("res://world/poi_kit/furniture/bunker/camp_floor.tscn")
@@ -37,7 +35,6 @@ const BELONGINGS := [LUGGAGE, BEDROLL, CRATE, CHAIR, RATIONS]
 ## "clusters" around its piers.
 const ROOMS := {
 	&"reception": {"rows": [[LOCKER, LOCKER]], "extras": [[CHAIR], [LUGGAGE], [CRATE_STACK], [BEDROLL], [CRATE, RATIONS]], "extra_count": Vector2i(2, 3)},
-	&"service_spine": {"rows": [], "extras": [[CHAIR], [LUGGAGE], [CRATE, CRATE], [LOCKER, LOCKER], [RATIONS, RATIONS]], "extra_count": Vector2i(2, 3)},
 	&"bridge": {"rows": [], "extras": [[LUGGAGE], [BEDROLL, LUGGAGE], [CHAIR], [CRATE, CRATE], [LUGGAGE], [CRATE_STACK], [LOCKER, LOCKER], [CAMP_FLOOR]], "extra_count": Vector2i(4, 6)},
 	&"common_hall": {"clusters": [CAMPS, CAMPS, BELONGINGS], "rows": [],
 		"extras": [[CAMP_FLOOR], [CAMP_COT], [CAMP_SCREENED], [CAMP_FLOOR], [BEDROLL, LUGGAGE], [LUGGAGE], [CRATE_STACK, RATIONS], [CHAIR, CRATE]], "extra_count": Vector2i(4, 6),
@@ -71,49 +68,3 @@ const ROOMS := {
 	&"sanitary_large": {"rows": [[LOCKER, LOCKER, LOCKER, LOCKER], [LOCKER, LOCKER, LOCKER]], "extras": [[LOCKER, LOCKER], [CHAIR], [TABLE], [CRATE], [LUGGAGE], [CHAIR]], "extra_count": Vector2i(3, 5),
 		"islands": [CHAIR, CRATE_STACK, TABLE, TABLE], "island_count": Vector2i(2, 3)},
 }
-## Chance that a wall pipe leaks in the room. Water runs to the washroom and the machinery.
-const LEAKS := {
-	&"sanitary": 1.0, &"sanitary_large": 1.0, &"services": 1.0, &"services_large": 1.0,
-	&"canteen": 0.6, &"canteen_large": 0.6, &"storage": 0.4, &"storage_large": 0.4,
-	&"common_hall": 0.7, &"common_hall_large": 0.7, &"service_spine": 0.3,
-}
-const STAIR_OPENING := Vector2(1.06, 2.32)
-## Nothing taller stands between the entrance and the dispatch room, so its light leads the way.
-const SIGHT_HEIGHT := 1.25
-
-
-## Furnish every room but the dispatch room, keeping the way to the stairs door open.
-## Returns the leaking pipes for the building's sound scheduler.
-static func furnish(layout: Dictionary, rooms: Array[PoiRoom], stairs: Dictionary) -> Array[BunkerFacilityProp]:
-	var leaks: Array[BunkerFacilityProp] = []
-	var dispatch := rooms.filter(func(room: PoiRoom) -> bool: return str(room.room_id).begins_with("dispatch"))[0] as PoiRoom
-	for i in rooms.size():
-		var room := rooms[i]
-		if not ROOMS.has(room.room_id): continue
-		var geometry := room_geometry(room)
-		if not stairs.is_empty() and stairs.room == room:
-			geometry.doorways.append(Rules.Doorway.new("stairs", stairs.pose, STAIR_OPENING))
-		if str(room.room_id).begins_with("common_hall"):
-			geometry.obstacles.append(_sight_line(room, dispatch))
-		var id := str(layout.rooms[i].id)
-		Furniture.arrange(room, ROOMS[room.room_id], "megashelter-furniture-v1:%d:%s" % [int(layout.seed), id], geometry)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = ("megashelter-leaks-v1:%d:%s" % [int(layout.seed), id]).sha256_text().substr(0, 15).hex_to_int()
-		if rng.randf() >= LEAKS.get(room.room_id, 0.0): continue
-		var pipe := Mounting.mount(room, geometry, Mounting.PIPE, rng)
-		if pipe != null: leaks.append(pipe)
-	return leaks
-
-
-static func room_geometry(room: PoiRoom) -> Rules.RoomGeometry:
-	var geometry := Rules.room_geometry(room)
-	var side_door := room.get_node_or_null("Walkway/PedestrianExit") as Marker3D
-	if side_door != null: geometry.doorways.append(Rules.Doorway.new("pedestrian", side_door.transform, side_door.get_meta("opening")))
-	return geometry
-
-
-## The quarter of the hall between the entrance, on its south side, and the dispatch room.
-static func _sight_line(hall: PoiRoom, dispatch: PoiRoom) -> AABB:
-	var side := signf((hall.transform.affine_inverse() * dispatch.transform.origin).x)
-	var corner := Vector3(side * hall.footprint.x * 0.5, SIGHT_HEIGHT, hall.footprint.y * 0.5)
-	return AABB(Vector3(0, SIGHT_HEIGHT, 0), Vector3(0, 1.2, 0)).expand(corner)

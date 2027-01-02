@@ -37,15 +37,10 @@ func configure_exterior(plan: Dictionary, include_visuals: bool = true) -> void:
 	if floors != null: floors.free()
 	floors = null
 	var places := StationLayout.of(plan)
-	if places == null:
-		for bounds: AABB in plan.collision_boxes: _add_solid(Transform3D(Basis.IDENTITY, bounds.get_center()), bounds.size)
-		for turned: Dictionary in plan.turned_boxes: _add_solid(turned.transform, turned.size)
-	else:
-		_add_shell(places)
-		_place_steel_door(places)
+	_add_shell(places)
+	_place_steel_door(places)
 	if not include_visuals: return
 	_publish_visuals(plan, _prepare_visuals(plan, _box_arrays()))
-	if places == null: return
 	floors = StationFloors.prepare(plan)
 	add_child(floors)
 
@@ -132,7 +127,7 @@ func build_visuals_gradual(chunk: ChunkGenerator, job: Dictionary = {}) -> void:
 	var build: Dictionary = await chunk._await_worker(job)
 	if chunk.slice_exhausted(): await chunk._pause()
 	await _publish_visuals(exterior_plan, build, chunk)
-	if StationLayout.supports(exterior_plan): await _move_in(chunk)
+	await _move_in(chunk)
 
 ## The rooms are built on a worker and enter the world a few at a time.
 func _move_in(chunk: ChunkGenerator) -> void:
@@ -159,8 +154,7 @@ static func _prepare_visuals(plan: Dictionary, box: Array, bake_meshes := false)
 	var roof_modules: Array[Dictionary] = []
 	var bites: Array[Dictionary] = []
 	bites.assign(plan.ruin.get("bites", []))
-	var places := StationLayout.of(plan)
-	var holes: Array[AABB] = places.cuts() if places != null else ([] as Array[AABB])
+	var holes := StationLayout.of(plan).cuts()
 	# Modules that bites or rooms reach stay apart, for the shader that cuts them.
 	for index in range(3 if bites.is_empty() and holes.is_empty() else 6):
 		surfaces.append(MegashelterKit.Batch.new(box))
@@ -254,7 +248,6 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 		material.set_shader_parameter("drain_sources", drains)
 		materials.append(material)
 	var places := StationLayout.of(plan)
-	if plan.ruin.is_empty() and places == null: return materials
 	for index in surface_colors.size():
 		var material: ShaderMaterial = materials[index].duplicate()
 		material.shader = RUINED_SURFACE
@@ -275,7 +268,7 @@ static func _surface_materials(plan: Dictionary) -> Array[ShaderMaterial]:
 	size.resize(3)
 	stop.resize(3)
 	for material: ShaderMaterial in materials.slice(3):
-		if places != null: StationShellCut.bind(material, places.cuts(), places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).size(), places.round_cuts())
+		StationShellCut.bind(material, places.cuts(), places.rooms.filter(func(room: Dictionary) -> bool: return room.torn).size(), places.round_cuts())
 		material.set_shader_parameter("bite_count", count)
 		material.set_shader_parameter("bite_at", at)
 		material.set_shader_parameter("bite_size", size)

@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real floors of a relay station: layout, routes, supplies, doors, daylight and breaks.
 const Wait := preload("res://tests/support/test_wait.gd")
+const Routes := preload("res://tests/support/station_routes.gd")
 const DoorPassage := preload("res://tests/support/door_passage.gd")
 var front := Vector3.ZERO ## In the front yard, before the pedestrian door.
 
@@ -12,7 +13,7 @@ func check(ok: bool, message: String) -> void:
 	if not ok: failures.append(message)
 
 func run() -> void:
-	_check_other_stations()
+	_check_opening_stations()
 	for family: StringName in MegashelterPlan.FAMILIES: await _check_family(family)
 	for failure in failures: push_error("FAIL: " + failure)
 	if failures.is_empty(): print("PASS: relay floors: layout, routes, supplies, doors, daylight and breaks")
@@ -126,13 +127,20 @@ func _check_steel(station: ModularMegashelter, places: StationLayout, label: Str
 	check(station.floors.find_children("StairDoor", "", true, false).size() == 1, label + "one steel door is built")
 	check(station.get_node("Entrance").position.distance_to(places.steel.origin) < 0.5, label + "the entrance is at the steel door")
 
-## Every family has real floors, but the opening station keeps the instanced ground floor.
-func _check_other_stations() -> void:
+## The station a run opens with holds the parts for the first repair, whatever its silhouette.
+func _check_opening_stations() -> void:
 	for family in MegashelterPlan.FAMILIES.size():
-		var plan := MegashelterPlan.generate(MegashelterPlan.seed_for(5, family))
-		check(StationLayout.supports(plan), "Stations of every silhouette have real floors")
-		plan.instanced = true
-		check(StationLayout.of(plan) == null, "The opening station keeps its instance")
+		for x in 12:
+			var plan := MegashelterPlan.generate(MegashelterPlan.seed_for(5 + x * 3, family))
+			plan.opening = true
+			var floors := StationFloors.prepare(plan)
+			check(floors.repair.size() == OpeningSupplies.POOL + 2, "%s %d has a place for everything the first repair needs" % [MegashelterPlan.FAMILIES[family], plan.seed])
+			check(not floors.dark_rooms().any(func(id: String) -> bool: return id in floors.places.supplies.values()), "It lies in rooms with light")
+			floors.free()
+			plan = MegashelterPlan.generate(plan.seed)
+			floors = StationFloors.prepare(plan)
+			check(floors.repair.is_empty(), "No other station has it")
+			floors.free()
 
 func _check_supplies(chosen: int) -> void:
 	var counts: Array[int] = []
@@ -150,16 +158,11 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	var label := "Station %d%s: " % [chosen, " in ruins" if ruined else ""]
 	var plan := MegashelterPlan.generate(chosen, null, -1, ruined)
 	var places := StationLayout.of(plan)
-	front = Vector3(plan.access_point.x + StationLayout.ENTRY_X, 0.1, plan.depth * 0.5 + 10.0)
 	var station := POIConfig.instantiate_site({"definition_id": "modular_megashelter", "seed": chosen, "exterior_plan": plan}) as ModularMegashelter
 	root.add_child(station)
-	var yard := StaticBody3D.new()
-	var ground := CollisionShape3D.new()
-	ground.shape = BoxShape3D.new()
-	ground.shape.size = Vector3(30, 1, 30)
-	ground.position = Vector3(plan.access_point.x, -0.5, plan.depth * 0.5 + 16.0)
-	yard.add_child(ground)
-	station.add_child(yard)
+	var routes := Routes.new()
+	routes.lay_yard(station)
+	front = routes.front
 	for frame in 3: await physics_frame
 	_check_steel(station, places, label)
 	_check_doors(station, label)
@@ -169,22 +172,8 @@ func _check_station(chosen: int, ruined: bool) -> void:
 	_check_fog(station, places, label)
 	_check_leaves(station, label)
 	_check_shelter(station, places, label)
-	var leaves := station.floors.find_children("Leaf", "CollisionObject3D", true, false)
-	for leaf: CollisionObject3D in leaves: leaf.collision_layer = 0
-	var mesh := NavigationMesh.new()
-	mesh.agent_radius = 0.5
-	mesh.agent_height = 2.0
-	mesh.agent_max_climb = 0.25
-	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	mesh.geometry_collision_mask = 1
-	var source := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(mesh, source, station)
-	NavigationServer3D.bake_from_source_geometry_data(mesh, source)
-	var region := NavigationRegion3D.new()
-	region.navigation_mesh = mesh
-	station.add_child(region)
-	var map := region.get_navigation_map()
-	check(await Wait.until(self, func() -> bool: return NavigationServer3D.map_get_closest_point(map, front).distance_to(front) < 1.0, 20000, true), label + "the navigation is ready")
+	var map := routes.bake()
+	check(await routes.ready(self), label + "the navigation is ready")
 	var goals := {"the steel door": station.get_node("ReturnPoint").position}
 	for room in places.rooms:
 		var middle := Rect2(room.rect).get_center()

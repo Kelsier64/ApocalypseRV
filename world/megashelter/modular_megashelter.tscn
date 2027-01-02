@@ -27,7 +27,7 @@ position = Vector3(0, 0.05, 32)
 
 [node name="Entrance" type="StaticBody3D" parent="."]
 script = ExtResource("2")
-destination_id = &"megashelter"
+destination_id = &"megashelter_stairwell"
 collision_layer = 1
 collision_mask = 0
 

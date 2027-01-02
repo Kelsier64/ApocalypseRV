@@ -430,7 +430,7 @@ SAN 偏低時會出現短暫閉眼、輸入延遲、走偏與視覺異常，數�
 
 **偏離路線的壓力（停用）。** 這套規則原本把玩家留在公路走廊上：離開公路與場址太遠、太久，或往回開太多，周圍就起霧，接著在附近刷出 Slender Speaker。越野改成以自由探索為主後，正式遊戲停用這套規則。天氣起霧時出現在森林的 Speaker 不受影響。這套規則不再恢復，由在線中繼站的[涵蓋範圍](#世界觀)取代：不懲罰離開公路，只讓在線站周圍比較安全。
 
-細節與製作規範見 [POI 共用規範](docs/guides/poi-authoring.md)、[地堡指南](docs/guides/bunker-interior.md)、[巨型避難所室內](docs/guides/megashelter-interiors.md)與[外殼](docs/guides/megashelter-exteriors.md)。
+細節與製作規範見 [POI 共用規範](docs/guides/poi-authoring.md)、[地堡指南](docs/guides/bunker-interior.md)、[中繼站的樓層](docs/systems/poi.md#real-floors)與[外殼](docs/guides/megashelter-exteriors.md)。
 
 <a id="section-8"></a>
 

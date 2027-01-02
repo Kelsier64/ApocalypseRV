@@ -137,11 +137,8 @@ func sites_near(point: Vector3, radius: float) -> Array[Dictionary]:
 
 func grounds(site: SitePlan) -> RelayGrounds:
 	var result := locations.grounds(site, relay_abandoned(site.id), func(p: Vector2) -> bool: return ScatterScenery.bare_soil(self, p))
-	# The first delivery's supplies are laid out by the instanced interior.
-	# Terrain samples come through here, so each plan is asked about only once.
-	if not result.plan.has("instanced"):
-		var region: Variant = RelayDirectory.region_key(site.id)
-		result.plan.instanced = site.id == opening.id or (region != null and profile.relay_instanced(region))
+	# Its ground floor holds what the first repair needs.
+	if not result.plan.has("opening"): result.plan.opening = site.id == opening.id
 	return result
 
 ## The relay whose clearing may hold p, or null.

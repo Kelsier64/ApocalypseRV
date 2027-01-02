@@ -33,6 +33,7 @@ var _terrain: MeshInstance3D
 var road_spawns: Dictionary = {}
 var _sliced := false
 var _goods: Array[Dictionary] = [] ## Supplies of a station that still have to be laid out.
+var _stocked: Array[StationFloors] = []
 var grid: TerrainGrid
 var _road_monsters_spawned := false
 var _navigation_dirty := false
@@ -113,7 +114,7 @@ func generate(data: WorldField, spawner: POISpawner, gradual := false) -> void:
 		if sliced and building != null:
 			var job := _start_worker(get_tree(), ModularMegashelter.visuals_job(site.exterior_plan), "Relay facade")
 			await building.build_visuals_gradual(self, job)
-		if building is ModularMegashelter and building.floors != null: _goods.append_array(building.floors.loot())
+		if building is ModularMegashelter and building.floors != null: _stocked.append(building.floors)
 		if gradual and slice_exhausted(): await _pause()
 	for apron: Dictionary in planned.aprons:
 		var paving := RelayApron.build(apron.grounds, apron.slabs, not apron.abandoned)
@@ -875,14 +876,21 @@ func _spawn_road_monsters() -> void:
 		var yaws: Array = road_spawns.get("monster_yaws", [])
 		if index < yaws.size(): monster.global_rotation.y = float(yaws[index])
 	for placement: Dictionary in road_spawns.get("barrels", []) + road_spawns.get("loot", []): _lay_out(placement, container)
+	for floors in _stocked: _goods.append_array(floors.loot(field))
 	if not _goods.is_empty() and _sliced: get_tree().process_frame.connect(_lay_out_some)
 	else: lay_out_goods()
 
-func _lay_out(placement: Dictionary, container: Node) -> void:
+static func _lay_out(placement: Dictionary, container: Node) -> Item:
 	var item: Item = load(placement.scene).instantiate()
 	item.restore_item_state({"id": placement.id})
 	container.add_child(item)
+	# A battery is filled on entering the tree, and then keeps its own copy of the name.
+	var state := item.capture_item_state()
+	ItemState.set_identity(state, placement.id)
+	item.restore_item_state(state)
+	if placement.get("found", false): item.apply_found_state(placement.id)
 	item.global_transform = placement.transform
+	return item
 
 const GOODS_PER_FRAME := 2
 

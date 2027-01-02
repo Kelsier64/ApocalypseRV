@@ -1,5 +1,6 @@
 extends "res://tests/playgrounds/megashelter_playground.gd"
 ## Actual seeded relay site, production terrain, navigation and streaming.
+const Gallery := preload("support/gallery_capture.gd")
 ## --relay=N picks the Nth nearest Megashelter to the opening (0 = nearest).
 ## --mix=line,front,fence,grass,wreck picks the nearest from there on whose walk carries everything named.
 var site: Dictionary
@@ -82,6 +83,7 @@ func _ready() -> void:
 	clock.weather.set_weather(Vector3(0, 0, WorldWeather.FOG_LIGHT) if road_end and walk_scenario not in WALKS else Vector3.ZERO, true)
 	if walk_scenario in WALKS: _build_walk_controls()
 	if walk_scenario in TOWERS: _build_tower_controls()
+	if Gallery.active(): Gallery.prepare(get_window())
 	camera = Camera3D.new()
 	camera.far = 450
 	camera.fov = 68
@@ -115,6 +117,9 @@ func _ready() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else: _overview()
 	print("SCHEDULED_MEGASHELTER_READY ", site.id, " position=", site.building.origin)
+	if Gallery.active():
+		await _gallery_hall()
+		return
 	if "--capture" in OS.get_cmdline_user_args():
 		await get_tree().create_timer(2).timeout
 		if road_end:
@@ -222,6 +227,15 @@ func _jump(place: String) -> void:
 	if place == "steel": at = building.get_node("ReturnPoint").position + Vector3.UP * 0.3
 	player.global_position = site.building * at
 	player.velocity = Vector3.ZERO
+
+## The shelter hall, from the corner beside the way in.
+func _gallery_hall() -> void:
+	while building.floors == null or building.floors.station == null: await get_tree().process_frame
+	label.hide()
+	var hall: PoiRoom = building.floors.rooms.filter(func(room: PoiRoom) -> bool: return str(room.room_id).begins_with("common_hall"))[0]
+	var half: Vector3 = hall.occupancy().size * 0.5
+	await Gallery.stand(player, hall.to_global(Vector3(half.x - 1.5, 0.2, half.z - 1.5)), hall.to_global(Vector3(-half.x * 0.4, 1.9, -half.z)), 75.0, 90)
+	await Gallery.finish(get_window())
 
 func _spawn_raker() -> void:
 	var raker: Node3D = load("res://enemies/raker.tscn").instantiate()

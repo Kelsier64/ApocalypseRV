@@ -3,7 +3,6 @@ extends RefCounted
 ## test_open_sites.
 const PLAN = preload("res://world/megashelter/megashelter_plan.gd")
 const KIT = preload("res://world/megashelter/megashelter_kit.gd")
-const ROOM = preload("res://world/megashelter/megashelter_room.gd")
 const WAIT = preload("res://tests/support/test_wait.gd")
 const NAV_SURFACE = preload("res://tests/support/nav_surface_probe.gd")
 
@@ -139,7 +138,7 @@ static func _check_doors(plan: Dictionary, label: String, check: Callable) -> vo
 		if bounds.position.x >= closing.position.x - 0.01 and bounds.end.x <= closing.end.x + 0.01 and bounds.end.y <= closing.end.y + 0.02:
 			behind = behind and bounds.end.z <= closing.end.z + 0.001
 	check.call(behind, label + "doors and their fittings stay behind the portal's closing collider")
-	check.call(openings.size() == 1 and openings[0].end.x < RelayGrounds.PATH_RIGHT and signf(openings[0].end.x) == signf(ROOM.PEDESTRIAN_DOOR_X), label + "one pedestrian door stands on the open side, matching the reception inside")
+	check.call(openings.size() == 1 and openings[0].end.x < RelayGrounds.PATH_RIGHT and signf(openings[0].end.x) == signf(StationLayout.ENTRY_X), label + "one pedestrian door stands on the open side, before the way into the hall")
 	# A leaf swung on its hinge gets deeper and narrower than the shut one.
 	var shut := openings.size() == 1 and leaves.any(func(leaf: AABB) -> bool:
 		return leaf.size.z < 0.15 and leaf.size.x > openings[0].size.x * 0.85 and leaf.size.y > openings[0].size.y * 0.9 and leaf.position.z > openings[0].end.z and absf(leaf.get_center().x - openings[0].get_center().x) < 0.05)
@@ -542,16 +541,11 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 		if collision != null: collision.free()
 		return
 	check.call(definition.validate_scene(visual).is_empty() and definition.validate_scene(collision).is_empty(), "Both megashelter build modes satisfy the POI scene contract")
-	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
-	# A station with real floors is hollow: its colliders come from the layout of its rooms.
+	check.call(definition.kind == PoiDefinition.Kind.INSTANCE_ENTRANCE and definition.interior_profile == &"megashelter_stairwell" and definition.placement_modes == PoiDefinition.Placement.OFF_ROAD and definition.enemy_count_range == Vector2i.ZERO and definition.content_version == plan.version, "Megashelter is a versioned peaceful wilderness instance entrance")
+	# A station is hollow: its colliders come from the layout of its rooms.
 	var places := StationLayout.of(plan)
 	var expected: Array = []
-	if places != null:
-		for solid in places.solids: expected.append([solid.pose, solid.size, false, true] if solid.has("size") else [Transform3D.IDENTITY, solid.points, false, true])
-	else:
-		for box: AABB in plan.collision_boxes:
-			expected.append([Transform3D(Basis.IDENTITY, box.get_center()), box.size, false, true])
-		for turned: Dictionary in plan.turned_boxes: expected.append([turned.transform, turned.size, false, true])
+	for solid in places.solids: expected.append([solid.pose, solid.size, false, true] if solid.has("size") else [Transform3D.IDENTITY, solid.points, false, true])
 	check.call(_collision_snapshot(visual) == _collision_snapshot(collision) and _collision_snapshot(visual).size() == expected.size(), "Owner and neighbour consume identical complete collision plans")
 	check.call(_collision_snapshot(visual) == expected, "Megashelter physical boxes exactly match their declared plan")
 	check.call(visual.get_meta("navigation_solid_geometry", false) and collision.get_meta("navigation_solid_geometry", false), "Both megashelter factory modes declare closed solid navigation geometry")
@@ -568,7 +562,7 @@ static func _check_build(plan: Dictionary, check: Callable) -> void:
 	for mesh: MeshInstance3D in visual.get_node("Furnishings").find_children("*", "MeshInstance3D", true, false):
 		bounds_ok = bounds_ok and (plan.site_bounds as AABB).grow(0.02).encloses(_local_pose(visual, mesh) * mesh.get_aabb())
 	for shape: CollisionShape3D in visual.get_node("Collision").get_children():
-		shapes_solid = shapes_solid and (shape.shape is BoxShape3D or places != null and shape.shape is ConvexPolygonShape3D) and not shape.disabled and shape.get_meta("navigation_solid", false)
+		shapes_solid = shapes_solid and (shape.shape is BoxShape3D or shape.shape is ConvexPolygonShape3D) and not shape.disabled and shape.get_meta("navigation_solid", false)
 	check.call(bounds_ok and shapes_solid, "Megashelter rendered extents are enclosed and every static box excludes interior navigation")
 	check.call(visual.get_node("LootSpawns").get_child_count() == 0 and visual.find_children("*", "PoiEntrance", true, false).size() == 1 and visual.get_node_or_null("Entrance") is PoiEntrance and visual.get_node_or_null("ReturnPoint") is Marker3D and collision.get_node_or_null("Entrance") is PoiEntrance and collision.get_node_or_null("ReturnPoint") is Marker3D and visual.find_children("*", "PoiLootPoint", true, false).is_empty() and visual.find_children("*", "CharacterBody3D", true, false).is_empty(), "Megashelter exterior has one transition entrance and return marker without outdoor loot or actors")
 	var before := _collision_snapshot(visual)

@@ -19,11 +19,6 @@ func relay_walk(region: Vector2i) -> float:
 	return HOME_WALK if region == HOME else super(region)
 
 
-## The demo's steps after the repair wait for the player to leave an instance.
-func relay_instanced(region: Vector2i) -> bool:
-	return region == STATION
-
-
 ## The walk to the first station has a live wire, one line of fence and tall grass. The dead one has two lines of
 ## fence, one of them under a felled pole, and its wire wakes with the repair. No tall grass there: the way back is
 ## the chase, not a place to wait. Nothing stands at the two stations whose roads the demo uses.

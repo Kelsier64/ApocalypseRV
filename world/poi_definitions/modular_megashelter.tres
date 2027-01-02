@@ -19,5 +19,5 @@ site_bounds = AABB(-52, -1, -44, 104, 90, 106)
 entrance_path = NodePath("Entrance")
 return_path = NodePath("ReturnPoint")
 access_paths = Array[NodePath]([NodePath("AccessPoints/Front")])
-interior_profile = &"megashelter"
+interior_profile = &"megashelter_stairwell"
 building_tone = ExtResource("building_tone")

@@ -48,43 +48,6 @@ static func _ring(parts: Array[Dictionary], at: Vector3, size: Vector3, material
 	_part(parts, at, size, material, "lathe", basis)
 	parts[-1].profile = profile
 
-static func large_door() -> Array[Dictionary]:
-	var parts: Array[Dictionary] = []
-	# One double-leaf blast-door assembly, with a visible central meeting seam.
-	for x in [-2.03, 2.03]:
-		_part(parts, Vector3(x, 1.65, 0), Vector3(0.2, 3.3, 0.28), 0)
-		_plate(parts, Vector3(x, 1.65, 0.15), Vector2(0.16, 3.16))
-	_part(parts, Vector3(0, 3.25, 0.015), Vector3(4.25, 0.2, 0.3), 0)
-	_part(parts, Vector3(0, 3.16, 0.13), Vector3(3.9, 0.12, 0.14))
-	_part(parts, Vector3(0, 0.025, 0.12), Vector3(4.15, 0.05, 0.42))
-	for side: int in [-1, 1]:
-		var x := side * 0.965
-		_part(parts, Vector3(x, 1.54, 0), Vector3(1.91, 3.04, 0.15))
-		# Recessed gasket, perimeter armor, panels and bolted reinforcement.
-		_part(parts, Vector3(x, 1.54, 0.087), Vector3(1.84, 2.96, 0.025), 4)
-		_part(parts, Vector3(x, 1.54, 0.11), Vector3(1.73, 2.84, 0.045))
-		for y in [0.36, 1.48, 2.61]:
-			_plate(parts, Vector3(x, y, 0.16), Vector2(1.54, 0.69))
-			_part(parts, Vector3(x, y, 0.2), Vector3(1.66, 0.07, 0.08))
-		for edge in [-0.87, 0.87]: _part(parts, Vector3(x+edge, 1.54, 0.16), Vector3(0.07, 2.96, 0.1))
-		for y in [0.48, 1.53, 2.64]:
-			var hx := side * 1.82
-			_plate(parts, Vector3(hx, y, 0.19), Vector2(0.22, 0.3))
-			pipe(parts, Vector3(hx, y-0.17, 0.25), Vector3(hx, y+0.17, 0.25), 0.065)
-		for y in [0.85, 2.1]:
-			pipe(parts, Vector3(side*0.11, y, 0.26), Vector3(side*1.3, y, 0.26), 0.045)
-			_plate(parts, Vector3(side*1.3, y, 0.2), Vector2(0.2, 0.26))
-	_plate(parts, Vector3(0, 1.53, 0.2), Vector2(0.19, 1.1))
-	var wheel := Vector3(-0.4, 1.45, 0.34)
-	_ring(parts, wheel, Vector3(0.43, 0.055, 0.43), 2, [Vector2(0.5,0),Vector2(0.5,1),Vector2(0.38,1),Vector2(0.38,0),Vector2(0.5,0)], Basis(Vector3.RIGHT, PI*0.5))
-	for spoke in 6:
-		var a := TAU * spoke / 6.0
-		pipe(parts, wheel, wheel+Vector3(cos(a), sin(a), 0)*0.19, 0.016)
-	_bolt(parts, wheel + Vector3(0, 0, 0.03), 0.05)
-	for x in [-1.8, -0.6, 0.6, 1.8]:
-		_part(parts, Vector3(x, 3.05, 0.17), Vector3(0.19, 0.16, 0.12))
-	return parts
-
 static func pedestrian_door() -> Array[Dictionary]:
 	var parts: Array[Dictionary] = []
 	for x in [-0.61, 0.61]:

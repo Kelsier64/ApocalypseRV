@@ -9,7 +9,6 @@ const FACADE := 2.0 ## The cassettes' depth in front of a mass.
 const FLOOR_KEEP := 0.24 ## Floors reach this much further into a bite than the walls.
 const COLUMN_KEEP := 0.12
 const FLOOR_THICK := 0.45
-const SHELL := 1.3 ## Wall of an empty drum.
 const BAR := 0.09
 const BURIED := -0.35 ## Tilted rubble reaches no further into the ground than the foundation.
 
@@ -53,8 +52,7 @@ func _init(source: Dictionary) -> void:
 	for volume in _boxes: _storeys(volume)
 	for prism in _prisms: _deck(prism)
 	for drum in _drums:
-		if StationLayout.supports(plan): _drum_floors(drum)
-		else: _hollow(drum)
+		_drum_floors(drum)
 	for heap: Dictionary in plan.ruin.heaps: _heap(heap)
 	for scree: Dictionary in plan.ruin.scree: _scree(scree.at, scree.radius)
 
@@ -108,7 +106,7 @@ func _bar(from: Vector3, way: Vector3, length: float) -> void:
 
 # --- Sections through the walls -------------------------------------------------
 
-## Signed distance to the cast material; a drum is only its wall and its lid.
+## Signed distance to the cast material. A drum is cast through, but for the round rooms cut from it.
 func _solid(p: Vector3) -> float:
 	var nearest := 1000.0
 	for volume in _boxes:
@@ -116,11 +114,7 @@ func _solid(p: Vector3) -> float:
 		nearest = minf(nearest, maxf(out.x, maxf(out.y, out.z)))
 	for drum in _drums:
 		var radial := Vector2(p.x, p.z).distance_to(drum.at)
-		if StationLayout.supports(plan): # Cast through, but for the round rooms cut from it.
-			nearest = minf(nearest, maxf(radial - drum.radius + 0.1, p.y - drum.height))
-			continue
-		nearest = minf(nearest, maxf(absf(radial - drum.radius + SHELL * 0.5 + 0.1) - SHELL * 0.5, p.y - drum.height))
-		nearest = minf(nearest, maxf(radial - drum.radius + 0.1, absf(p.y - drum.height + 0.2) - 0.7))
+		nearest = minf(nearest, maxf(radial - drum.radius + 0.1, p.y - drum.height))
 	for prism in _prisms: nearest = minf(nearest, maxf(_facet(prism, p), maxf(prism.low - p.y, p.y - prism.high)))
 	return nearest
 
@@ -194,7 +188,7 @@ func _storeys(volume: AABB) -> void:
 	var floors := roundi(volume.size.y / FLOOR)
 	for level in range(1, floors):
 		# The rooms of a station stand on these floors, so their tops have to meet.
-		var y := volume.position.y + level * FLOOR + (StationLayout.LIFT + 0.01 - FLOOR_THICK * 0.5 if StationLayout.supports(plan) else 0.0)
+		var y := volume.position.y + level * FLOOR + StationLayout.LIFT + 0.01 - FLOOR_THICK * 0.5
 		_floor(y, float(level), volume, {})
 	for at in _columns(volume): _column(at, volume.position.y, volume.end.y)
 
@@ -322,30 +316,6 @@ func _drum_floors(drum: Dictionary) -> void:
 	var round_plate := {"at": drum.at, "apothem": drum.radius - 0.3, "sides": 24}
 	for level in range(1, roundi(drum.height / FLOOR)):
 		_floor(level * FLOOR + StationLayout.LIFT + 0.01 - FLOOR_THICK * 0.5, float(level), AABB(), round_plate)
-
-## The bare inside of a burst drum, with what is left of its grain.
-func _hollow(drum: Dictionary) -> void:
-	const SIDES := 32
-	const RISE := 1.5
-	var radius: float = drum.radius - SHELL
-	var middle := Vector3(drum.at.x, 0, drum.at.y)
-	_paint(0.42)
-	_within(0.0, 0.0)
-	var courses := ceili(drum.height / RISE)
-	for course in courses:
-		var y0 := course * RISE
-		var y1 := minf(y0 + RISE, drum.height)
-		_tone.r = 0.42 if course % 2 == 0 else 0.35 # Lifts of the slipform.
-		for side in SIDES:
-			var a := Vector3(sin(TAU * side / SIDES), 0, cos(TAU * side / SIDES))
-			var b := Vector3(sin(TAU * (side + 1) / SIDES), 0, cos(TAU * (side + 1) / SIDES))
-			_quad(middle + a * radius + Vector3(0, y0, 0), middle + b * radius + Vector3(0, y0, 0), middle + b * radius + Vector3(0, y1, 0), middle + a * radius + Vector3(0, y1, 0), -a)
-	var level: float = drum.height * rng.randf_range(0.18, 0.3)
-	_paint(0.6)
-	for side in SIDES:
-		var a := Vector3(sin(TAU * side / SIDES), 0, cos(TAU * side / SIDES)) * radius
-		var b := Vector3(sin(TAU * (side + 1) / SIDES), 0, cos(TAU * (side + 1) / SIDES)) * radius
-		for p: Vector3 in [Vector3(0, 3.5, 0), a, b]: _point(middle + p + Vector3(0, level, 0), Vector3.UP)
 
 # --- Debris -----------------------------------------------------------------------
 

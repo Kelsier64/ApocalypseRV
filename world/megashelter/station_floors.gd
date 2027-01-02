@@ -15,7 +15,6 @@ const Placement := preload("res://world/instances/interior_content_placement.gd"
 const DISPATCH := preload("res://world/poi_kit/rooms/megashelter/dispatch_large.tscn")
 const CAMP := "res://world/instances/megashelter_room_furniture.gd"
 const CONTENT := "res://world/instances/catalog/megashelter/content.tres"
-const PROFILE := "res://world/instances/catalog/megashelter.tres"
 const INDOOR_EYES := preload("res://world/instances/interior_dark_adaptation.tres")
 const RUIN_SUPPLIES := 1.5 ## An abandoned station holds more.
 const NEAR := 26.0 ## The rooms are shown this close to the building.
@@ -25,12 +24,13 @@ const DEEP_SEEN := 9.0 ## From further off, no other storey shows through the do
 const LARGE := 220 ## Square metres from which a room takes the large furniture plan.
 
 var layout := {"seed": 0, "rooms": []}
-var profile: InteriorProfile
 var instance_id := ""
 var station: RelayStation
 var rooms: Array[PoiRoom] = [] ## Everything with a use; stairs and passages stay out.
-var entities: Node3D
+var entities: Node3D:
+	get: return WorldEntities.get_container(self)
 var goods: Array[Dictionary] = []
+var repair: Array[Dictionary] = [] ## Of the opening station, what gets the RV going.
 var places: StationLayout
 var _dispatch: PoiRoom
 var _stairs: Array[PoiRoom] = []
@@ -46,7 +46,6 @@ static var _guard := Mutex.new()
 ## Held from the first station on. As constants they would tie this script into a loading cycle.
 static var _camp: GDScript
 static var _content: InteriorContentRules
-static var _profile: InteriorProfile
 var _clock := 0.0
 var _present := false
 var _visits := 0
@@ -68,7 +67,6 @@ func _assemble(plan: Dictionary) -> void:
 	_guard.lock()
 	if _camp == null: _camp = load(CAMP)
 	if _content == null: _content = load(CONTENT)
-	if _profile == null: _profile = load(PROFILE)
 	_guard.unlock()
 	places = StationLayout.of(plan)
 	position.y = StationLayout.LIFT
@@ -299,8 +297,16 @@ func _furnish(room: PoiRoom, data: Dictionary, plan: Dictionary) -> void:
 	set_of.extras = set_of.rows + set_of.extras
 	set_of.extra_count = set_of.extra_count + Vector2i.ONE * set_of.rows.size()
 	set_of.rows = []
+	# What the first repair needs has to have its place.
+	var holds: Array = []
+	if data.id == places.supplies.get("fuel"): holds.append([Furniture.GENERATOR])
+	if data.id == places.supplies.get("kit"): holds.append([Furniture.SHELF])
+	if not holds.is_empty(): set_of.rows = holds
 	var key := "station-furniture-v1:%d:%s" % [plan.seed, data.id]
-	if room is RoundRoom: room.furnish(furnished[room.room_id], key, geometry)
+	if room is RoundRoom:
+		var round_set: Dictionary = furnished[room.room_id].duplicate()
+		round_set.rows = holds + round_set.rows
+		room.furnish(round_set, key, geometry)
 	else: Furniture.arrange(room, set_of, key, geometry)
 	room.set_meta(&"geometry", geometry)
 	if not data.torn: _keep_out_fog(room)
@@ -312,6 +318,9 @@ func _furnish(room: PoiRoom, data: Dictionary, plan: Dictionary) -> void:
 func _stock(plan: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("station-stock:v1:%d" % plan.seed).hash()
+	if not places.supplies.is_empty():
+		var named := func(id: String) -> PoiRoom: return rooms.filter(func(room: PoiRoom) -> bool: return str(room.name) == id)[0]
+		repair = OpeningSupplies.lay(plan.seed, _dispatch, named.call(places.supplies.kit), named.call(places.supplies.fuel))
 	var eligible: Array[PoiRoom] = []
 	var area := 0.0
 	for index in rooms.size():
@@ -355,10 +364,17 @@ func _lay(room: PoiRoom, scene: PackedScene, rng: RandomNumberGenerator, on_floo
 		geometry.obstacles.append(box)
 	if pose != null: goods.append({"scene": scene.resource_path, "transform": room.transform * pose * Transform3D(rest, Vector3.ZERO)})
 
-func loot() -> Array[Dictionary]:
+func loot(field: WorldField) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
+	if is_opening_floor():
+		var rv := DispatchNetwork.find(self).get_parent().get_node("NewRv/Chassis") as Chassis
+		var cans := OpeningSupplies.cans(rv, RelayOpening.drive_length(field))
+		var wanted := repair.size() - OpeningSupplies.POOL + cans
+		if wanted > repair.size(): push_error("The first drive needs %d cans" % cans)
+		for supply in repair.slice(0, wanted):
+			result.append({"scene": supply.scene, "id": "%s:%s" % [instance_id, supply.id], "transform": global_transform * supply.transform})
 	for index in goods.size():
-		result.append({"scene": goods[index].scene, "id": "%s:floor-stock:%d" % [instance_id, index], "transform": global_transform * goods[index].transform})
+		result.append({"scene": goods[index].scene, "id": "%s:floor-stock:%d" % [instance_id, index], "found": true, "transform": global_transform * goods[index].transform})
 	return result
 
 # --- In the world ----------------------------------------------------------------
@@ -370,9 +386,11 @@ static func enclosing(actor: Node3D) -> StationFloors:
 		if WorldEntities.same_world(floors, actor) and floors.contains(actor.global_position): return floors
 	return null
 
-## The ruin's station rules ask only for the opening station, which keeps its instance.
+## The station down the road from where a run starts. A staged scene without an opening has none.
 func is_opening_floor() -> bool:
-	return false
+	if places.supplies.is_empty(): return false
+	var network := DispatchNetwork.find(self)
+	return network != null and network.get_parent().has_node("StartRun")
 
 func contains(point: Vector3) -> bool:
 	var local := to_local(point) + Vector3.UP * 0.4
@@ -406,7 +424,6 @@ func open(chunk: ChunkGenerator = null) -> void:
 	moving_in = false
 	set_process(true)
 	add_to_group(&"station_floors")
-	profile = _profile
 	instance_id = get_parent().get_meta("poi_id", "")
 	_show_near()
 	var network := DispatchNetwork.find(self)
@@ -418,14 +435,18 @@ func open(chunk: ChunkGenerator = null) -> void:
 		return
 	await _connect_station(network, chunk)
 
+## Rooms whose circuits failed. No flashlight is needed for the first repair.
+func dark_rooms() -> Array[String]:
+	return MegashelterInteriorLighting.dark_room_ids(layout).filter(func(id: String) -> bool: return id not in places.supplies.values())
+
 func _connect_station(network: DispatchNetwork, chunk: ChunkGenerator = null) -> void:
 	var powered := network == null or network.online(instance_id)
-	var dark := MegashelterInteriorLighting.dark_room_ids(layout, profile)
+	var dark := dark_rooms()
 	for room in rooms:
 		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
 		MegashelterInteriorLighting.apply(room, null, room != _dispatch and (not powered or str(room.name) in dark))
 		_clear_lamps(room) # A failing tube keeps a copy of its glass.
-		BunkerLighting.add_faults(room, layout.seed, str(room.name))
+		if str(room.name) not in places.supplies.values(): BunkerLighting.add_faults(room, layout.seed, str(room.name))
 	for storey in _stairs:
 		if chunk != null and chunk.slice_exhausted(): await chunk._pause()
 		MegashelterInteriorLighting.apply(storey, null, not powered)
@@ -561,6 +582,5 @@ func _physics_process(_delta: float) -> void:
 		_encounter.queue_free()
 		_encounter = null
 	if not present and _present:
-		entities = WorldEntities.get_container(self)
 		station.leave_goods()
 	_present = present

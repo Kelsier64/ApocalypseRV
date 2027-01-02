@@ -15,11 +15,9 @@ const BUNKER_FACILITY_PLACEMENT = preload("res://world/instances/bunker_facility
 const BUNKER_FINISH = preload("res://world/instances/bunker_room_finish.gd")
 const BUNKER_STAIRS = preload("res://world/instances/bunker_stair_variation.gd")
 const BUNKER_FURNITURE = preload("res://world/instances/bunker_room_furniture.gd")
-const MEGASHELTER_FURNITURE = preload("res://world/instances/megashelter_room_furniture.gd")
 const ContentPlacement = preload("res://world/instances/interior_content_placement.gd")
 var profile_id: StringName = &"bunker"
 var profile: InteriorProfile = PROFILE
-var exterior_area := 1000.0
 var layout: Dictionary
 var rooms: Array[PoiRoom] = []
 var entities: Node3D
@@ -33,7 +31,6 @@ var floods: Array[BunkerFlood] = []
 var leaks: Array[BunkerDrip] = []
 var facility: BunkerFacility
 var network: DispatchNetwork ## Set before build; null outside a world.
-var station: RelayStation
 var noise: IndoorNoise
 var generators: Array[BunkerGenerator] = [] # Indexed by floor, starting at the entrance.
 var alarms: Array[BunkerAlarm] = [] # Only floors with sensors.
@@ -63,8 +60,6 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	if saved.has("layout"):
 		if saved.layout.profile != str(profile_id): return false
 		layout = saved.layout.duplicate(true)
-	elif profile_id == &"megashelter":
-		layout = MegashelterInteriorLayout.generate(seed_value, exterior_area, profile, is_opening_floor())
 	else:
 		layout = InteriorLayout.generate(seed_value, room_count, profile, target_floors)
 	if layout.is_empty() or not InteriorLayout.validate(layout, profile).is_empty(): return false
@@ -92,11 +87,9 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	add_child(adaptation)
 	navigation = NavigationRegion3D.new()
 	# Static Item supports save paths relative to this root.
-	navigation.name = "MegashelterGeometry" if profile_id == &"megashelter" else "BunkerGeometry"
+	navigation.name = "BunkerGeometry"
 	add_child(navigation)
-	var dark_rooms: Array[String] = MegashelterInteriorLighting.dark_room_ids(layout, profile) if profile_id == &"megashelter" else BunkerLighting.dark_room_ids(layout, profile)
-	if profile_id == &"megashelter" and not _powered():
-		dark_rooms.assign(layout.rooms.map(func(data: Dictionary) -> String: return data.id))
+	var dark_rooms := BunkerLighting.dark_room_ids(layout, profile)
 	var facility_sources: Array[BunkerFacilityProp] = []
 	for i in layout.rooms.size():
 		var data: Dictionary = layout.rooms[i]
@@ -106,22 +99,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		room.transform = data.transform
 		navigation.add_child(room)
 		rooms.append(room)
-		if definition.selection_group == &"dispatch":
-			MegashelterInteriorLighting.apply(room, definition, false)
-			station = RelayStation.new()
-			station.name = "RelayStation"
-			station.setup(self, DispatchRoom.furnish(room, DispatchRoom.mirrored(int(layout.seed))), network)
-			add_child(station)
-		elif profile_id == &"megashelter":
-			var supply_room := is_opening_floor() and (str(room.room_id).begins_with("storage") or str(room.room_id).begins_with("services"))
-			MegashelterInteriorLighting.apply(room, definition, not supply_room and str(data.id) in dark_rooms)
-			if supply_room:
-				# Reach the wall shelves and the generator aisle even in a wide module.
-				for light: OmniLight3D in room.find_children("*", "OmniLight3D", true, false):
-					light.omni_range = room.footprint.length() * 0.8
-					light.omni_attenuation = 1.15
-			else: BunkerLighting.add_faults(room, int(layout.seed), str(data.id))
-		else: BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
+		BunkerLighting.apply(room, definition, str(data.id) in dark_rooms)
 		if profile_id == &"bunker":
 			BUNKER_STAIRS.apply(room, int(layout.seed), str(data.id))
 			BUNKER_FINISH.apply(room, int(layout.seed), str(data.id))
@@ -130,7 +108,6 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		for socket in room.get_node("DoorSockets").get_children():
 			if not InteriorLayout.used(layout, i, str(socket.socket_id)) and not InteriorLayout.collapsed(layout, i, str(socket.socket_id)):
 				_seal(room, socket)
-		if profile_id == &"megashelter": room.call("finish_sealed_sockets", data.connections)
 		if profile_id == &"bunker":
 			# Sealed doorways are plain wall by now, so furniture can stand against them.
 			BUNKER_FURNITURE.furnish(room, int(layout.seed), str(data.id))
@@ -138,11 +115,6 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 		if i % 4 == 3:
 			await get_tree().process_frame
 			if cancelled or Time.get_ticks_msec() - started > build_timeout_ms: return false
-	if station != null: station.wire()
-	if profile_id == &"megashelter":
-		# The stairs door is hung after the bake. Its first choice keeps clear floor until then.
-		var stairs := _stair_candidates()
-		facility_sources = MEGASHELTER_FURNITURE.furnish(layout, rooms, stairs[0] if not stairs.is_empty() else {})
 	if profile_id == &"bunker":
 		for level in mini(2, InteriorLayout.floor_count(layout)):
 			var floor_rooms := rooms.filter(func(room: PoiRoom) -> bool: return floor_at(room.global_position) == level)
@@ -179,7 +151,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	if profile_id == &"bunker":
 		_place_alarms()
 		_place_rain()
-	if profile_id in [&"bunker", &"megashelter"]:
+	if profile_id == &"bunker":
 		facility = BunkerFacility.new()
 		facility.name = "Facility"
 		facility.sources = facility_sources
@@ -222,15 +194,7 @@ func build(seed_value: int, saved: Dictionary = {}) -> bool:
 	print("INTERIOR_READY profile=%s seed=%d rooms=%d/%d floors=%d/%d build_ms=%d nav_ms=%d" % [profile_id, seed_value, rooms.size(), layout.target_rooms, InteriorLayout.floor_count(layout), layout.target_floors, build_msec, navigation_msec])
 	return true
 
-func is_opening_floor() -> bool:
-	if profile_id != &"megashelter" or network == null: return false
-	var opening := network.get_parent().get_node_or_null("Opening") as OpeningRun
-	return opening != null and instance_id == opening.field.opening.id
-
 func monster_spawn_chance(base: float) -> float:
-	if network != null and StartRun.quiet(network.get_parent()):
-		var field := network.field()
-		if field != null and instance_id == field.opening.id: return 0.0
 	return Difficulty.monster_chance(base)
 
 func overprint_starts_awake() -> bool:
@@ -342,8 +306,6 @@ func _seal(room: PoiRoom, socket: PoiDoorSocket) -> void:
 	for path in socket.frame_nodes:
 		var frame := socket.get_node_or_null(path)
 		if frame != null: frame.queue_free()
-	# Shelter finishes are batched in room coordinates with the adjacent walls.
-	if profile_id == &"megashelter": return
 	var visual := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
 	mesh.size = box.size
@@ -371,24 +333,17 @@ func _add_exit() -> void:
 	exit_door.name = "Exit"
 	exit_door.transform = marker.global_transform
 	add_child(exit_door)
-	var markers: Array[Marker3D] = [marker]
-	var pedestrian := rooms[0].get_node_or_null("Walkway/PedestrianExit") as Marker3D
-	if pedestrian != null: markers.append(pedestrian)
-	for target in markers:
-		var opening: Vector2 = target.get_meta("opening", Vector2(2.35, 2.8))
-		var shape := CollisionShape3D.new()
-		shape.name = str(target.name) + "Interaction"
-		var box := BoxShape3D.new()
-		box.size = Vector3(opening.x, opening.y, 0.1)
-		shape.shape = box
-		exit_door.add_child(shape)
-		shape.global_transform = target.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, opening.y*0.5, 0))
+	var opening: Vector2 = marker.get_meta("opening", Vector2(2.35, 2.8))
+	var shape := CollisionShape3D.new()
+	shape.name = "ExitInteraction"
+	var box := BoxShape3D.new()
+	box.size = Vector3(opening.x, opening.y, 0.1)
+	shape.shape = box
+	exit_door.add_child(shape)
+	shape.global_transform = marker.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, opening.y*0.5, 0))
 
 func _add_links(first_visit: bool) -> bool:
 	match profile_id:
-		&"megashelter":
-			# Like the bunker branch, a floor with no valid door position stays enterable.
-			_add_stair_access()
 		&"megashelter_stairwell", &"bunker_stairwell":
 			if not layout.has("stair_destination"):
 				layout.stair_destination = str(InteriorProfiles.roll_stair_destination(int(layout.seed)))
@@ -411,44 +366,6 @@ func _add_marked_link(destination: StringName, door_path: NodePath, landing_path
 	var marker := rooms[0].get_node(door_path) as Marker3D
 	_add_link(destination, marker.global_transform, marker.get_meta("opening"))
 	link_return_transforms[destination] = rooms[0].get_node(landing_path).global_transform
-
-## Closed sockets that could take the stairs door, in seeded order.
-func _stair_candidates() -> Array[Dictionary]:
-	var candidates: Array[Dictionary] = []
-	for i in range(1, rooms.size()):
-		for socket: PoiDoorSocket in rooms[i].get_node("DoorSockets").get_children():
-			if InteriorLayout.used(layout, i, str(socket.socket_id)): continue
-			var pose := rooms[i].socket_transform(socket) * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.28))
-			candidates.append({"room": rooms[i], "pose": pose})
-	var rng := RandomNumberGenerator.new()
-	rng.seed = ("megashelter-stair-access:v1:%d" % int(layout.seed)).sha256_text().substr(0, 15).hex_to_int()
-	var order: Array[Dictionary] = []
-	while not candidates.is_empty(): order.append(candidates.pop_at(rng.randi_range(0, candidates.size() - 1)))
-	return order
-
-func _add_stair_access() -> bool:
-	var clearance := PhysicsShapeQueryParameters3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.4, 2.1, 1.5)
-	clearance.shape = box
-	clearance.collision_mask = 1
-	var map := navigation.get_navigation_map()
-	var space := get_world_3d().direct_space_state
-	for candidate in _stair_candidates():
-		var room: PoiRoom = candidate.room
-		var pose: Transform3D = room.global_transform * candidate.pose
-		clearance.transform = pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.1, 1.05))
-		if not space.intersect_shape(clearance, 1).is_empty(): continue
-		var landing := pose * Vector3(0, 0, 1.5)
-		var nearest := NavigationServer3D.map_get_closest_point(map, landing)
-		if absf(nearest.y - landing.y) > 0.65 or Vector2(nearest.x - landing.x, nearest.z - landing.z).length() > 0.3: continue
-		var path := NavigationServer3D.map_get_path(map, navigation_anchor(0), nearest, true)
-		if path.size() < 2 or path[-1].distance_to(nearest) > 0.5: continue
-		room.call("add_stair_access", candidate.pose)
-		_add_link(&"megashelter_stairwell", pose * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.3)), Vector2(1.06, 2.32))
-		link_return_transforms[&"megashelter_stairwell"] = pose * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.08, 1.5))
-		return true
-	return false
 
 func _add_link(destination: StringName, pose: Transform3D, opening: Vector2) -> void:
 	var door := PoiEntrance.new()
