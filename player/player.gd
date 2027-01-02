@@ -54,6 +54,8 @@ var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
+## Set a RemoteControls before the body enters the tree to make it a teammate's.
+var controls := PlayerControls.new()
 ## Set by the title or dispatch demo for this run. Direct scenes keep inventory.
 var drop_backpack_on_death := false
 var survival := PlayerSurvival.new()
@@ -396,8 +398,8 @@ func _ready():
 	add_child(footsteps)
 	# Frozen RV panels need explicit support motion; avoid applying it twice.
 	platform_floor_layers = 0
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	camera.current = true
+	controls.capture_mouse()
+	controls.take_view(camera)
 	_update_inventory_display()
 	_equip_active_slot()
 	if climb_upward_probe:
@@ -461,20 +463,20 @@ func _capture_settings_release_latch() -> void:
 	_settings_release_buttons.clear()
 	_settings_release_actions.clear()
 	for key: int in SETTINGS_GAMEPLAY_KEYS:
-		if Input.is_physical_key_pressed(key): _settings_release_keys.append(key)
+		if controls.key_down(key): _settings_release_keys.append(key)
 	for button: int in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
-		if Input.is_mouse_button_pressed(button): _settings_release_buttons.append(button)
+		if controls.button_down(button): _settings_release_buttons.append(button)
 	for action: StringName in SETTINGS_GAMEPLAY_ACTIONS:
-		if Input.is_action_pressed(action): _settings_release_actions.append(action)
+		if controls.pressed(action): _settings_release_actions.append(action)
 
 func is_gameplay_input_blocked() -> bool:
 	if settings_open or drowning.active or recovery.waking_in_printed_body or (in_ui_mode and seated_in != null): return true
 	for index in range(_settings_release_keys.size() - 1, -1, -1):
-		if not Input.is_physical_key_pressed(_settings_release_keys[index]): _settings_release_keys.remove_at(index)
+		if not controls.key_down(_settings_release_keys[index]): _settings_release_keys.remove_at(index)
 	for index in range(_settings_release_buttons.size() - 1, -1, -1):
-		if not Input.is_mouse_button_pressed(_settings_release_buttons[index]): _settings_release_buttons.remove_at(index)
+		if not controls.button_down(_settings_release_buttons[index]): _settings_release_buttons.remove_at(index)
 	for index in range(_settings_release_actions.size() - 1, -1, -1):
-		if not Input.is_action_pressed(_settings_release_actions[index]): _settings_release_actions.remove_at(index)
+		if not controls.pressed(_settings_release_actions[index]): _settings_release_actions.remove_at(index)
 	return not _settings_release_keys.is_empty() or not _settings_release_buttons.is_empty() or not _settings_release_actions.is_empty()
 
 func is_placing_equipment() -> bool:
@@ -538,7 +540,7 @@ func enter_ui_mode(freeze_movement := false) -> bool:
 	consumables.cancel()
 	if is_cheat_flying(): velocity = Vector3.ZERO
 	weapon.cancel_actions()
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	controls.free_mouse()
 	_advance_flashlight(0.0)
 	return true
 
@@ -557,7 +559,7 @@ func exit_ui_mode(keep_held_input := false) -> void:
 		_capture_settings_release_latch()
 	in_ui_mode = false
 	_ui_freezes_movement = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	controls.capture_mouse()
 	_advance_flashlight(0.0)
 	_update_inventory_display()
 
@@ -590,7 +592,7 @@ func complete_world_transition(at: Transform3D) -> void:
 	_clear_rv_departure()
 	climb_carrier_velocity = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
-	camera.current = true
+	controls.take_view(camera)
 	reset_physics_interpolation()
 	# Held articulated bodies belong to the destination World3D and grip frame.
 	if is_instance_valid(held_item_node) and held_item_node.has_method("set_held"):
@@ -676,7 +678,7 @@ func exit_seat_mode(exit_position: Vector3, leaves_rv: bool = false) -> void:
 	visible = true
 	global_position = exit_position
 	global_rotation = Vector3(0, global_rotation.y, 0)
-	camera.current = true
+	controls.take_view(camera)
 
 func drop_item():
 	consumables.cancel()
@@ -770,13 +772,42 @@ func _advance_disposable_lights(delta: float) -> void:
 	if held != null and active.get("state", {}).get("id") == held.persistent_id:
 		held.show_record(active.state)
 
+func _enter_tree() -> void:
+	if not controls.is_local() and not get_tree().node_added.is_connected(_hide_remote_screen):
+		get_tree().node_added.connect(_hide_remote_screen)
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_hide_remote_screen): get_tree().node_added.disconnect(_hide_remote_screen)
+
+## A teammate has no screen here. Their HUD keeps its state, but it is never seen or clicked.
+func _hide_remote_screen(node: Node) -> void:
+	if not (node is CanvasLayer or node is Control) or not is_ancestor_of(node): return
+	if node is CanvasLayer:
+		HUDVisibility.silence.call_deferred(node)
+		return
+	node.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	node.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+
+## A teammate's key press, through the handlers a local one reaches. Look and menus stay on their machine.
+func feed_input(event: InputEvent) -> void:
+	recovery.take_input(event)
+	if grab_control.take_input(event): return
+	consumables.handle_input(self, event)
+	if is_instance_valid(seated_in): seated_in.take_input(event)
+	else: take_input(event)
+	interaction.take_input(event)
+
 func _input(event: InputEvent) -> void:
+	if not controls.is_local(): return
 	consumables.handle_input(self, event)
 	if event is InputEventKey and event.keycode == KEY_F12 and event.pressed and not event.echo:
 		HUDVisibility.toggle(get_tree())
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event):
+	if controls.is_local(): take_input(event)
+
+func take_input(event: InputEvent) -> void:
 	if sleep.active():
 		sleep.handle_input(self, event)
 		return
@@ -801,7 +832,7 @@ func _unhandled_input(event):
 			get_viewport().set_input_as_handled()
 			return
 	
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and controls.mouse_captured():
 		# Rotate horizontal (body) normally
 		var sensitivity := look_sensitivity()
 		var y_direction := -1.0 if bool(game_settings.get_setting(&"invert_y")) else 1.0
@@ -889,11 +920,11 @@ func _cheat_flight_exit_clear() -> bool:
 func _process_cheat_flight(delta: float) -> void:
 	var direction := Vector3.ZERO
 	if not is_gameplay_input_blocked():
-		var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var input_dir := controls.direction()
 		direction = camera.global_basis * Vector3(input_dir.x, 0, input_dir.y)
-		if Input.is_action_pressed("jump"): direction += Vector3.UP
-		if Input.is_action_pressed("crouch"): direction += Vector3.DOWN
-	var speed := CHEAT_FLY_FAST_SPEED if Input.is_action_pressed("sprint") else CHEAT_FLY_SPEED
+		if controls.pressed("jump"): direction += Vector3.UP
+		if controls.pressed("crouch"): direction += Vector3.DOWN
+	var speed := CHEAT_FLY_FAST_SPEED if controls.pressed("sprint") else CHEAT_FLY_SPEED
 	velocity = direction.limit_length() * speed
 	global_position += velocity * delta
 
@@ -935,7 +966,7 @@ func _find_rv_ancestor(node: Node) -> Node3D:
 
 func _can_sprint(moving: bool) -> bool:
 	return moving and not is_gameplay_input_blocked() and not is_crawling() and not is_crouching() and not is_grabbed() and get_player_mode() == PlayerMode.NORMAL \
-		and survival.hunger > 20.0 and not stamina_exhausted and current_stamina > 0.0 and not _sprint_release_required and Input.is_action_pressed("sprint")
+		and survival.hunger > 20.0 and not stamina_exhausted and current_stamina > 0.0 and not _sprint_release_required and controls.pressed("sprint")
 
 func _spend_stamina(amount: float) -> bool:
 	if current_stamina < amount:
@@ -987,18 +1018,18 @@ func _process_normal_movement(delta: float) -> void:
 	if not is_on_floor() or _departure_profile != null:
 		velocity.y -= gravity * delta
 
-	if input_allowed and not is_crawling() and not is_crouching() and not grab_control.jump_release_required and Input.is_action_just_pressed("jump") and is_on_floor() and _spend_stamina(JUMP_STAMINA_COST):
+	if input_allowed and not is_crawling() and not is_crouching() and not grab_control.jump_release_required and controls.just_pressed("jump") and is_on_floor() and _spend_stamina(JUMP_STAMINA_COST):
 		footsteps.step()
 		velocity.y = JUMP_VELOCITY
 
 	var input_dir := Vector2.ZERO
-	if input_allowed and Input.is_action_pressed("move_left"):
+	if input_allowed and controls.pressed("move_left"):
 		input_dir.x -= 1
-	if input_allowed and Input.is_action_pressed("move_right"):
+	if input_allowed and controls.pressed("move_right"):
 		input_dir.x += 1
-	if input_allowed and Input.is_action_pressed("move_forward"):
+	if input_allowed and controls.pressed("move_forward"):
 		input_dir.y -= 1
-	if input_allowed and Input.is_action_pressed("move_back"):
+	if input_allowed and controls.pressed("move_back"):
 		input_dir.y += 1
 
 	if input_dir.length_squared() > 0.0:
@@ -1131,8 +1162,8 @@ func _ladder_body_position(feet: Vector3) -> Vector3:
 	return feet + global_position - _climb_feet()
 
 func _try_start_climb() -> void:
-	var ascending := Input.is_action_pressed("move_forward")
-	var descending := Input.is_action_pressed("move_back")
+	var ascending := controls.pressed("move_forward")
+	var descending := controls.pressed("move_back")
 	if ascending == descending: return
 	if is_gameplay_input_blocked() or get_player_mode() != PlayerMode.NORMAL: return
 	if locomotion_state != LocomotionState.NORMAL or is_crawling() or is_crouching() or not can_use_hands(2): return
@@ -1282,7 +1313,7 @@ func _process_climbing(delta: float) -> void:
 	_validate_active_ladder()
 	if locomotion_state != LocomotionState.CLIMBING: return
 	var input_allowed := not is_gameplay_input_blocked() and not is_grabbed()
-	if input_allowed and Input.is_action_just_pressed("jump"):
+	if input_allowed and controls.just_pressed("jump"):
 		var carrier := active_climb_rv as Chassis
 		_abort_climb("manual detach")
 		_begin_rv_departure(carrier, released_carrier_velocity)
@@ -1291,8 +1322,8 @@ func _process_climbing(delta: float) -> void:
 		_abort_climb("rv angular speed too high")
 		return
 	var direction := 0.0
-	if input_allowed and Input.is_action_pressed("move_forward"): direction += 1.0
-	if input_allowed and Input.is_action_pressed("move_back"): direction -= 1.0
+	if input_allowed and controls.pressed("move_forward"): direction += 1.0
+	if input_allowed and controls.pressed("move_back"): direction -= 1.0
 	if ladder_transition == LadderTransition.TOP:
 		_process_ladder_top(delta, input_allowed)
 		return
@@ -1351,7 +1382,7 @@ func _try_ladder_landing(at_top: bool) -> bool:
 func _process_ladder_top(delta: float, input_allowed: bool) -> void:
 	velocity = Vector3.ZERO
 	if not input_allowed: return
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := controls.direction()
 	if not ladder_top_input_ready:
 		# Held ascent input must not become a walk-off command at the last rung.
 		if input.is_zero_approx(): ladder_top_input_ready = true
@@ -1454,6 +1485,7 @@ func _cancel_drive_direction() -> void:
 	if rv: rv.cancel_drive_direction()
 
 func _advance_san_effects(delta: float) -> void:
+	if not controls.is_local(): return # Hallucinations run where they are seen.
 	var control := PlayerSanEffects.InputMode.NONE
 	if PlayerSurvival.simulation_active(self) and not is_gameplay_input_blocked():
 		var mode := get_player_mode()
@@ -1478,7 +1510,7 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 
 func _physics_process(delta):
 	sprinting = false
-	if not Input.is_action_pressed("sprint"): _sprint_release_required = false
+	if not controls.pressed("sprint"): _sprint_release_required = false
 	var survival_delta := sleep.advance(self, delta)
 	sitting.advance(self, delta)
 	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
@@ -1755,7 +1787,7 @@ func _begin_death_physics() -> void:
 	_sync_body_collision_to_locomotion()
 	visible = true
 	grab_control.clear_execution_observer()
-	if not recovery.watched: camera.make_current()
+	if not recovery.watched: controls.take_view(camera)
 	ragdoll_control.start(death_velocity)
 	if recovery.phase == recovery.Phase.IDLE: recovery.begin()
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
@@ -1803,8 +1835,8 @@ func _finish_respawn(printed_crouching: bool) -> void:
 	_apply_body_collision()
 	_sync_body_collision_to_locomotion()
 	set_process_unhandled_input(true)
-	camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	controls.take_view(camera)
+	controls.capture_mouse()
 	_equip_active_slot()
 	reset_physics_interpolation()
 	current_player_health = max_player_health
@@ -1988,7 +2020,7 @@ func _update_crouch() -> void:
 	# Ownership/input locks preserve the current contact volume and pose.
 	if is_gameplay_input_blocked() or is_grabbed() or get_player_mode() != PlayerMode.NORMAL: return
 	if locomotion_state != LocomotionState.NORMAL or is_crawling(): return
-	if Input.is_action_pressed("crouch"):
+	if controls.pressed("crouch"):
 		if not crouching and is_on_floor():
 			crouching = true
 			grab_control.clear_view_recovery()

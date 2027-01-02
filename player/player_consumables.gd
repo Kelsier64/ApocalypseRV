@@ -40,7 +40,7 @@ func _definition_for(scene_path: String) -> ItemDefinition:
 	return FoodCatalog.definition_for(scene_path)
 
 func _can_use(actor: CharacterBody3D, definition: ItemDefinition) -> bool:
-	if not PlayerSurvival.simulation_active(actor) or actor.is_gameplay_input_blocked() or actor.get_player_mode() != actor.PlayerMode.NORMAL or actor.locomotion_state != actor.LocomotionState.NORMAL or not actor.can_use_hands() or Input.is_action_pressed("sprint") or Input.is_action_just_pressed("jump"):
+	if not PlayerSurvival.simulation_active(actor) or actor.is_gameplay_input_blocked() or actor.get_player_mode() != actor.PlayerMode.NORMAL or actor.locomotion_state != actor.LocomotionState.NORMAL or not actor.can_use_hands() or PlayerControls.of(actor).pressed("sprint") or PlayerControls.of(actor).just_pressed("jump"):
 		return false
 	if definition is MedicalDefinition:
 		return actor.current_player_health < actor.max_player_health

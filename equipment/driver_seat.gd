@@ -64,7 +64,7 @@ func interact_hold(player: Node3D) -> void:
 	current_driver = player
 	_last_driver_velocity = rv.linear_velocity
 	_reset_camera_motion()
-	seat_camera.current = true
+	PlayerControls.of(player).take_view(seat_camera)
 	get_node("/root/Sfx").play(preload("res://assets/audio/events/actions/sit.tres"), self)
 
 	if rv.has_method("set_driving_state"):
@@ -80,6 +80,9 @@ func _survey_tablet() -> SurveyTablet:
 	return null
 
 func _unhandled_input(event: InputEvent) -> void:
+	if PlayerControls.of(current_driver).is_local(): take_input(event)
+
+func take_input(event: InputEvent) -> void:
 	if not current_driver or current_driver.is_grabbed() or not current_driver.can_drive() or current_driver.is_gameplay_input_blocked():
 		return
 	if event.is_action_pressed("use_held_item"):
@@ -92,7 +95,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and current_driver.controls.mouse_captured():
 		var sensitivity := MOUSE_SENSITIVITY * float(game_settings.get_setting(&"sensitivity"))
 		var y_direction := -1.0 if bool(game_settings.get_setting(&"invert_y")) else 1.0
 		seat_camera.rotation.y -= event.relative.x * sensitivity
@@ -257,7 +260,7 @@ func _physics_process(delta: float) -> void:
 		if not rv or not current_driver.can_drive():
 			exit_seat(true)
 			return
-		if rv.gear > 0 and rv.linear_velocity.length() > 1.0 and Input.is_action_pressed("move_forward"):
+		if rv.gear > 0 and rv.linear_velocity.length() > 1.0 and PlayerControls.of(current_driver).pressed("move_forward"):
 			_has_driven = true
 		var motion := rv.global_basis.inverse() * (_last_driver_velocity - rv.linear_velocity)
 		var offset := Vector3.ZERO

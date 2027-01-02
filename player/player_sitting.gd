@@ -59,7 +59,7 @@ func request_stand() -> void:
 
 func handle_input(player: Node3D, event: InputEvent) -> void:
 	if player.is_gameplay_input_blocked(): return
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and player.controls.mouse_captured():
 		var turn: float = player.look_sensitivity()
 		var tilt := -turn if bool(player.game_settings.get_setting(&"invert_y")) else turn
 		var view: Camera3D = player.camera

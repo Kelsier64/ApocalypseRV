@@ -624,12 +624,13 @@ func _physics_process(delta: float) -> void:
 		braking_input = control_override.get("brake", 0.0)
 		turn = control_override.get("steering", 0.0)
 	elif is_player_driving:
-		var forward := Input.get_action_strength("move_forward")
-		var backward := Input.get_action_strength("move_back")
+		var keys := PlayerControls.of(_player_driver)
+		var forward := keys.strength("move_forward")
+		var backward := keys.strength("move_back")
 		_step_direction_shift(forward, backward)
 		throttle = backward if gear < 0 else forward
 		braking_input = forward if gear < 0 else backward
-		turn = Input.get_action_strength("move_left") - Input.get_action_strength("move_right")
+		turn = keys.strength("move_left") - keys.strength("move_right")
 		if is_instance_valid(_player_driver) and _player_driver.has_method("hallucinated_driving_input"):
 			var applied: Vector2 = _player_driver.hallucinated_driving_input(turn, throttle if braking_input == 0.0 else 0.0, braking_input > 0.0)
 			turn = applied.x

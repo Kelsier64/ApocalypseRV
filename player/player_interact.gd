@@ -92,7 +92,7 @@ func _ready() -> void:
 	add_child(_control_hints)
 
 func _input(event: InputEvent) -> void:
-	if not event.is_action_pressed("toggle_control_hints") or player.is_gameplay_input_blocked(): return
+	if not player.controls.is_local() or not event.is_action_pressed("toggle_control_hints") or player.is_gameplay_input_blocked(): return
 	if player.get_player_mode() in [player.PlayerMode.UI, player.PlayerMode.DEAD, player.PlayerMode.RESTING]: return
 	set_control_hints_enabled(not _control_hints_enabled)
 	get_viewport().set_input_as_handled()
@@ -238,9 +238,9 @@ func _label(parent: Node, font_size: int) -> Label:
 	return label
 
 func _physics_process(delta: float) -> void:
-	var e_pressed := Input.is_action_pressed("interact")
-	var f_pressed := Input.is_action_pressed("place_equipment")
-	var repair_pressed := Input.is_action_pressed("repair")
+	var e_pressed: bool = player.controls.pressed("interact")
+	var f_pressed: bool = player.controls.pressed("place_equipment")
+	var repair_pressed: bool = player.controls.pressed("repair")
 	if not repair_pressed: _repair_release_required = false
 	var blocked: bool = player.is_gameplay_input_blocked()
 	_recovery_message_time = maxf(0.0, _recovery_message_time - delta)
@@ -286,6 +286,9 @@ func _physics_process(delta: float) -> void:
 	_update_control_hints(obj)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if player.controls.is_local(): take_input(event)
+
+func take_input(event: InputEvent) -> void:
 	if player.is_gameplay_input_blocked():
 		cancel_input_gestures()
 		return
@@ -310,7 +313,7 @@ func cancel_input_gestures() -> void:
 	repair.step(player, null, false, 0.0)
 	# A repair press made during any input block must be released too, including
 	# one begun after closing settings while another held key keeps the latch.
-	_repair_release_required = Input.is_action_pressed("repair")
+	_repair_release_required = player.controls.pressed("repair")
 	_input_edges.clear()
 	_e_target = null
 	_f_target = null
@@ -318,8 +321,8 @@ func cancel_input_gestures() -> void:
 	_f_time = 0.0
 	_e_done = true
 	_f_done = true
-	_e_was_pressed = Input.is_action_pressed("interact")
-	_f_was_pressed = Input.is_action_pressed("place_equipment")
+	_e_was_pressed = player.controls.pressed("interact")
+	_f_was_pressed = player.controls.pressed("place_equipment")
 
 func _step_buttons(obj: Node, e_pressed: bool, f_pressed: bool, delta: float) -> void:
 	if not is_instance_valid(obj) or not _can_interact(obj): obj = null
@@ -541,4 +544,4 @@ func cancel_body_operations() -> void:
 func interrupt_field_repair() -> void:
 	if not repair.field_active: return
 	repair.cancel()
-	_repair_release_required = Input.is_action_pressed("repair")
+	_repair_release_required = player.controls.pressed("repair")

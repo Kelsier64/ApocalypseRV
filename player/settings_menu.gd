@@ -107,7 +107,7 @@ func _attach_playground() -> void:
 	_tabs.current_tab = scroll.get_index()
 
 func _input(event: InputEvent) -> void:
-	if not event.is_action_pressed("ui_cancel") or event.is_echo():
+	if not PlayerControls.of(player).is_local() or not event.is_action_pressed("ui_cancel") or event.is_echo():
 		return
 	if visible:
 		if not _modal_kind.is_empty():

@@ -348,8 +348,8 @@ func _update_top_walk(relative_velocity: Vector3, delta: float) -> void:
 
 func _transition_input_pressed() -> bool:
 	if actor.is_gameplay_input_blocked(): return false
-	var forward := Input.is_action_pressed("move_forward")
-	var backward := Input.is_action_pressed("move_back")
+	var forward := PlayerControls.of(actor).pressed("move_forward")
+	var backward := PlayerControls.of(actor).pressed("move_back")
 	if forward == backward: return false
 	return forward if actor.ladder_transition_direction > 0 else backward
 

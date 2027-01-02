@@ -82,13 +82,13 @@ func begin(crash := false, sunk := false) -> void:
 
 func play_crush() -> void:
 	if watched or phase != Phase.DYING or not shade.visible: return
-	game_settings.set_self_only(self, true)
-	game_settings.set_temporary_master_mute(self, false)
+	_self_only(true)
+	_mute(false)
 	crush.play()
 
 func _finish_crush() -> void:
-	game_settings.set_temporary_master_mute(self, not watched)
-	game_settings.set_self_only(self, false)
+	_mute(not watched)
+	_self_only(false)
 
 ## Every station of the world the player left its vehicle in, working or not.
 func _stations() -> Array[Node]:
@@ -193,7 +193,7 @@ func _start_watching() -> void:
 			observer.global_position = focus + (end - focus).normalized() * maxf(.12, distance - .12)
 		if hit.is_empty(): break
 	observer.look_at(focus, station.global_basis.y)
-	observer.make_current()
+	player.controls.take_view(observer)
 	if is_instance_valid(interior):
 		exterior_layer = CanvasLayer.new()
 		exterior_layer.layer = layer
@@ -232,6 +232,9 @@ func _update_watch() -> void:
 	_set_shade(maxf(1.0 - smoothstep(0.0, .45, elapsed), closing))
 
 func _input(event: InputEvent) -> void:
+	if player.controls.is_local(): take_input(event)
+
+func take_input(event: InputEvent) -> void:
 	if phase == Phase.WATCHING and stalled and not condemned and event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
 		if _run_ends(): _lose()
@@ -246,7 +249,7 @@ func _abandon_print() -> void:
 	# Another order is placed if anything can still print. Otherwise the run is lost.
 	if not condemned and _run_ends(): attempted = false
 	_set_shade(1.0)
-	player.camera.make_current()
+	player.controls.take_view(player.camera)
 
 ## Only worlds with a dispatch network can lose a unit.
 func _run_ends() -> bool:
@@ -358,7 +361,7 @@ func _set_shade(closure: float) -> void:
 	if is_instance_valid(exterior_shade): exterior_shade.visible = shade.visible
 	shade.material.set_shader_parameter("closure", closure)
 	var silent := phase == Phase.RECORD or (phase == Phase.DYING and _death_fade_seconds == 0.0)
-	game_settings.set_temporary_master_mute(self, silent and not watched)
+	_mute(silent and not watched)
 	if DisplayServer.get_name() != "headless":
 		player.injury_effects.set_consciousness_muffle(0.0 if silent else closure)
 
@@ -385,7 +388,15 @@ func _end_observation() -> void:
 	stalled = false
 	status.text = ""
 
+## The mix and the HUD here belong to the player at this machine.
+func _mute(muted: bool) -> void:
+	if player.controls.is_local(): game_settings.set_temporary_master_mute(self, muted)
+
+func _self_only(alone: bool) -> void:
+	if player.controls.is_local(): game_settings.set_self_only(self, alone)
+
 func _hide_hud(view: Viewport) -> void:
+	if not player.controls.is_local(): return
 	if hidden_hud == view: return
 	if is_instance_valid(hidden_hud) and hidden_hud.is_inside_tree(): HUDVisibility.set_cinematic(hidden_hud, false)
 	hidden_hud = view
@@ -396,14 +407,14 @@ func reset() -> void:
 	remark = ""
 	day_late = false
 	crush.stop()
-	game_settings.set_self_only(self, false)
+	_self_only(false)
 	_release_order()
 	_end_observation()
 	_hide_hud(null)
 	record.stop()
 	if phase != Phase.IDLE and is_instance_valid(player.injury_effects):
 		player.injury_effects.set_consciousness_muffle(0.0)
-	game_settings.set_temporary_master_mute(self, false)
+	_mute(false)
 	phase = Phase.IDLE
 	attempted = false
 	waking_in_printed_body = false
