@@ -1,6 +1,6 @@
 extends Node3D
 class_name CrawlerEncounter
-## Stages one outdoor crossing in the player's view and owns any pursuit.
+## Stages one outdoor crossing in one player's view and owns any pursuit, of whoever comes near it.
 
 const Perception := preload("res://core/apparition_perception.gd")
 const REVERSE_CRAWLER := preload("res://enemies/reverse_crawler.tscn")
@@ -34,11 +34,11 @@ const REVEAL_FRAME := Rect2(0.18, 0.1, 0.64, 0.87)
 @onready var _world := get_parent() as Node3D
 @onready var _clock := _world.get_node("WorldClock") as WorldClock
 @onready var _start := _world.get_node_or_null("StartRun") as StartRun
-@onready var _instances := _world.get_node_or_null("PoiInstances") as PoiInstanceManager
 @onready var _generator := _world.get_node_or_null("WorldGenerator")
 @onready var _sfx := get_node("/root/Sfx")
 
 var crawler: Crawler
+var _player: CharacterBody3D
 var rng := RandomNumberGenerator.new()
 var _field: WorldField
 var _route := PackedVector3Array()
@@ -109,48 +109,50 @@ func _spend_opportunity() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var player := _world.get_node_or_null("Player") as CharacterBody3D
-	if not _outdoors_available(player):
-		_clear()
-		return
-	var camera := Perception.player_camera(self, player)
-	if camera == null:
-		if is_instance_valid(crawler): crawler.velocity = Vector3.ZERO
-		return
 	if is_instance_valid(crawler):
-		_move_crawler(camera, player, delta)
+		if not is_instance_valid(_player) or not _outdoors_available(_player):
+			_clear()
+			return
+		var eyes := Perception.subject_camera(self, _player)
+		if eyes == null: crawler.velocity = Vector3.ZERO
+		else: _move_crawler(eyes, _player, delta)
 		return
 
-	if player.seated_in != null or not player.is_on_floor(): return
-	var motion := player.get_real_velocity().slide(Vector3.UP)
-	if motion.length_squared() < MIN_WALK_SPEED * MIN_WALK_SPEED: return
-	if not _night_available(): return
-	var daylight := _clock.daylight()
+	_player = Perception.subject(self, _player, _walking_outdoors) as CharacterBody3D
+	if _player == null or not _night_available(): return
 	var beam: SpotLight3D
-	if daylight <= DARK_DAYLIGHT:
-		beam = _active_flashlight_beam(player)
-		if beam == null: return
+	if _clock.daylight() <= DARK_DAYLIGHT:
+		_player = Perception.subject(self, _player, func(other: Node3D) -> bool: return _walking_outdoors(other) and _active_flashlight_beam(other) != null) as CharacterBody3D
+		if _player == null: return
+		beam = _active_flashlight_beam(_player)
 	elif _clock.hour_of_day() >= EVENING_START_HOUR or _clock.effective_visual_weather().z < WorldWeather.FOG_LIGHT:
 		return
 	_delay = maxf(0.0, _delay - delta * (FLASHLIGHT_FIRST_DELAY_RATE if beam != null and _first_attempt else 1.0))
 	if _delay > 0.0: return
+	var camera := Perception.player_camera(self, _player)
+	var motion := _player.get_real_velocity().slide(Vector3.UP)
 	var view := -camera.get_camera_transform().basis.z
 	if absf(view.y) > 0.5 or view.dot(motion.normalized()) < 0.70: return
 	_first_attempt = false
-	if not _try_crossing(camera, player, motion, beam):
+	if not _try_crossing(camera, _player, motion, beam):
 		_delay = rng.randf_range(RETRY_DELAY.x, RETRY_DELAY.y)
 
 
 func _outdoors_available(player: CharacterBody3D) -> bool:
-	if _instances != null and (_instances.busy or not _instances.active_id.is_empty()): return false
 	if _start != null and _start.phase not in ["started", "closing", "sealed"]: return false
 	if _generator != null and _generator.restoring_entities: return false
 	return WorldEntities.same_world(self, player) and not player.is_queued_for_deletion() \
 		and PlayerSurvival.simulation_active(player)
 
 
+func _walking_outdoors(player: Node3D) -> bool:
+	if not player is CharacterBody3D or not _outdoors_available(player) or Perception.player_camera(self, player) == null: return false
+	if player.get("seated_in") != null or not player.is_on_floor(): return false
+	return player.get_real_velocity().slide(Vector3.UP).length_squared() >= MIN_WALK_SPEED * MIN_WALK_SPEED
+
+
 func _active_flashlight_beam(player: CharacterBody3D) -> SpotLight3D:
-	var held := player.held_item_node as Flashlight
+	var held := player.get("held_item_node") as Flashlight
 	if not is_instance_valid(held): return null
 	var beam := held.get_node("Beam") as SpotLight3D
 	return beam if beam.is_visible_in_tree() and beam.light_energy > 0.0 else null
@@ -183,12 +185,14 @@ func _try_crossing(camera: Camera3D, player: Node3D, motion: Vector3, beam: Spot
 		if entry.is_empty(): continue
 		var entry_heading := (entry[-1] - entry[-2]).slide(Vector3.UP).normalized()
 		if not _concealed(camera, player, entry[-1], entry_heading, fog_end, beam): continue
+		if Perception.near_others(self, player, entry[-1], PURSUIT_DISTANCE) or not _hidden_from_others(player, entry[-1], entry_heading, beam): continue
 		var exit := _trace_side(camera, player, ground, direction, forward, advance, beam)
 		if exit.is_empty(): continue
 		entry.reverse()
 		var midpoint_index := entry.size()
 		entry.append(ground)
 		entry.append_array(exit)
+		_player = player as CharacterBody3D
 		_begin(entry, midpoint_index, beam != null)
 		return true
 	return false
@@ -268,6 +272,17 @@ func _concealed(camera: Camera3D, player: Node3D, point: Vector3, direction: Vec
 	return true
 
 
+## At night only what a beam lights can be seen, the subject's or their own.
+func _hidden_from_others(player: Node3D, point: Vector3, direction: Vector3, beam: SpotLight3D = null) -> bool:
+	for other in Perception.others(self, player):
+		var view := Players.view_of(other)
+		if view == null: continue
+		if not _concealed(view, other, point, direction, _fog_end(), beam): return false
+		var own := _active_flashlight_beam(other) if beam != null else null
+		if own != null and not _concealed(view, other, point, direction, _fog_end(), own): return false
+	return true
+
+
 func _begin(route: PackedVector3Array, midpoint_index: int, at_night: bool) -> void:
 	_route = route
 	_segment = 0
@@ -288,15 +303,21 @@ func _begin(route: PackedVector3Array, midpoint_index: int, at_night: bool) -> v
 
 
 func _move_crawler(camera: Camera3D, player: CharacterBody3D, delta: float) -> void:
-	var distance := player.global_position.distance_to(crawler.global_position)
-	if distance > MAX_PLAYER_DISTANCE:
+	var company := Perception.company(self, player)
+	if Players.nearest(company, crawler.global_position).global_position.distance_to(crawler.global_position) > MAX_PLAYER_DISTANCE:
 		_clear()
 		return
-	if crawler.pursuing or distance <= PURSUIT_DISTANCE:
-		var sees_player := Perception.clear_sight(camera, player, crawler.global_position + _ground_offset + SIGHT_HEIGHT)
-		if crawler.pursuing or sees_player:
-			_pursue_player(camera, player, sees_player, delta)
-			return
+	var silhouette := crawler.global_position + _ground_offset + SIGHT_HEIGHT
+	if crawler.pursuing:
+		_pursue_player(camera, player, Perception.clear_sight(camera, player, silhouette), delta)
+		return
+	for other in company:
+		if not other is CharacterBody3D or other.global_position.distance_to(crawler.global_position) > PURSUIT_DISTANCE: continue
+		var view := camera if other == player else Players.view_of(other)
+		if view == null or not Perception.clear_sight(view, other, silhouette): continue
+		_player = other
+		_pursue_player(view, _player, true, delta)
+		return
 	var beam := _active_flashlight_beam(player) if _night_pass else null
 	if _cue_in > 0.0:
 		_cue_in -= delta
@@ -304,7 +325,7 @@ func _move_crawler(camera: Camera3D, player: CharacterBody3D, delta: float) -> v
 		var advance := player.get_real_velocity().slide(Vector3.UP) * (REVEAL_LEAD - CUE_LEAD)
 		var reveal_possible := (not _night_pass or beam != null) and _can_reveal(camera, player, _route[_midpoint], beam, advance)
 		var heading := (_route[1] - _route[0]).slide(Vector3.UP).normalized()
-		if not reveal_possible and _concealed(camera, player, _route[0], heading, _fog_end(), beam):
+		if not reveal_possible and _concealed(camera, player, _route[0], heading, _fog_end(), beam) and _hidden_from_others(player, _route[0], heading, beam):
 			_retry_missed()
 			return
 	_watch_reveal(camera, player, beam, delta)
@@ -336,7 +357,7 @@ func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> vo
 	var end := _route[-1]
 	crawler.global_position = end - _ground_offset
 	var heading := (end - _route[-2]).slide(Vector3.UP).normalized()
-	if _concealed(camera, player, end, heading, _fog_end(), beam):
+	if _concealed(camera, player, end, heading, _fog_end(), beam) and _hidden_from_others(player, end, heading, beam):
 		if _witnessed: _clear()
 		else: _retry_missed()
 		return
@@ -353,7 +374,7 @@ func _finish_crossing(camera: Camera3D, player: Node3D, beam: SpotLight3D) -> vo
 func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool, delta: float) -> void:
 	if not crawler.pursuing:
 		crawler.begin_pursuit()
-		_sfx.accent(&"chase", crawler)
+		if PlayerControls.of(player).is_local(): _sfx.accent(&"chase", crawler)
 		if not _witnessed: _spend_opportunity()
 		_sfx.play(GROWL, crawler, Vector3(0, 0.62, -0.85))
 	if sees_player:
@@ -362,14 +383,24 @@ func _pursue_player(camera: Camera3D, player: CharacterBody3D, sees_player: bool
 	else:
 		_lost_for += delta
 		var forward := -crawler.global_basis.z
-		if _lost_for >= LOST_SECONDS and _concealed(camera, player, crawler.global_position + _ground_offset,
-				forward, _fog_end()):
+		var at := crawler.global_position + _ground_offset
+		if _lost_for >= LOST_SECONDS and _concealed(camera, player, at, forward, _fog_end()) and _hidden_from_others(player, at, forward):
 			_clear()
 			return
-	if crawler.pursue(player, _last_seen, sees_player, delta):
-		player.blame("crawler")
-		player.kill()
-		_clear()
+	var victim := player if crawler.pursue(player, _last_seen, sees_player, delta) else _run_into(player)
+	if victim == null: return
+	victim.blame("crawler")
+	victim.kill()
+	_clear()
+
+
+## Anyone else in its way.
+func _run_into(prey: Node3D) -> CharacterBody3D:
+	var others := Perception.others(self, prey)
+	for index in crawler.get_slide_collision_count():
+		for other in others:
+			if crawler.get_slide_collision(index).get_collider() == other: return other as CharacterBody3D
+	return null
 
 
 func _face(span: Vector3) -> void:

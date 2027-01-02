@@ -43,6 +43,7 @@ func run() -> void:
 	await _check_pass("Woodland", true)
 	await _check_pass("Fog", false)
 	await _check_missed_reveal()
+	await _check_teammate()
 	await _check_night_schedule()
 	await _check_seeded_crossings()
 	Engine.remove_meta(PlaygroundControls.SCENARIO_META)
@@ -209,6 +210,45 @@ func _check_missed_reveal() -> void:
 	check(encounter._witnessed,
 		"Walking in view again replays a missed crossing")
 	Input.action_release("move_forward")
+	stage.free()
+
+
+## The local player stands by without a light. The crossing is staged for the teammate who walks with one.
+func _check_teammate() -> void:
+	var stage := _stage("Night")
+	var encounter: CrawlerEncounter = stage.encounter
+	var local: CharacterBody3D = stage.player
+	var mate: CharacterBody3D = load("res://player/player.tscn").instantiate()
+	var keys := RemoteControls.new()
+	mate.controls = keys
+	mate.position = local.position + Vector3.RIGHT * 4.0
+	stage.add_child(mate)
+	mate.add_item(ItemNames.FLASHLIGHT, false, "res://props/flashlight.tscn")
+	mate._toggle_flashlight()
+	local.camera.rotation.y = PI
+	for frame in range(20): await physics_frame
+	keys.hold({&"move_forward": 1.0})
+	for frame in range(Engine.physics_ticks_per_second * 3):
+		await physics_frame
+		if encounter.crawler != null: break
+	keys.hold({})
+	var crawler := encounter.crawler
+	check(crawler != null and encounter._player == mate, "A teammate's walk with a flashlight stages a crossing for them")
+	if crawler == null:
+		stage.free()
+		return
+	var sfx := root.get_node("Sfx")
+	sfx._chase_wait = 0.0
+	sfx._music.stop()
+	mate.global_position = crawler.global_position + Vector3.BACK * (CrawlerEncounter.PURSUIT_DISTANCE - 1.0)
+	for frame in range(5):
+		await physics_frame
+		if crawler.pursuing: break
+	check(crawler.pursuing and encounter._player == mate and sfx._chase_wait == 0.0, "It turns on the teammate near it, without the local sting")
+	for frame in range(Engine.physics_ticks_per_second * 6):
+		await physics_frame
+		if mate.is_player_dead: break
+	check(mate.is_player_dead and not local.is_player_dead and encounter.crawler == null, "It kills the teammate and leaves")
 	stage.free()
 
 
