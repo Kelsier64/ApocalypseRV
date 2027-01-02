@@ -2,9 +2,9 @@ extends RefCounted
 
 static func player_camera(actor: Node3D, player: Node3D) -> Camera3D:
 	if player.get("in_ui_mode") == true or player.is_grabbed(): return null
-	var camera := actor.get_viewport().get_camera_3d()
-	var seat := player.get("seated_in") as Node3D
-	var expected := (seat.get("seat_camera") if is_instance_valid(seat) else player.get("camera")) as Camera3D
+	var expected := Players.view_of(player)
+	# A teammate's eyes are never current on this machine. The local view counts only while it is on screen.
+	var camera := actor.get_viewport().get_camera_3d() if PlayerControls.of(player).is_local() else expected
 	if camera != expected and player.has_method("apparition_view_for"):
 		camera = player.apparition_view_for(camera)
 	elif player.is_gameplay_input_blocked():
