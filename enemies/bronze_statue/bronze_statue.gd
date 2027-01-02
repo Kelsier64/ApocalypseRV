@@ -26,6 +26,7 @@ var _piano := false
 var jump_stamp := -1.0
 var _synced := false
 var _stop_pose := Transform3D.IDENTITY
+var _motion_test := PhysicsTestMotionParameters3D.new()
 
 func _ready() -> void:
 	current_health = max_health
@@ -72,12 +73,16 @@ func _physics_process(delta: float) -> void:
 	if people.is_empty():
 		disengage()
 		return
+	# Player contact uses the copper-touch checks, including the hand's reach.
+	var player_bodies: Array[RID] = []
 	var seen := false
 	for viewer: CharacterBody3D in people:
+		player_bodies.append(viewer.get_rid())
 		if not watched(viewer): continue
 		seen = true
 		if PlayerSurvival.simulation_active(viewer):
 			viewer.drain_san(PlayerSanity.RATES.bronze_gaze_per_second * delta)
+	_motion_test.exclude_bodies = player_bodies
 	# Spend the last fraction of a jump when eyes reopen, even after a short blink.
 	if seen and _budget > 0.0:
 		if _jump(people, true): return
@@ -109,16 +114,16 @@ func _physics_process(delta: float) -> void:
 			return global_position.distance_to(p.global_position) <= _budget + 1.2):
 			_jump(people, false)
 		return
-	var path := _route(_goal)
-	if path.is_empty(): return
-	var offset := path[0] - global_position
-	var motion := offset.limit_length(move_speed * delta)
-	if not _supported(global_position + motion): return
-	global_rotation = Vector3(0, atan2(offset.x, offset.z), 0)
-	move_and_collide(motion)
+	var motion := global_basis.z * (move_speed * delta)
+	if not _can_move(global_transform, motion): return
+	global_position += motion
 	_touch(people)
 
-func _supported(point: Vector3) -> bool:
+func _can_move(pose: Transform3D, motion: Vector3) -> bool:
+	_motion_test.from = pose
+	_motion_test.motion = motion
+	if PhysicsServer3D.body_test_motion(get_rid(), _motion_test): return false
+	var point := pose.origin + motion
 	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.12,
 		point - Vector3.UP * 0.18, collision_mask, [get_rid()])
 	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -152,17 +157,19 @@ func _jump(people: Array, reopening: bool) -> bool:
 	var blocked := false
 	var revealed := false
 	var killed := false
-	var route := _route(goal)
+	# Reopening can finish the blackout's travel, but only along the current heading.
+	var route := PackedVector3Array([pose.origin + pose.basis.z * _budget]) if reopening else _route(goal)
 	for index in route.size():
 		var point := route[index]
 		var heading := (point - pose.origin).normalized()
 		# Cross a nearby elbow before revealing, so the player first sees the
 		# statue facing down the new hallway instead of turning in place.
 		var bend := index + 1 < route.size() and heading.dot(point.direction_to(route[index + 1])) < 0.8
-		pose.basis = Basis(Vector3.UP, atan2(heading.x, heading.z))
+		if not reopening:
+			pose.basis = Basis(Vector3.UP, atan2(heading.x, heading.z))
 		while spent < _budget - 0.00001 and pose.origin.distance_to(point) > 0.00001:
 			var motion := (point - pose.origin).limit_length(minf(0.075, _budget - spent))
-			if test_move(pose, motion) or not _supported(pose.origin + motion):
+			if not _can_move(pose, motion):
 				blocked = true
 				break
 			pose.origin += motion

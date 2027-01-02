@@ -23,11 +23,11 @@ General monsters will detour around fixed objects. Equipment supports that are d
 
 ### Bronze statue
 
-After first sight, the invulnerable statue slides at 0.4 m/s while any living player sees it. Each viewer loses an extra 3 SAN per second, even at the edge of the screen. Looking away, closing both eyes fully or losing sight behind cover ends this extra loss independently for each player.
+After first sight, the invulnerable statue slides straight ahead at 0.4 m/s while any living player sees it. Its heading stays fixed and it stops before solid obstacles or gaps in floor support. Each viewer loses an extra 3 SAN per second, even at the edge of the screen. Looking away, closing both eyes fully or losing sight behind cover ends this extra loss independently for each player.
 
-While nobody sees it, the statue accumulates 4 m of travel per second. It jumps along the navigation path every 0.3 s and spends any remainder when eyes reopen. Sweeps check solid obstacles, floor support and lethal contact along the path, even during short blinks. At a corner the statue waits for at least four of seven body samples to clear cover. A narrow opening or blocked route can force a partial reveal after at most two jump intervals.
+While nobody sees it, the statue accumulates 4 m of travel per second. It jumps along the navigation path every 0.3 s. When eyes reopen, it spends any remainder straight ahead along its current heading. Sweeps check solid obstacles, floor support and lethal contact along the path, even during short blinks. At a corner the statue waits for at least four of seven body samples to clear cover. A narrow opening or blocked route can force a partial reveal after at most two jump intervals.
 
-After a jump, the statue resumes its slow glide immediately on sight and the ladle swings. The [three piano notes](../../assets/audio/bronze_statue_stop.wav) require at least 0.3 s unseen, 1 m travelled and 4 s since the previous cue. The statue faces its direction of travel without extra yaw at close range.
+After a jump, the statue resumes its slow glide immediately on sight and the ladle swings. The [three piano notes](../../assets/audio/bronze_statue_stop.wav) require at least 0.3 s unseen, 1 m travelled and 4 s since the previous cue.
 
 A closed door blocks touch and motion. For up to four seconds after losing sight, the statue can follow the same target around bends on the same floor. [Copper death](player.md#copper-death) uses normal reprinting.
 
@@ -211,9 +211,9 @@ Barrel Men on roads use their own share per level, `barrel_men` in the [profile]
 
 ### Statue placement and observation
 
-The [bunker rules](../../world/instances/catalog/bunker/content.tres) roll once per layout after loot placement, with a separate seeded stream and difficulty scaling. The normal chance is 35% before filtering. At most one statue starts in a lit corridor with side access, two same-floor connections, a clear central strip and a reachable center away from entry, alarms, floods and other enemies. Skip the encounter if no room qualifies. On return a statue within five metres of the landing is removed.
+The [bunker rules](../../world/instances/catalog/bunker/content.tres) roll once per layout after loot placement, with a separate seeded stream and difficulty scaling. The normal chance is 35% before filtering. At most one statue starts in a lit corridor with side access, two same-floor connections, a clear central strip and a reachable center away from entry, alarms and floods. A qualifying corridor may be near other enemies. Skip the encounter if no room qualifies. On return a statue within five metres of the landing is removed.
 
-The host checks camera frustums and unobstructed rays to several points including the palm, head and chest. A supported swept move checks visibility and contact at intervals of at most 7.5 cm. A new stop requires actual fast displacement. The [model source](../../art_source/bronze_statue/README.md) defines the pivot.
+The host checks camera frustums and unobstructed rays to several points including the palm, head and chest. Movement sweeps the body and reaching hand against solid obstacles. During jumps, it checks visibility and lethal contact at intervals of at most 7.5 cm. A new stop requires actual fast displacement. The [model source](../../art_source/bronze_statue/README.md) defines the pivot.
 
 ### Several players
 

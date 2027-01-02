@@ -69,6 +69,23 @@ func corner(stage: Node3D, player: CharacterBody3D, statue: BronzeStatue) -> voi
 	var landing := statue.position
 	for i in 30: statue._physics_process(1.0 / 60)
 	check(statue.position.z > landing.z and statue.stops == 1, "Continues down the second leg")
+	var approach := statue.global_transform
+	var barrier_size := Vector3(1.5, 1.68, 0.1)
+	var barrier := box(stage, approach.origin + Vector3(0, barrier_size.y * 0.5, 1.1), barrier_size)
+	barrier.rotation.y = PI / 6.0
+	await physics_frame
+	for i in 30: statue._physics_process(0.1)
+	var stopped := statue.global_transform
+	check(statue.watched(player) and stopped.origin.z > approach.origin.z and stopped.origin.z < barrier.position.z,
+		"A watched statue approaches and stops before an angled wall")
+	check(approach.basis.z.cross(stopped.origin - approach.origin).is_zero_approx() and stopped.basis.is_equal_approx(approach.basis),
+		"The statue does not steer or slide sideways at the wall")
+	var hand: CollisionShape3D = statue.get_node("HandCollision")
+	check(barrier.to_local(hand.global_position).z <= -barrier_size.z * 0.5 - hand.shape.radius,
+		"The reaching hand stops clear of the wall")
+	for i in 5: statue._physics_process(0.1)
+	check(statue.global_transform.is_equal_approx(stopped), "The watched statue stays stopped against the obstacle")
+	barrier.free()
 	region.free()
 	wall.free()
 	await physics_frame
@@ -101,8 +118,11 @@ func run() -> void:
 	statue._physics_process(dt)
 	check(statue.position.is_zero_approx(), "No surprise before first sight")
 	player.camera.rotation.y = 0
+	player.position.x = 1.0
 	statue._physics_process(dt)
-	check(is_equal_approx(statue.position.z, statue.move_speed * dt), "Constant watched speed")
+	check(statue.position.is_equal_approx(Vector3.BACK * statue.move_speed * dt) and statue.basis.is_equal_approx(Basis.IDENTITY),
+		"First sight starts a straight glide along the spawn heading")
+	player.position.x = 0.0
 	check(loss > 0 and is_equal_approx(initial_san - player.survival.san, loss), "Gaze drains immediately")
 	var start := statue.position.z
 	player.camera.rotation.y = PI
@@ -138,9 +158,12 @@ func run() -> void:
 	player.camera.rotation.y = 0
 	witness.free()
 	previous = statue.position
+	var heading := statue.global_basis
 	statue._physics_process(dt)
 	check(statue.stops == 2 and statue.target_player == player, "New viewer arrests the rush")
 	check(not statue.net_state().piano and statue.position.distance_to(previous) >= statue.rush_speed * dt - statue.move_speed * dt, "Short blink spends its budget silently")
+	check(statue.global_basis.is_equal_approx(heading) and is_equal_approx(statue.position.x, previous.x),
+		"Reopening eyes spends the remaining travel straight ahead")
 	var ledge := box(stage, Vector3(0, 0.55, 4), Vector3(8, 1.1, 0.1))
 	await physics_frame
 	check(statue.watched(player), "Exposed upper body over a low wall")

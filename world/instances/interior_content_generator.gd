@@ -232,7 +232,6 @@ func _place_statue(distances: Array[float]) -> void:
 		if not _placement.can_approach(pose.origin, 0.25): continue
 		# A clear strip to both ends, including the hand and overhead pot.
 		if not _placement._clear(pose, AABB(Vector3(-0.52, 0.04, -4.2), Vector3(1.04, 2.1, 8.4))): continue
-		if _inside.entities.get_children().any(func(a): return (a is Monster or a is BlackApparition or a is Overprint) and a.global_position.distance_to(pose.origin) < 10.0): continue
 		_add_enemy(load(BronzeStatue.SCENE_PATH).instantiate(), _prefix + "statue", pose)
 		return
 

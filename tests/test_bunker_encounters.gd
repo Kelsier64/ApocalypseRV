@@ -27,7 +27,8 @@ func _run() -> void:
 	var up := range(400).filter(func(seed_value: int) -> bool: return InteriorContentGenerator.overprint_awake({"seed": seed_value}, share)).size()
 	check(absf(up / 400.0 - share) < 0.1, "The share of Overprints that start awake follows its setting (%d of 400)" % up)
 	check(species.size() == 2, "Fixed seeds cover Black Apparition and Raker encounters")
-	check(9 in statue_seeds and 1 not in statue_seeds, "Fixed rolls include a statue and an empty corridor")
+	check(1 in statue_seeds and 9 in statue_seeds and statue_seeds.size() < SEEDS.size(),
+		"Fixed rolls include statues and layouts without one, got statues in %s" % [statue_seeds])
 	await _check_barrel_outcome(0.0)
 	await _check_barrel_outcome(1.0)
 	check(missed_all, "At least one fixed seed has no encounters")
@@ -93,6 +94,11 @@ func _check_actors(inside: PoiInterior, seed_value: int) -> void:
 		if actor is BronzeStatue:
 			statue_seeds.append(seed_value)
 			check(placement.can_approach(actor.global_position, 0.25), "Statue is reachable")
+			if seed_value == 1:
+				check(inside.entities.get_children().any(func(other: Node) -> bool:
+					var enemy := other is Monster or other is BlackApparition or other is Overprint
+					return other != actor and enemy and other.global_position.distance_to(actor.global_position) < 10.0),
+					"Seed 1 places the statue within 10 m of another enemy")
 			continue
 		species[actor.scene_file_path] = true
 		encountered += 1

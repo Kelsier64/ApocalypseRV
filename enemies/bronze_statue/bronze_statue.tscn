@@ -8,6 +8,9 @@
 radius = 0.29
 height = 2.08
 
+[sub_resource type="SphereShape3D" id="Hand"]
+radius = 0.12
+
 [node name="BronzeStatue" type="CharacterBody3D"]
 collision_layer = 0
 collision_mask = 1
@@ -21,6 +24,10 @@ sight_memory_time = 4.0
 [node name="CollisionShape" type="CollisionShape3D" parent="."]
 position = Vector3(0, 1.06, 0)
 shape = SubResource("Body")
+
+[node name="HandCollision" type="CollisionShape3D" parent="."]
+position = Vector3(-0.23, 1.52, 0.58)
+shape = SubResource("Hand")
 
 [node name="Model" parent="." instance=ExtResource("2")]
 
