@@ -38,6 +38,7 @@ func _run() -> void:
 		await _check_chase()
 		await _check_pursuit()
 		await _check_sense()
+		await _check_company()
 		await _check_turning()
 		await _check_protected()
 		await _check_touch()
@@ -398,6 +399,40 @@ func _check_sense() -> void:
 		else: _check(actor.phase == Phase.ROUSED, "A quiet player this close is noticed")
 	player.global_position = _away_from([hunt.actor.global_position]) + Vector3.UP * 0.1
 	player.set_physics_process(true)
+
+## With two players down there it goes for the one it noticed.
+func _check_company() -> void:
+	var mate: CharacterBody3D = load("res://player/player.tscn").instantiate()
+	mate.controls = RemoteControls.new()
+	bunker.add_child(mate)
+	mate.set_physics_process(false)
+	_press("Asleep nearby")
+	var actor: Overprint = hunt.actor
+	actor.settings = actor.settings.duplicate()
+	var far := _away_from([actor.global_position]) + Vector3.UP * 0.1
+	player.global_position = far
+	mate.global_position = far
+	await _ticks(3)
+	var before := actor.global_position
+	actor._was_woken = true
+	bunker.bind_player(mate, null, int(bunker.layout.seed), 2)
+	_check(actor.global_position == before and actor._player == player, "A second arrival leaves it where it is")
+	actor._was_woken = false
+	var room := _beside(actor)
+	if not room.is_empty():
+		actor.settings.sleeping_sense = room.reach
+		mate.global_position += room.at + room.side * (room.reach - 0.3) - mate.feet_position()
+		await _ticks(ceili(Overprint.SENSE_INTERVAL * Engine.physics_ticks_per_second) + 2)
+		_check(actor.phase in [Phase.HUNTING, Phase.STRIKING] and actor.is_pursuing(mate) and not actor.is_pursuing(player), "It comes for the teammate beside it")
+		actor._strike_wait = 0.0
+		mate.global_position += actor.spine.points[6] + actor.spine.rights[6] - mate.feet_position()
+		var caught := await WAIT.until(self, func() -> bool: return actor.phase == Phase.SEIZING, 5000, true)
+		_check(caught and mate.is_executing() and not player.is_executing(), "It seizes the teammate within its reach")
+		mate.free()
+		await _ticks(2)
+		_check(actor.phase != Phase.SEIZING and actor._player == player and not player.is_player_dead, "When its prey leaves the game it lets go and minds the other")
+	else: _check(false, "There is room to stand beside it")
+	if is_instance_valid(mate): mate.free()
 
 ## Sent back the way it came again and again, no part of the body may jump, and furniture never holds it.
 func _check_turning() -> void:
