@@ -4,6 +4,9 @@ const Placement := preload("res://world/instances/interior_content_placement.gd"
 const Furniture := preload("res://world/instances/megashelter_room_furniture.gd")
 var failed := false
 
+class Garage extends Node3D:
+	var fresh_start := true
+
 func _init() -> void:
 	preload("res://tests/support/godot_472_shutdown.gd").retain_item_base()
 	run.call_deferred()
@@ -71,10 +74,69 @@ func run() -> void:
 		view.queue_free()
 		await process_frame
 	check(amounts.size() > 1, "The route changes the fuel load")
+	_steps_together(arena, opening)
 	arena.queue_free()
 	await process_frame
+	await _garage()
 	if not failed: print("PASS: reachable repair supplies on seeded opening floors")
 	quit(int(failed))
+
+func _mate(parent: Node, at: Vector3, local := false) -> CharacterBody3D:
+	var person := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	if not local: person.controls = RemoteControls.new()
+	person.position = at
+	parent.add_child(person)
+	person.set_physics_process(false)
+	return person
+
+## Any player finishes a step; the orders stay on this screen.
+func _steps_together(arena: Node3D, opening: OpeningRun) -> void:
+	var run := StartRun.new()
+	arena.add_child(run)
+	opening.run = run
+	var at := opening.rv.global_position
+	var mate := _mate(arena, at + Vector3(3, 0, 0))
+	var player := _mate(arena, at + Vector3(4, 0, 0), true)
+	check(opening._feed() == player.health_bar.feed, "Orders go to the local player")
+	check(not opening._terminal_settled(), "Everyone is still at the vehicle")
+	mate.inventory.items.append({"scene_path": FieldTerminal.SCENE})
+	check(opening._terminal_settled(), "A teammate takes the terminal")
+	mate.inventory.items.clear()
+	mate.global_position.x += OpeningRun.TERMINAL_RANGE
+	check(opening._terminal_settled(), "A teammate leaves without it")
+
+## Four players start side by side, and the gate waits for the living.
+func _garage() -> void:
+	var garage := Garage.new()
+	root.add_child(garage)
+	current_scene = garage
+	var shell := preload("res://rv/new_rv.tscn").instantiate()
+	shell.name = "NewRv"
+	shell.get_node("Chassis").freeze = true
+	garage.add_child(shell)
+	var run := StartRun.new()
+	run.name = "StartRun"
+	garage.add_child(run)
+	var crew: Array[CharacterBody3D] = []
+	for i in 4: crew.append(_mate(garage, Vector3(0, 50 + 3 * i, 0), i == 0))
+	var shelter: Node3D = preload("res://world/starting_shelter/starting_shelter.tscn").instantiate()
+	garage.add_child(shelter)
+	run.bind_shelter(shelter, {})
+	check(crew[0].global_transform.is_equal_approx(shelter.get_node("PlayerSpawn").global_transform), "The first player starts on the marker")
+	for i in 3: await physics_frame
+	for person in crew:
+		check(PlayerSleep.volume_clear(person, person.standing_collision_shape, person.global_transform * person.standing_collision_transform), "Room to stand at %s" % person.global_position)
+	var out := run.gate.global_transform
+	var rv: Chassis = shell.get_node("Chassis")
+	rv.global_position = out * Vector3(0, 1.8, 30)
+	for i in 3: crew[i].global_position = out * Vector3(i, 1, 12)
+	check(not run.departure_clear(), "The gate waits for the last player")
+	crew[3].kill()
+	check(run.departure_clear(), "It does not wait for a body")
+	crew[0].global_position = out * Vector3(0, 1, 2)
+	check(not run.departure_clear(), "It waits for each of the living")
+	garage.queue_free()
+	await process_frame
 
 func _pull_opening_dud(walk: Node3D) -> void:
 	var dud := walk.get_node("Dud/PlantedDud") as PlantedStrikeDud

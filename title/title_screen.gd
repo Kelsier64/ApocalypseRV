@@ -646,7 +646,7 @@ static func bar(share: float, width: int) -> String:
 
 ## The world builds under the terminal. Its actors, clock and network stand still until the unit wakes.
 func _enter(world: Node) -> void:
-	world.get_node("Player").drop_backpack_on_death = true
+	for player in _players(world): player.drop_backpack_on_death = true
 	_layer.layer = 120
 	if Coop.active(): Coop.session.attach(world)
 	world.get_node("WorldGenerator").gradual_opening = true
@@ -702,13 +702,17 @@ func _set_seed(world: Node) -> void:
 
 static func _apply_cheats(world: Node, pending: Dictionary) -> void:
 	var rv := world.get_node_or_null("NewRv/Chassis") as Chassis
-	var player := world.get_node_or_null("Player")
 	for resource: String in CheatCommand.RESOURCES:
 		if rv != null and pending.has(resource):
 			rv.set("unlimited_" + resource, pending[resource])
-	if player != null and "god_mode" in player and pending.has("god"):
-		player.god_mode = pending.god
+	if pending.has("god"):
+		for player in _players(world): player.god_mode = pending.god
 	pending.clear()
+
+
+## Everyone starting this run. Players join their group only once ready, which is after the world is set up here.
+static func _players(world: Node) -> Array[Node]:
+	return world.get_children().filter(func(child: Node) -> bool: return "god_mode" in child)
 
 
 func _exit_tree() -> void:

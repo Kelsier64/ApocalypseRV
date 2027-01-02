@@ -5,6 +5,8 @@ signal phase_changed(phase: String)
 const STABLE_PHASES := ["preparing", "started", "sealed"]
 const GATE_SCRIPT = preload("res://world/starting_shelter/garage_gate.gd")
 const BUTTON_SCRIPT = preload("res://world/starting_shelter/garage_button.gd")
+## Places side by side at PlayerSpawn, the first on the marker itself.
+const SPOTS: Array[float] = [0.0, 1.2, -1.2, 2.4]
 var home_supplied := false
 var order_pending := false
 var phase := "preparing"
@@ -87,11 +89,18 @@ func bind_shelter(building: Node3D, site: Dictionary) -> void:
 	var world := get_parent() as Node3D
 	if not _spawn_applied and world.get("fresh_start") == true:
 		_spawn_applied = true
-		world.get_node("Player").global_transform = building.get_node("PlayerSpawn").global_transform
+		var spawn: Transform3D = building.get_node("PlayerSpawn").global_transform
+		var crew := _players()
+		for i in crew.size(): crew[i].global_transform = spawn.translated_local(Vector3.RIGHT * SPOTS[i % SPOTS.size()])
 		var rv: Chassis = world.get_node("NewRv/Chassis")
 		rv.global_transform = building.get_node("RVSpawn").global_transform
 		rv.linear_velocity = Vector3.ZERO
 		rv.angular_velocity = Vector3.ZERO
+
+## Players in the open world. Whoever is inside another building has already left the garage.
+func _players() -> Array[Node3D]:
+	var world := get_parent() as Node3D
+	return Players.all(self).filter(func(player: Node3D) -> bool: return world.is_ancestor_of(player) and WorldEntities.same_world(world, player))
 
 func unbind_shelter() -> void:
 	gate = null
@@ -173,8 +182,10 @@ func _physics_process(delta: float) -> void:
 func departure_clear() -> bool:
 	if not is_instance_valid(gate): return false
 	var world := get_parent() as Node3D
-	var player: Node3D = world.get_node_or_null("Player")
-	if player == null or gate.to_local(player.global_position).z < 8.0: return false
+	var crew := _players()
+	var living := crew.filter(func(player: Node3D) -> bool: return player.get("is_player_dead") != true)
+	if not living.is_empty(): crew = living # A body left behind does not hold the gate.
+	if crew.is_empty() or crew.any(func(player: Node3D) -> bool: return gate.to_local(player.global_position).z < 8.0): return false
 	var vehicle_seen := false
 	for vehicle in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not vehicle is Chassis or not world.is_ancestor_of(vehicle) or not WorldEntities.same_world(world, vehicle): continue
