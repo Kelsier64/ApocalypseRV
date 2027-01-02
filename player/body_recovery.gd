@@ -545,6 +545,7 @@ func show_shared(data: Array) -> void:
 			_start_record()
 		Phase.WATCHING: _start_watching()
 		Phase.WAITING: _start_waiting()
+	status.text = data[3] # Ending a view clears it.
 
 func _exit_tree() -> void:
 	if phase != Phase.IDLE: reset()

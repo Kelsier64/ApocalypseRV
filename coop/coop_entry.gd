@@ -24,6 +24,7 @@ static func bind(title: TitleScreen) -> void:
 	closed_because = ""
 	if not Coop.active() or Coop.session.stage == CoopSession.Stage.CLOSED:
 		if Coop.active(): Coop.session.free()
+		if wanted.is_empty(): return
 		if CoopSession.open(wanted[0], wanted[1], wanted[2]) == null:
 			title.coop_notice = "Link failed: port %d is in use" % wanted[2]
 			return
