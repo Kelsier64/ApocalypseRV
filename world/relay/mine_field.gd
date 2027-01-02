@@ -46,7 +46,7 @@ static func build(chunk: ChunkGenerator, planned: Array) -> void:
 func _physics_process(delta: float) -> void:
 	if mines.is_empty(): return
 	for player in Players.all(self):
-		if player is CharacterBody3D and player.get("seated_in") == null and player.is_on_floor() and _within(player): _tread(player.global_position, TREAD)
+		if player is CharacterBody3D and player.get("seated_in") == null and player.grounded() and _within(player): _tread(player.global_position, TREAD)
 	for monster in get_tree().get_nodes_in_group(Groups.MONSTERS):
 		if monster is CharacterBody3D and monster.is_on_floor() and _within(monster): _tread(monster.global_position, TREAD)
 	for item in get_tree().get_nodes_in_group(Groups.ITEMS):

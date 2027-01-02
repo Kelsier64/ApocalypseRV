@@ -147,7 +147,7 @@ func _outdoors_available(player: CharacterBody3D) -> bool:
 
 func _walking_outdoors(player: Node3D) -> bool:
 	if not player is CharacterBody3D or not _outdoors_available(player) or Perception.player_camera(self, player) == null: return false
-	if player.get("seated_in") != null or not player.is_on_floor(): return false
+	if player.get("seated_in") != null or not player.grounded(): return false
 	return player.get_real_velocity().slide(Vector3.UP).length_squared() >= MIN_WALK_SPEED * MIN_WALK_SPEED
 
 
