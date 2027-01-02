@@ -1,57 +1,62 @@
 extends RefCounted
 class_name RVCrashDamage
 
-var _occupant: WeakRef
-var _seated := false
-var _offset := Vector3.ZERO
-var _incoming := Vector3.ZERO
-var _result := Vector3.ZERO
-var _peak := 0.0
+## One person aboard when the accident began, and the worst of it where they are.
+class Occupant:
+	var body: WeakRef
+	var seated := false
+	var offset := Vector3.ZERO
+	var incoming := Vector3.ZERO
+	var result := Vector3.ZERO
+	var peak := 0.0
+	var cabin_effect_started := false
+
+var _occupants: Array[Occupant] = []
 var _settle_at := -INF
 var _last_contact_at := -INF
 var _event := 0
-var _cabin_effect_started := false
 
 func sample(vehicle: Chassis, clock: float, state: PhysicsDirectBodyState3D, before: Vector3, before_spin: Vector3, contact_loss: float) -> void:
-	if _occupant == null:
+	if _occupants.is_empty():
 		if contact_loss < 0.75 or clock - _last_contact_at < VehicleImpact.SEPARATION_SECONDS:
 			if contact_loss >= 0.75: _last_contact_at = clock
 			return
 		var centre := state.transform.origin + state.center_of_mass
 		for player in vehicle.get_tree().get_nodes_in_group(Groups.PLAYER):
 			if not player.has_method("apply_crash_hit") or player.is_player_dead: continue
-			_seated = is_instance_valid(player.seated_in) and ClimbMath.find_rv_ancestor(player.seated_in) == vehicle
-			if not _seated and player.rv_support.rv != vehicle and player.active_climb_rv != vehicle: continue
-			_occupant = weakref(player)
-			var point: Vector3 = player.seated_in.global_position if _seated else player.global_position
-			_offset = state.transform.basis.inverse() * (point - centre)
-			_incoming = before + before_spin.cross(point - centre)
-			_peak = 0.0
-			_result = Vector3.ZERO
-			_cabin_effect_started = false
-			_settle_at = clock + VehicleImpact.EPISODE_SECONDS
-			_event += 1
-			break
-		if _occupant == null: return
+			var aboard := Occupant.new()
+			aboard.seated = is_instance_valid(player.seated_in) and ClimbMath.find_rv_ancestor(player.seated_in) == vehicle
+			if not aboard.seated and player.rv_support.rv != vehicle and player.active_climb_rv != vehicle: continue
+			aboard.body = weakref(player)
+			var point: Vector3 = player.seated_in.global_position if aboard.seated else player.global_position
+			aboard.offset = state.transform.basis.inverse() * (point - centre)
+			aboard.incoming = before + before_spin.cross(point - centre)
+			_occupants.append(aboard)
+		if _occupants.is_empty(): return
+		_settle_at = clock + VehicleImpact.EPISODE_SECONDS
+		_event += 1 # One number for everyone: each player remembers which accident last hit them.
 	if contact_loss >= 0.75:
 		_last_contact_at = clock
-		var change := _incoming - (state.linear_velocity + state.angular_velocity.cross(state.transform.basis * _offset))
-		if change.length() > _peak:
-			_peak = change.length()
-			_result = change
-			if _seated and not _cabin_effect_started and clock < _settle_at:
+		for aboard in _occupants:
+			var change := aboard.incoming - (state.linear_velocity + state.angular_velocity.cross(state.transform.basis * aboard.offset))
+			if change.length() <= aboard.peak: continue
+			aboard.peak = change.length()
+			aboard.result = change
+			if aboard.seated and not aboard.cabin_effect_started and clock < _settle_at:
 				# The peak can only rise. Start presentation once it clears the threshold.
-				var driver := _occupant.get_ref() as Node3D
+				var driver := aboard.body.get_ref() as Node3D
 				if is_instance_valid(driver):
-					_cabin_effect_started = driver.start_cabin_injury_effect(vehicle, _peak)
+					aboard.cabin_effect_started = driver.start_cabin_injury_effect(vehicle, aboard.peak)
 	if clock < _settle_at: return
-	var player := _occupant.get_ref() as Node3D
-	_occupant = null
-	if is_instance_valid(player):
-		player.apply_crash_hit(vehicle, _event, _result.length(), _incoming, _seated)
+	var settled := _occupants
+	_occupants = []
+	for aboard in settled:
+		var player := aboard.body.get_ref() as Node3D
+		if is_instance_valid(player):
+			player.apply_crash_hit(vehicle, _event, aboard.result.length(), aboard.incoming, aboard.seated)
 
 func reset() -> void:
-	_occupant = null
+	_occupants.clear()
 	_last_contact_at = -INF
 
 static func injury(profile: RVHandlingProfile, speed_change: float, seated: bool) -> Dictionary:

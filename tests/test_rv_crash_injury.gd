@@ -38,6 +38,29 @@ func _check_protection(player: CharacterBody3D, vehicle: Chassis) -> void:
 	check(not player.is_player_dead and player.current_player_health == health and player.damage_cooldown == 0.0, "Protection preserves health and leaves no cooldown")
 	player.god_mode = false
 
+## The driver and a teammate standing in the cabin go through one accident.
+func _check_everyone_aboard(world: Node3D, vehicle: Chassis, driver: CharacterBody3D) -> void:
+	var mate := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	mate.controls = RemoteControls.new()
+	mate.position = vehicle.to_global(Vector3(0, 1, 2))
+	world.add_child(mate)
+	mate.rv_support.rv = vehicle
+	vehicle.freeze = true
+	for person in [driver, mate]:
+		person.current_player_health = person.max_player_health
+		person.damage_cooldown = 0.0
+	driver._clear_rv_departure()
+	var profile := vehicle.handling_profile
+	var speed := lerpf(profile.crash_injury_speed, profile.crash_sever_speed, 0.8)
+	var state := PhysicsServer3D.body_get_direct_state(vehicle.get_rid())
+	var crash := RVCrashDamage.new()
+	crash._event = driver._crash_event
+	crash.sample(vehicle, 10.0, state, state.linear_velocity + Vector3.FORWARD * speed, state.angular_velocity, speed)
+	check(crash._occupants.size() == 2 and mate.current_player_health == mate.max_player_health, "Everyone aboard is judged, and hurt once it settles")
+	crash.sample(vehicle, 10.0 + VehicleImpact.EPISODE_SECONDS, state, Vector3.ZERO, Vector3.ZERO, 0.0)
+	check(driver.current_player_health < driver.max_player_health and mate.current_player_health < driver.current_player_health, "The crash hurts both, the belted driver less")
+	check(driver._crash_event == mate._crash_event and crash._occupants.is_empty(), "It counts as one accident for each")
+
 func run() -> void:
 	var world := Node3D.new()
 	root.add_child(world)
@@ -116,6 +139,7 @@ func run() -> void:
 	check(jolt_before_blackout and blackout_before_damage, "Real wall contact shows the forward jolt and then black before damage settles")
 	check(not backward_rebound, "Cabin camera returns to rest on the impact side")
 	check(driver.current_player_health < driver.max_player_health and driver.current_player_health > 0.0 and driver._crash_event > 0, "The seated player receives one injury from a real wall impact")
+	_check_everyone_aboard(world, vehicle, driver)
 	for failure in failures: push_error(failure)
 	if failures.is_empty(): print("PASS: crash thresholds, momentum, deduplication, seeded severing and seated wall impact")
 	quit(1 if not failures.is_empty() else 0)
