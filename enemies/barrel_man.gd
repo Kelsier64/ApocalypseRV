@@ -209,7 +209,7 @@ func _set_phase(next: Phase) -> void:
 		_trail_point = Vector3.INF
 		_update_collision(DISGUISED_HEIGHT)
 	elif next == Phase.CHASE:
-		get_node("/root/Sfx").accent(&"chase", self)
+		if CombatTargeting.hunts_local(target_player if is_instance_valid(target_player) else target_vehicle if is_instance_valid(target_vehicle) else null): get_node("/root/Sfx").accent(&"chase", self)
 		visual_height = 1.4
 		_last_rise_fraction = 1.0
 		_update_collision(STANDING_HEIGHT)

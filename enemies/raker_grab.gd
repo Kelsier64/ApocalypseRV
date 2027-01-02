@@ -73,7 +73,7 @@ func start(target: CharacterBody3D) -> bool:
 	return true
 
 func approach_velocity() -> Vector3:
-	if phase != Phase.REACH or reach_direction == Vector3.ZERO or not actor.is_foot_pursuit(victim):
+	if phase != Phase.REACH or reach_direction == Vector3.ZERO or not is_instance_valid(victim) or not actor.is_foot_pursuit(victim):
 		return Vector3.ZERO
 	if not actor._has_attack_line_of_sight_to_target(victim): return Vector3.ZERO
 	# One committed step. The player can still dodge laterally or use cover.
@@ -201,7 +201,7 @@ func escape() -> void:
 	_change(Phase.ESCAPE)
 
 func _release(reason: String) -> void:
-	var target := victim
+	var target: CharacterBody3D = victim if is_instance_valid(victim) else null
 	victim = null # Break both sides before callback (death/removal can re-enter).
 	if is_instance_valid(target): target.end_grab(actor, reason)
 	support = null
@@ -217,7 +217,7 @@ func cancel(reason: String = "interrupted") -> void:
 		if visual: visual.locked = 0
 
 func valid_contact(captured: bool) -> bool:
-	return contact_possible(victim, captured)
+	return contact_possible(victim if is_instance_valid(victim) else null, captured)
 
 func contact_possible(target: CharacterBody3D, captured: bool = false) -> bool:
 	contact_failure = ""

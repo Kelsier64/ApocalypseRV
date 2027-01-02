@@ -313,6 +313,10 @@ func _physics_process(delta: float):
 	if not use_sight:
 		_refresh_combat_target(locomotion_state == LocomotionState.CLIMBING, awareness_range)
 	var combat_node := _get_current_combat_target_node()
+	# It hunts the player it picked just now, not the first one it ever met.
+	if not use_sight and locomotion_state == LocomotionState.NORMAL and combat_node != null and combat_node.is_in_group(Groups.PLAYER) \
+			and not is_instance_valid(boarding.target_vehicle) and not is_instance_valid(boarding.cabin_vehicle):
+		target_player = combat_node
 	var player_in_reach := locomotion_state == LocomotionState.NORMAL and is_instance_valid(combat_node) and combat_node.is_in_group(Groups.PLAYER) and _can_attack_combat_target(current_combat_target, _has_attack_line_of_sight_to_target(combat_node))
 	if player_in_reach:
 		# Player melee owns this cooldown. Contact attacks must not replace it
@@ -344,7 +348,7 @@ func _physics_process(delta: float):
 					if not detection_target.is_empty():
 						current_combat_target = detection_target
 						var pursued := _get_current_combat_target_node()
-						if pursued != null and pursued.is_in_group(Groups.PLAYER):
+						if pursued != null and pursued.is_in_group(Groups.PLAYER) and CombatTargeting.hunts_local(pursued):
 							get_node("/root/Sfx").accent(&"chase", self)
 						ai_state = State.CHASE
 					
@@ -479,7 +483,7 @@ func _process_wander(delta: float) -> bool:
 # --- CHASING ---
 func _process_sight_search(delta: float) -> bool:
 	# Range still limits pursuit. Only the remembered position drives movement.
-	if not CombatTargeting.is_live_target(_last_seen_target) or not WorldEntities.same_world(self, _last_seen_target) \
+	if not is_instance_valid(_last_seen_target) or not CombatTargeting.is_live_target(_last_seen_target) or not WorldEntities.same_world(self, _last_seen_target) \
 		or global_position.distance_to(_get_node_target_position(_last_seen_target)) > lose_interest_range:
 		_end_sight_search()
 		return false
@@ -1511,11 +1515,14 @@ func _refresh_combat_target(is_climbing: bool, max_distance: float = INF, requir
 		# break the floor under our feet. Breach only when melee is obstructed.
 		var reachable_player: Node3D
 		var nearest_distance := INF
+		var takeable := false
 		for candidate in players:
 			var distance := _get_self_position().distance_to(_get_node_target_position(candidate))
-			if distance < nearest_distance and _can_attack_target_position(_get_node_target_position(candidate), _has_attack_line_of_sight_to_target(candidate)):
+			var free := _can_take(candidate)
+			if (free and not takeable or free == takeable and distance < nearest_distance) and _can_attack_target_position(_get_node_target_position(candidate), _has_attack_line_of_sight_to_target(candidate)):
 				reachable_player = candidate
 				nearest_distance = distance
+				takeable = free
 		if reachable_player != null:
 			target_player = reachable_player
 			current_combat_target = _build_combat_target(reachable_player, "player")
@@ -1538,6 +1545,10 @@ func _refresh_combat_target(is_climbing: bool, max_distance: float = INF, requir
 		_collect_structure_candidates(max_distance, require_sight),
 		is_climbing
 	)
+
+## False for a player another monster already holds. It turns to them only when nobody else is in reach.
+func _can_take(_player: Node3D) -> bool:
+	return true
 
 func _get_current_combat_target_node() -> Node3D:
 	var target_variant = current_combat_target.get("node", null)
