@@ -210,6 +210,11 @@ func play_at(event: SoundEvent, world_position: Vector3, gain_db := 0.0) -> bool
 	# The pool sits at the origin of the listening world and never moves.
 	return play(event, _ensure_pool(), world_position, gain_db)
 
+## A sound picked for this listener, with no source in the shared simulation.
+func play_local_at(event: SoundEvent, world_position: Vector3, gain_db := 0.0) -> bool:
+	if not is_instance_valid(_listener): return false
+	return play(event, _ensure_pool(), world_position, gain_db, true)
+
 
 ## The camera of the world being listened to, outdoors or inside a POI.
 func listener_camera() -> Camera3D:

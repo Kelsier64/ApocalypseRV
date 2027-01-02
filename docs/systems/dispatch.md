@@ -168,6 +168,9 @@ View every model in the [dispatch network playground](../../tests/playgrounds/di
 
 ## Implementation contracts
 
+- Co-op guests read the host's directory, board, coverage, survey records, deaths and quota through their local `DispatchNetwork` and `RelayDispatch`. The quota supplies demand counts, deadlines and fabrication authorizations. The host also forwards dispatch notices, radio lines and roof announcements. Station exteriors read their power state from this directory.
+- `StrikeControl` sends the host's round seed, crater center, impact point and final exterior camera. Guests animate the flight, play the alarms and blast effects, and apply cabin feedback for their listener. The host resolves harm, cancellation, the last print and the ending.
+
 - `SignalSchedule.at(time)` is pure: the same seed, id and time give the same segment. Its draws use their own `SitePlan.random_for` domains. Station reports hold a fixed `report_slot`, so a changed demand does not move what follows.
 - `SurveyAntenna.programmes` holds the one clock all signals share. It runs without power or a listener, stops only with the game, and is never saved. A receiver that is picked up and mounted again starts a new one.
 - `SignalBulletins` looks up real sites for clues and the guaranteed signals, so the receiver runs it on its worker thread together with the sources.

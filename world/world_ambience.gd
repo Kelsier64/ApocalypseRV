@@ -152,7 +152,7 @@ func play_next() -> bool:
 		last_distance = _rng.randf_range(INDOOR_DISTANCE.x, INDOOR_DISTANCE.y)
 		at = camera.global_position + flat * last_distance + Vector3.UP * _rng.randf_range(-1.0, 1.0)
 		event = INDOOR[last_sound]
-	return sfx.play_at(event, at, gain)
+	return sfx.play_local_at(event, at, gain)
 
 
 func _pick(chances: Dictionary[StringName, float]) -> StringName:

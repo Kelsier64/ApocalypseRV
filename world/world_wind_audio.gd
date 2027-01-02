@@ -130,7 +130,7 @@ func play_rush(strength: float) -> bool:
 	var at := camera.global_position + Vector3(cos(bearing), 0.0, sin(bearing)) * _rng.randf_range(RUSH_DISTANCE.x, RUSH_DISTANCE.y) \
 		+ Vector3.UP * _rng.randf_range(RUSH_HEIGHT.x, RUSH_HEIGHT.y)
 	var gain := RUSH_STRONG_DB * (1.0 - smoothstep(float(WorldWind.STRONG), float(WorldWind.GALE), strength))
-	if not sfx.play_at(rush_override if rush_override != null else TREE_RUSH, at, gain): return false
+	if not sfx.play_local_at(rush_override if rush_override != null else TREE_RUSH, at, gain): return false
 	rushes += 1
 	return true
 

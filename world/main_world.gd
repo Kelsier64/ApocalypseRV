@@ -31,7 +31,9 @@ func _enter_tree() -> void:
 	if not generator.gradual_opening: ready_for_play.connect(wake, CONNECT_ONE_SHOT)
 
 func wake() -> void:
-	if Coop.guest(): return Coop.session.settle_in_cabin()
+	if Coop.guest():
+		if $WorldGenerator.profile.opening_shelter_id() == "relay": Coop.session.settle_in_cabin()
+		return
 	if fresh_start and $WorldGenerator.profile.opening_shelter_id() == "relay":
 		$Player.recovery.wake_on_bed($NewRv/Chassis, false)
 		opening.wake()
@@ -39,6 +41,10 @@ func wake() -> void:
 func _ready() -> void:
 	super._ready()
 	if not restore_result.ok: return
+	if Coop.active():
+		var changes := OutdoorChanges.new()
+		changes.name = "OutdoorChanges"
+		add_child(changes)
 	get_node("StartRun").apply_actor_state()
 	if $WorldGenerator.profile.opening_shelter_id() == "relay" and not Coop.guest():
 		opening = OpeningRun.new()

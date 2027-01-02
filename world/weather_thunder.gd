@@ -39,6 +39,7 @@ var rng := RandomNumberGenerator.new()
 ## Brightness of the strike now, 0 to 1.
 var flash := 0.0
 var next_strike := INF
+var replica := false
 var bolt := LightningBolt.new()
 var light := DirectionalLight3D.new()
 var _strength := 0.0
@@ -95,13 +96,15 @@ func advance(delta: float, rainfall: float, shelter: float) -> void:
 	if delta <= 0.0: return
 	_advance_sound(delta, shelter)
 	_flash_age += delta
-	if rainfall < HEAVY_RAIN:
-		next_strike = INF
-		_burst_left = 0
-	else:
-		if not is_finite(next_strike): next_strike = rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y)
-		next_strike -= delta
-		if next_strike <= 0.0: _strike_next()
+	# The host supplies the bolt; the listener still hears its thunder locally.
+	if not replica:
+		if rainfall < HEAVY_RAIN:
+			next_strike = INF
+			_burst_left = 0
+		else:
+			if not is_finite(next_strike): next_strike = rng.randf_range(FIRST_STRIKE.x, FIRST_STRIKE.y)
+			next_strike -= delta
+			if next_strike <= 0.0: _strike_next()
 	flash = 0.0
 	for stroke in _strokes:
 		if _flash_age < stroke.x: continue
@@ -133,6 +136,12 @@ func _strike_next() -> void:
 
 
 func _strike(bearing: float, distance: float) -> void:
+	Coop.tell(get_parent(), &"show_lightning", [bearing, distance, rng.state])
+	show_strike(bearing, distance, rng.state)
+
+
+func show_strike(bearing: float, distance: float, seed_state: int) -> void:
+	rng.state = seed_state
 	_flash_age = 0.0
 	_strength = lerpf(1.0, 0.4, distance)
 	_nearness = clampf(1.0 - distance / LightningBolt.VISIBLE_DISTANCE, 0.0, 1.0)

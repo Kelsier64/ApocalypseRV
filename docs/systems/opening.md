@@ -31,6 +31,8 @@ Every production unit wakes on the RV print bed down the road from an online rel
 
 ## Implementation contracts
 
+- In co-op the host's `OpeningRun` sets the current feed order. `StartRun` mirrors it, the run phase and garage motion to each guest. The host tests the gate's sweep, moves the run into its next phase and decides when the exit can close.
+
 - `WorldField.opening` resolves the pair lazily. Workers share cached region keys and build their own site plans. `opening.plan.parking` is the RV centre. The RV faces back along the approach. `opening.id` and `opening.second_id` are stable site IDs. `RelayDirectory.opening_point` uses the building for dispatch, bulletin searches and giant protection.
 - [MainWorld](../../world/main_world.gd) places a fresh vehicle before streaming. The title waits for the wheels to settle. Direct launches wake at world readiness. Both call `BodyRecovery.wake_on_bed`, also used by the [fixed demo](../../tests/playgrounds/dispatch_demo_world.gd) with its own [profile](../../tests/playgrounds/support/dispatch_demo_profile.gd).
 - [StartRun](../../world/starting_shelter/start_run.gd) holds time, weather and outdoor encounters in `preparing`. No enemy waits in the opening station during preparation. The bunker uses its own instance ID and normal content rules. The first successful engine start emits `phase_changed("started")` once. Stopping the engine leaves the phase unchanged. The quota waits for `leave_radius` independently.

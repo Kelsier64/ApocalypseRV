@@ -574,7 +574,8 @@ func _physics_process(_delta: float) -> void:
 	if present and not _present and station.network != null:
 		station.network.arrive(instance_id)
 		# A staged scene leaves the world's own encounters out on purpose.
-		if station.network.get_parent().has_node("BlackApparitionEncounter"):
+		# In co-op the host decides what haunts the rooms.
+		if not Coop.guest() and station.network.get_parent().has_node("BlackApparitionEncounter"):
 			_visits += 1
 			_encounter = BlackApparitionEncounter.attach_interior(self, station.network.field(), layout.seed, _visits)
 	if not present and is_instance_valid(_encounter):

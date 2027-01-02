@@ -32,8 +32,9 @@ func _ready() -> void:
 			add_child(spike)
 	for x in [-1.05, 0.0, 1.05]:
 		RoadsideKit.part(self, Vector3(0.12, 0.012, DEPTH), Vector3(x, 0.067, 0), Color("dab454"))
-	body_entered.connect(_entered)
-	body_exited.connect(_exited)
+	if not Coop.guest():
+		body_entered.connect(_entered)
+		body_exited.connect(_exited)
 	set_physics_process(false)
 
 func _entered(body: Node3D) -> void:

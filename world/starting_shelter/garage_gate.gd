@@ -18,8 +18,12 @@ var left: AnimatableBody3D
 var right: AnimatableBody3D
 var left_closed := Vector3(-1.75, 2.5, 0)
 var right_closed := Vector3(1.75, 2.5, 0)
+var _replica := false
+var _synced := false
+var _received_progress := 0.0
 
 func configure() -> void:
+	_replica = Coop.guest()
 	left = get_node("LeftLeaf")
 	right = get_node("RightLeaf")
 	left.sync_to_physics = false
@@ -61,6 +65,9 @@ func sweep_occupied() -> bool:
 	return false
 
 func _physics_process(delta: float) -> void:
+	if _replica:
+		_follow_host(delta)
+		return
 	if not is_instance_valid(left) or stable(): return
 	if target < progress and sweep_occupied():
 		target = 1.0
@@ -72,13 +79,33 @@ func _physics_process(delta: float) -> void:
 		if _direction != 0.0:
 			_drive.stop()
 			_direction = 0.0
-			get_node("/root/Sfx").play(load(STOP), self, DRIVE_AT)
+			_play_cue(STOP)
 		progress = target
 		_apply_pose()
 		if target == 1.0: opened.emit()
 		else: closed.emit()
 
-func _drive_leaves(direction: float) -> void:
+func follow(host_progress: float, host_target: float) -> void:
+	_received_progress = host_progress
+	target = host_target
+	if not _synced:
+		progress = host_progress
+		_synced = true
+		_apply_pose()
+
+func _follow_host(delta: float) -> void:
+	if not _synced: return
+	if not stable():
+		var direction := signf(target - progress)
+		var speed := clampf(1.0 + (_received_progress - progress) * direction * 3.0, 0.75, 1.5)
+		progress = move_toward(progress, target, speed * delta / DURATION)
+		_drive_leaves(direction, false)
+		_apply_pose()
+	elif _direction != 0.0:
+		_drive.stop()
+		_direction = 0.0
+
+func _drive_leaves(direction: float, release := true) -> void:
 	if _drive == null:
 		_drive = SoundLoop.new()
 		_drive.stream = load("res://assets/audio/actions/gate_drive.wav")
@@ -88,10 +115,15 @@ func _drive_leaves(direction: float) -> void:
 		preload("res://assets/audio/attenuation/vehicle.tres").apply(_drive)
 		add_child(_drive)
 	if _direction != direction:
-		get_node("/root/Sfx").play(load(RELEASE), self, DRIVE_AT)
+		if release: _play_cue(RELEASE)
 		_direction = direction
 	var speed := smoothstep(0.0, .09, minf(progress, 1.0 - progress))
 	_drive.set_level(lerpf(.25, 1.0, speed), (.91 if direction < 0 else 1.0) * lerpf(.8, 1.0, speed))
+
+func _play_cue(path: String) -> void:
+	var host := Coop.hosting()
+	get_node("/root/Sfx").play(load(path), self, DRIVE_AT, 0.0, host)
+	if host: Coop.tell(Coop.session.world.get_node("StartRun"), &"show_gate_cue", [path])
 
 func _apply_pose() -> void:
 	if not is_instance_valid(left): return

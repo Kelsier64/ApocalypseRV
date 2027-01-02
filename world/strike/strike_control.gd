@@ -78,6 +78,17 @@ var _outside: Camera3D
 var _siren := AudioStreamPlayer.new()
 var _thud := AudioStreamPlayer.new()
 var _incoming := AudioStreamPlayer3D.new()
+var _replica := false
+var _hosting := false
+var _round_number := 0
+var _shown_rounds: Dictionary[int, StrikeImpact] = {}
+var _alarm_at := -INF
+var _print_elapsed := 0.0
+var _print_duration := 0.0
+var _sound_stamp := 0.0
+var _sound_flight := 0.0
+var _sound_target := Vector2.ZERO
+var _sound_height := 0.0
 
 
 func _init() -> void:
@@ -86,6 +97,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_replica = Coop.guest()
+	_hosting = Coop.hosting()
 	_siren.bus = &"Self"
 	_thud.bus = &"Effects"
 	_thud.stream = THUD
@@ -95,7 +108,15 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	for item in rounds: item.advance(delta)
+	if _replica:
+		_show_strike(delta)
+		return
+	for item in rounds:
+		if _hosting and (item == _round or item == _second): item.approach(delta)
+		else: item.advance(delta)
+	if _hosting:
+		_alarm_at = -INF
+		_print_duration = 0.0
 	var quota := network.dispatch.quota if network.dispatch != null else null
 	var crew := _crew()
 	if quota == null or not quota.under_strike() or crew.is_empty():
@@ -119,6 +140,74 @@ func _process(delta: float) -> void:
 		Stage.SIREN: _sound_siren(delta, quota, abroad, dead)
 		Stage.INCOMING: _fly(delta, quota, crew)
 		Stage.REPRINT: _watch_reprint(delta)
+
+
+## Audio follows the host's timers, mixed for the player at this machine.
+func net_state() -> Dictionary:
+	var stamp: float = Coop.session.bodies.clock
+	return {"stage": stage, "last": _last_round, "final": final, "alarm": _alarm_at,
+		"print": Vector2(snappedf(_print_elapsed, 0.05), _print_duration),
+		"flight": [stamp, snappedf(flight, 0.01), target, snappedf(_sound_height, 0.01)] if stage == Stage.INCOMING or
+			stage == Stage.REPRINT and _last_round == LastRound.FALLING else []}
+
+
+func apply_net_state(state: Dictionary) -> void:
+	var previous := stage
+	var previous_last := _last_round
+	stage = state.get("stage", stage)
+	final = state.get("final", final)
+	_last_round = state.get("last", _last_round)
+	_alarm_at = state.get("alarm", _alarm_at)
+	if stage != previous:
+		_siren.stop()
+		_cut = null
+		if stage != Stage.INCOMING: _incoming.stop()
+	if state.has("print"):
+		_print_elapsed = state.print.x
+		_print_duration = state.print.y
+		if _last_round == LastRound.PRINTING and previous_last != LastRound.PRINTING and _print_duration > 0.0:
+			_siren.stream = _compose_print(_print_duration)
+	if state.has("flight") and not state.flight.is_empty():
+		_sound_stamp = state.flight[0]
+		_sound_flight = state.flight[1]
+		_sound_target = state.flight[2]
+		_sound_height = state.flight[3]
+	if _last_round == LastRound.STALLED and previous_last == LastRound.PRINTING:
+		_siren.stream = _clip(_print_peak())
+		_siren.volume_db = PRINT_LOUD_DB
+		_siren.play()
+	if _last_round == LastRound.HIT and previous_last == LastRound.FALLING: _incoming.stop()
+
+
+func _host_play() -> float:
+	var play: float = Coop.session.bodies.link_of(Coop.session.HOST).play
+	return play
+
+
+func _show_strike(delta: float) -> void:
+	for item in rounds:
+		if item._hit: item.advance(delta)
+		else: item.approach(delta)
+	if stage == Stage.OFF or _mine() == null: return
+	var play := _host_play()
+	if stage != Stage.REPRINT:
+		if _muffled != _inside_here(): _muffle(_inside_here())
+		if _alarm_at != -INF:
+			_alarm(delta, _alarm_at - play if is_finite(play) else INF)
+		elif not _muffled: _siren.stop()
+		if stage == Stage.INCOMING:
+			flight = _sound_flight + (_sound_stamp - play if is_finite(play) else 0.0)
+			target = _sound_target
+			_sound_incoming()
+	elif _last_round == LastRound.PRINTING:
+		if _print_duration > 0.0: _sound_print(_print_elapsed, _print_duration)
+		else: _siren.stop()
+	elif _last_round == LastRound.FALLING:
+		flight = _sound_flight + (_sound_stamp - play if is_finite(play) else 0.0)
+		_incoming.global_position = Vector3(_sound_target.x, _sound_height + 2.0 + 14.0 * maxf(flight, 0.0), _sound_target.y)
+		_incoming.bus = &"Effects"
+		_incoming.volume_db = 0.0
+		if flight > 0.0 and not _incoming.playing: _incoming.play(maxf(0.0, INCOMING.get_length() - flight))
 
 
 ## Everyone alive, or everyone once nobody is.
@@ -155,6 +244,7 @@ func stand_down() -> void:
 	_siren.stop()
 	_incoming.stop()
 	if is_instance_valid(_round):
+		if _hosting: Coop.tell(self, &"forget_round", [_round.replica_id])
 		rounds.erase(_round)
 		_round.queue_free()
 	_round = null
@@ -227,6 +317,7 @@ func _pick(abroad: Array[CharacterBody3D]) -> CharacterBody3D:
 ## Even pairs, then one clip that accelerates to the top pace. It ends on a whole pair, rests a few beats
 ## and leaves the whistle alone, so its direction is clear.
 func _alarm(delta: float, left: float) -> void:
+	if _hosting: _alarm_at = snappedf(Coop.session.bodies.clock + left, 0.05) if is_finite(left) else INF
 	_beat -= delta
 	var rules := DispatchNetwork.rules()
 	var base := _along(rules.strike_beat)
@@ -462,11 +553,12 @@ func _turn(crew: Array[CharacterBody3D]) -> void:
 
 func _sound_incoming() -> void:
 	var player := _mine()
+	if _hosting: _sound_height = _ground(target.x, target.y)[0]
 	if player == null or flight > _whistle or flight <= 0.0: return
 	if inside(player):
 		_incoming.stop()
 		return
-	var height: float = _ground(target.x, target.y)[0]
+	var height: float = _sound_height if _replica or _hosting else _ground(target.x, target.y)[0]
 	_incoming.global_position = Vector3(target.x, height + 2.0 + 14.0 * flight, target.y)
 	var sfx := get_node("/root/Sfx")
 	_incoming.bus = sfx.bus_at(_incoming.global_position, player.get_world_3d())
@@ -489,15 +581,17 @@ func _land(quota: DispatchQuota) -> void:
 	if item.dud and (not above.is_empty() or _crowded(middle)):
 		# A dud is a solid obstacle, so it never stands inside something.
 		rounds.erase(item)
+		if _hosting: Coop.tell(self, &"forget_round", [item.replica_id])
 		item.queue_free()
 		item = _prepare(target, false, 0.0)
 	var origin := middle + Vector3.UP * 0.6
 	if not above.is_empty():
 		item.strike_above(above.point)
 		origin = above.point + Vector3.UP * 0.3 # Outside, so whatever it met shields the people under it.
-	item.advance(0.001)
+	item.advance(maxf(-item.time, 0.0) + 0.001 if _hosting else 0.001)
 	if not item.dud: _harm(item, origin, rv)
 	_shake(origin, item.dud)
+	if _hosting: Coop.tell(self, &"show_impact", [item.replica_id, item._target, item.bare, origin, true])
 	if not final: return
 	final = false
 	if not exposed(_mark) and not _mark.is_player_dead: return # They reached cover; the next one waits for them.
@@ -560,12 +654,14 @@ func _watch_reprint(delta: float) -> void:
 			_finish()
 			return
 		if flight > 0.0: _incoming.global_position = _home.global_position + Vector3.UP * (2.0 + 14.0 * flight)
+		if _hosting and flight > 0.0: _last_round_sound()
 		if _outside == null and flight <= outside_lead:
 			for player in Players.all(self): player.recovery.hold_for_final_impact()
 			_show_from_outside()
 		if _second == null and flight <= StrikeImpact.SEEN:
-			_second = _prepare(Vector2(_home.global_position.x, _home.global_position.z), false, maxf(flight, 0.0))
-			_second.strike_above(_home.global_position + Vector3.DOWN * 1.4) # The fire rises from its mark, so this wraps the hull.
+			# The fire rises from its mark, so the last round aims under the hull.
+			_second = _prepare(Vector2(_home.global_position.x, _home.global_position.z), false, maxf(flight, 0.0),
+				_home.global_position + Vector3.DOWN * 1.4)
 		if flight <= 0.0 and _last_round == LastRound.FALLING: _destroy_home()
 		if flight <= -SHOWN: _finish()
 		return
@@ -609,6 +705,9 @@ func _watch_reprint(delta: float) -> void:
 
 
 func _sound_print(elapsed: float, duration: float) -> void:
+	if _hosting:
+		_print_elapsed = elapsed
+		_print_duration = duration
 	var starting := _last_round != LastRound.PRINTING
 	if starting:
 		_last_round = LastRound.PRINTING
@@ -625,10 +724,17 @@ func _send_last_round(hold: float) -> void:
 		return
 	_last_round = LastRound.FALLING
 	flight = outside_lead + hold
+	if _hosting: _last_round_sound()
 	_incoming.global_position = _home.global_position + Vector3.UP * (2.0 + 14.0 * flight)
 	_incoming.bus = &"Effects"
 	_incoming.volume_db = 0.0
 	_incoming.play(maxf(0.0, INCOMING.get_length() - flight))
+
+
+func _last_round_sound() -> void:
+	var at := _home.global_position
+	target = Vector2(at.x, at.z)
+	_sound_height = at.y
 
 
 ## The vehicle that could print is what the last round is for, so its end is watched from outside.
@@ -652,12 +758,24 @@ func _show_from_outside() -> void:
 		if free > clearest + 0.5:
 			clearest = free
 			best = place if hit.is_empty() else hit.position.lerp(middle, 0.06)
+	show_outside(best, middle)
+	if _hosting: Coop.tell(self, &"show_outside", [best, middle])
+
+
+func show_outside(at: Vector3, middle: Vector3) -> void:
+	var player := _mine()
+	if player == null or is_instance_valid(_outside): return
 	_outside = Camera3D.new()
 	_outside.fov = 62.0
 	_outside.cull_mask = (player.camera.cull_mask | PlayerVisual.FULL_BODY_LAYER) & ~PlayerVisual.LOCAL_VIEW_LAYER
-	_home.get_parent().add_child(_outside)
-	_outside.look_at_from_position(best, middle)
+	var parent := network.get_parent() if _replica else _home.get_parent()
+	parent.add_child(_outside)
+	_outside.look_at_from_position(at, middle)
 	_outside.make_current()
+	if _replica:
+		player.recovery.hold_for_final_impact()
+		var manager := indoors(player)
+		if manager != null: manager.show_recovery_camera(true)
 	HUDVisibility.set_cinematic(player.get_viewport(), true)
 
 
@@ -672,6 +790,7 @@ func _destroy_home() -> void:
 	_siren.stop()
 	_incoming.stop()
 	_second.advance(maxf(0.0, -_second.time) + 0.001)
+	if _hosting: Coop.tell(self, &"show_impact", [_second.replica_id, _second._target, true, _second._target, false])
 	var blast := DispatchNetwork.rules().blast()
 	var origin := _home.global_position + Vector3.UP * 1.2
 	var players := Players.all(self)
@@ -726,7 +845,7 @@ func _finish() -> void:
 	ending = RunEnding.begin(mine if mine != null else _crew()[0], CAUSE, &"vehicle" if _last_round >= LastRound.FALLING else &"")
 
 
-func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:
+func _prepare(at: Vector2, dud: bool, lead: float, above := Vector3.INF) -> StrikeImpact:
 	var item := StrikeImpact.new()
 	add_child(item)
 	var field := network.field()
@@ -736,14 +855,63 @@ func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:
 	var level := func(x: float, z: float) -> Array:
 		var ground := _ground(x, z)
 		return [ground[0] + apron, ground[1]]
-	item.setup(rng.randi() & 0x7fffffff, at, paved, dud, level, lead)
+	var seed_value := rng.randi() & 0x7fffffff
+	item.each_machine = _hosting
+	item.setup(seed_value, at, paved, dud, level, lead)
+	if above.is_finite(): item.strike_above(above)
+	if _hosting:
+		_round_number += 1
+		item.replica_id = _round_number
+		Coop.tell(self, &"show_round", [item.replica_id, seed_value, item.crater.position, item.crater.basis.y,
+			paved, dud, apron, lead, Coop.session.bodies.clock, above])
 	rounds.append(item)
 	var players := Players.all(self)
 	for old: StrikeImpact in rounds.duplicate():
 		if old == item or players.any(func(player: Node3D) -> bool: return old.crater.global_position.distance_to(position_of(player)) < KEEP): continue
 		rounds.erase(old)
+		if _hosting: Coop.tell(self, &"forget_round", [old.replica_id])
 		old.queue_free()
 	return item
+
+
+func show_round(id: int, seed_value: int, center: Vector3, normal: Vector3, paved: bool,
+		dud: bool, apron: float, lead: float, stamp: float, above: Vector3) -> void:
+	if _shown_rounds.has(id): return
+	var level := func(x: float, z: float) -> Array:
+		if x == center.x and z == center.z: return [center.y, normal]
+		var ground := _ground(x, z)
+		return [ground[0] + apron, ground[1]]
+	var play := _host_play()
+	var item := StrikeImpact.new()
+	item.each_machine = true
+	item.replica_id = id
+	add_child(item)
+	item.setup(seed_value, Vector2(center.x, center.z), paved, dud, level, maxf(0.001, lead - maxf(0.0, play - stamp)) if is_finite(play) else lead)
+	if above.is_finite(): item.strike_above(above)
+	rounds.append(item)
+	_shown_rounds[id] = item
+
+
+func forget_round(id: int) -> void:
+	if not _shown_rounds.has(id): return
+	var item := _shown_rounds[id]
+	_shown_rounds.erase(id)
+	rounds.erase(item)
+	item.queue_free()
+
+
+func show_impact(id: int, at: Vector3, above: bool, origin: Vector3, shake: bool) -> void:
+	var item: StrikeImpact = _shown_rounds.get(id)
+	if not is_instance_valid(item) or item._hit: return
+	if above: item.strike_above(at)
+	item.advance(maxf(-item.time, 0.0) + 0.001)
+	_incoming.stop()
+	_siren.stop()
+	_alarm_at = -INF
+	if shake:
+		stage = Stage.SIREN
+		_shake(origin, item.dud)
+	else: _last_round = LastRound.HIT
 
 
 ## [height, normal] of the ground as built, or as planned where nothing is loaded.
@@ -833,11 +1001,14 @@ func _shake(origin: Vector3, dud: bool) -> void:
 		if strength <= 0.0: continue
 		# High on the side that faces the blast, so the body leans away before it settles.
 		var struck: Vector3 = rv.to_global(Vector3(clampf(local.x, HULL.position.x, HULL.end.x), HULL.get_center().y, clampf(local.z, HULL.position.z, HULL.end.z)))
-		rv.blast_wave(struck, (struck - origin).normalized(), strength, rules.shake_speed)
+		if not _replica: rv.blast_wave(struck, (struck - origin).normalized(), strength, rules.shake_speed)
 		if rv != aboard: continue
+		if _replica and is_instance_valid(mine.seated_in) and mine.seated_in.has_method("cabin_impact"):
+			mine.seated_in.cabin_impact((origin - struck).normalized(), strength)
+			mine.seated_in.cabin_shake(strength)
 		_thud.volume_db = lerpf(-20.0, -2.0, strength)
 		_thud.play()
-		get_node("/root/Sfx").play(RATTLE, rv, rv.to_local(struck))
+		get_node("/root/Sfx").play(RATTLE, rv, rv.to_local(struck), 0.0, _hosting or _replica)
 
 
 func _outdoors() -> World3D:

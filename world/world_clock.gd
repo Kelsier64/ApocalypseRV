@@ -5,6 +5,7 @@ signal minute_changed(day: int, hour: int, minute: int)
 const DAY_SECONDS := 86400.0
 const HOUR_SECONDS := 3600.0
 const DEFAULT_TIME := 8.0 * 3600.0
+const REPLICA_BUFFER := 0.25 ## Leaves two host samples around the time being shown.
 @export_range(1.0, 1440.0) var day_length_minutes := 30.0
 @export var atmosphere: WorldAtmosphereProfile = preload("res://world/world_atmosphere_profile.tres")
 var elapsed_seconds := DEFAULT_TIME
@@ -53,9 +54,12 @@ var sun: DirectionalLight3D
 var sky_material: ShaderMaterial
 var _last_minute := -1
 var _stream_visibility := WorldStreamVisibility.new()
+var _replica := false
+var _samples: Array[Dictionary] = []
 @onready var game_settings = get_node("/root/GameSettings")
 
 func _ready() -> void:
+	_replica = Coop.guest()
 	# Inherit the owning world's pause/staging state; an explicit PAUSABLE
 	# mode would keep advancing even under a disabled checkpoint candidate.
 	process_mode = Node.PROCESS_MODE_INHERIT
@@ -104,6 +108,7 @@ func _ready() -> void:
 	_lit_mist.name = "WeatherMist"
 	add_child(_lit_mist)
 	thunder = WeatherThunder.new()
+	thunder.replica = _replica
 	thunder.initialize(world_seed)
 	add_child(thunder)
 	moon.initialize(world_seed)
@@ -137,7 +142,9 @@ func _on_video_setting_changed(key: StringName, _value: Variant) -> void:
 	if key == &"fog_quality": apply_time()
 
 func _process(delta: float) -> void:
-	if running:
+	if _replica:
+		_show_host_time(delta)
+	elif running:
 		advance(delta)
 	else:
 		# Opening preparation freezes simulation, not camera/scenery visibility.
@@ -151,11 +158,53 @@ func game_seconds_per_real_second() -> float:
 	return DAY_SECONDS / (maxf(1.0, day_length_minutes) * 60.0)
 
 func advance_game_seconds(seconds: float, visual_delta: float) -> void:
+	if _replica: return
 	if not is_finite(seconds) or seconds < 0.0: return
 	elapsed_seconds += seconds
 	if weather_running: weather.advance(seconds)
 	apply_time(visual_delta)
 	_notify_minute()
+
+func net_state() -> Dictionary:
+	var segment := weather.capture()
+	segment.transition_elapsed = snappedf(segment.transition_elapsed, 0.01)
+	segment.remaining = snappedf(segment.remaining, 0.01)
+	return {"stamp": Coop.session.bodies.clock, "time": snappedf(elapsed_seconds, 0.01),
+		"running": running, "weather_running": weather_running, "pace": day_length_minutes,
+		"weather": segment, "wind": wind.net_segment(), "fog": snappedf(deviation_fog, 0.001)}
+
+func apply_net_state(changed: Dictionary) -> void:
+	var sample: Dictionary = {} if _samples.is_empty() else _samples.back().duplicate()
+	sample.merge(changed, true)
+	_samples.append(sample)
+
+func _show_host_time(delta: float) -> void:
+	if not _samples.is_empty():
+		var play: float = Coop.session.bodies.link_of(Coop.session.HOST).play - REPLICA_BUFFER
+		if is_nan(play): play = _samples[0].stamp
+		while _samples.size() > 1 and _samples[1].stamp <= play: _samples.pop_front()
+		var from := _samples[0]
+		var to := _samples[1] if _samples.size() > 1 else from
+		var weight := clampf(inverse_lerp(from.stamp, to.stamp, play), 0.0, 1.0) if from != to else 0.0
+		running = from.running
+		weather_running = from.weather_running
+		day_length_minutes = from.pace
+		elapsed_seconds = lerpf(from.time, to.time, weight)
+		deviation_fog = lerpf(from.fog, to.fog, weight)
+		var next_segment: bool = to.weather.rng_state != from.weather.rng_state and elapsed_seconds >= to.time - to.weather.transition_elapsed
+		var segment: Dictionary = to.weather if next_segment else from.weather
+		weather.source = segment.source
+		weather.target = segment.target
+		weather.rng.state = segment.rng_state
+		var drift: float = elapsed_seconds - (to.time if next_segment else from.time) if weather_running else 0.0
+		weather.transition_elapsed = clampf(segment.transition_elapsed + drift, 0.0, WorldWeather.TRANSITION)
+		weather.remaining = maxf(0.01, segment.remaining - drift)
+		wind.apply_net_segment(to.wind if next_segment else from.wind)
+	apply_time(delta)
+	_notify_minute()
+
+func show_lightning(bearing: float, distance: float, seed_state: int) -> void:
+	thunder.show_strike(bearing, distance, seed_state)
 
 ## The clock of the world `from` belongs to. Interior viewports sit under their outdoor
 ## world's instance manager, so walking up through them finds that run's clock indoors.

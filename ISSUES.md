@@ -17,6 +17,41 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** `MegashelterPlan._roof_plants` was called for them, but every candidate overlapped the collider of its own roof. The test is fixed and the call now belongs to the stepped family alone, so the other buildings look as before.
 - **Unknown.** Whether equipment on those roofs would block the way from the stair house to the mast.
 
+## A streamed Barrel Man has no co-op replica state
+
+- **Symptom.** When an outdoor Barrel Man spawns during co-op, `CoopState._publish` calls the missing `BarrelMan.net_state()` and the guest receives no spawn.
+- **Reproduction.** At `7b8d6045` with the outdoor replication changes, start a two-player run at seed 4242, start the RV and move the streaming anchor north from the parking area toward tile `(-9, 91)`. The initial version of `test_coop_world.gd` reproduced this when it moved both players to a bed fixture near the relay building.
+- **Attempts.** Confirmed the host reaches `CoopState._publish` when the tile publishes a Barrel Man. The outdoor regression keeps the bed fixture above the RV parking site.
+- **Unknown.** Which other monster types lack replica support and how the Barrel Man's explosion state should be represented.
+
+## Co-op loading can time out on the real-time runner
+
+- **Symptom.** Both peers join, but neither reports the world playable. The host builds the opening tiles and the guest log contains only the Godot banner.
+- **Reproduction.** On `7b8d6045` with the outdoor replication changes, an initial `uv run scripts/test.py --test-filter test_coop_world.gd --real-time --timeout-seconds 480` reproduces this at seed 4242, port 24850.
+- **Attempts.** Both the default cadence and a later real-time retry passed the outdoor regression.
+- **Unknown.** Whether the timeout occurs outside the real-time runner or whether the guest received the dispatch before the loading barrier stalled.
+
+## The co-op death test can miss the guest's end report
+
+- **Symptom.** The host returns to the title, but the guest's result file does not appear before the host's test deadline. The test reports a missing guest ending and a null run account.
+- **Reproduction.** At `132d271c` with outdoor replication, run `uv run scripts/test.py --test-filter 'test_coop_death.gd,test_coop_run.gd,test_coop_world.gd' --smoke --keep-going`. The first check timed out at seed 4242.
+- **Attempts.** `test_coop_death.gd` passed when rerun alone on the same code. The co-op driving and outdoor checks and main-scene smoke passed in the combined run.
+- **Unknown.** Whether the guest missed the end notification or had yet to write its result when the host checked.
+
+## The belted driver sometimes takes full crash damage in the injury test
+
+- **Symptom.** `test_rv_crash_injury.gd` fails at times with "The crash hurts both, the belted driver less": driver and teammate both lose 39.5 health, where the belted driver should lose 19.8.
+- **Reproduction.** `uv run scripts/test.py --test-filter test_rv_crash_injury.gd`, repeated. It failed 2 of 8 runs at 85fcd962, which does not change the crash code of `main`.
+- **Attempts.** None beyond repeating it.
+- **Unknown.** Whether the driver has lost the seat after the wall impact that comes first, and whether it happens in play.
+
+## A guest's station rooms stay dark after the host repairs it
+
+- **Symptom.** In co-op the stairs and the dispatch room come on for a guest, but the other rooms of a station that stood loaded keep their lamps and fans off.
+- **Reproduction.** Found by reading the code, not run: `RelayStation._process` on a replica only calls `DispatchRoom.abandon` and `charge`, while the lamps and ducts are restored by `_spread_light`, which follows `_woke` on the host.
+- **Attempts.** None.
+- **Unknown.** Whether the announcement inside the rooms is missing for the same reason.
+
 ## Raker Lets Go of a Player Grabbed From Behind
 
 - **Symptom.** A Raker that grabs a standing player who faces away drops the hold after about 0.8 s, before the bite. The player loses nothing even without breaking free.

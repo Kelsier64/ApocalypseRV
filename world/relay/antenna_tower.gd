@@ -27,6 +27,7 @@ var _echo := AudioStreamPlayer3D.new()
 var _lens: StandardMaterial3D
 var _halo := ShaderMaterial.new()
 var _lights: Array[OmniLight3D] = []
+var _session: Node
 
 
 func _init() -> void:
@@ -66,6 +67,8 @@ func _mount(player: AudioStreamPlayer3D, bus: StringName, db: float) -> void:
 	SoundAttenuation.set_level_db(player, db, HORN_DB)
 	add_child(player)
 
+func _ready() -> void:
+	if Coop.active(): _session = Coop.session
 
 func say(clip: AudioStream, caption: String) -> void:
 	for player: AudioStreamPlayer3D in [horns, _echo]:
@@ -76,7 +79,11 @@ func say(clip: AudioStream, caption: String) -> void:
 
 ## Every station breathes with the same clock.
 func _process(_delta: float) -> void:
-	advance(Time.get_ticks_msec() * 0.001, online)
+	var clock := Time.get_ticks_msec() * 0.001
+	if is_instance_valid(_session):
+		var host_time: float = _session.bodies.clock if _session.is_host else _session.bodies.link_of(_session.HOST).play
+		if is_finite(host_time): clock = host_time
+	advance(clock, online)
 
 
 func advance(clock: float, online: bool) -> void:
