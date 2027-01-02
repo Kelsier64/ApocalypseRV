@@ -523,10 +523,31 @@ func _test_pressure_resampling(checkpoint: Node, world: Node3D) -> void:
 		else:
 			check(false, "Read the forest threshold checkpoint")
 		DirAccess.remove_absolute(path)
+	_test_shared_pressure(world, pressure, player, delta)
 	player.global_transform = original_pose
 	pressure.restore(original_pressure)
 	pressure.enabled = false
 	start.phase = original_start.phase
+
+## The one furthest along is judged, and the pressure goes on for whoever stays outside.
+func _test_shared_pressure(world: Node3D, pressure: DeviationPressure, player: Node3D, delta: float) -> void:
+	var mate := preload("res://player/player.tscn").instantiate() as CharacterBody3D
+	mate.controls = RemoteControls.new()
+	world.add_child(mate)
+	mate.global_position = player.global_position + Vector3(player.global_position.x, 0, player.global_position.z).normalized() * 50.0
+	pressure.restore({})
+	pressure._physics_process(delta)
+	check(pressure._leader == mate, "The player furthest along is judged")
+	var clock := world.get_node("WorldClock") as WorldClock
+	var instances := world.get_node("PoiInstances") as PoiInstanceManager
+	pressure.state.fog = WorldWeather.FOG_LIGHT
+	instances.busy = true
+	pressure._sample_timer = delta * 10.0
+	pressure._physics_process(delta)
+	check(clock.deviation_fog == 0.0 and pressure._sample_timer > 0.0, "Indoors the fog leaves the local screen while the pressure goes on outside")
+	instances.busy = false
+	mate.remove_from_group(Groups.PLAYER)
+	mate.queue_free()
 
 func _pressure_timing(pressure: DeviationPressure, delta: float) -> Vector3:
 	pressure._physics_process(delta)
