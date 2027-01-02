@@ -64,7 +64,7 @@ func corner(stage: Node3D, player: CharacterBody3D, statue: BronzeStatue) -> voi
 		check(statue.position == origin or statue.position.distance_to(origin) > 0.5, "Discrete hidden jumps")
 		origin = statue.position
 	check(statue._visible_samples(player, statue.global_transform, statue.SAMPLES.size()) > statue.SAMPLES.size() / 2.0, "Corner reveals most of the figure together")
-	check(statue.stops == 1 and statue.net_state().piano >= 0, "One cue at the corner")
+	check(statue.stops == 1 and statue.net_state().piano, "One cue at the corner")
 	check(statue.global_basis.z.dot(Vector3.BACK) > 0.9, "Faces down the new hallway at reveal")
 	var landing := statue.position
 	for i in 30: statue._physics_process(1.0 / 60)
@@ -161,7 +161,7 @@ func run() -> void:
 	var heading := statue.global_basis
 	statue._physics_process(dt)
 	check(statue.stops == 2 and statue.target_player == player, "New viewer arrests the rush")
-	check(statue.net_state().piano == -1 and statue.position.distance_to(previous) >= statue.rush_speed * dt - statue.move_speed * dt, "Active cue suppresses a second phrase during a blink")
+	check(not statue.net_state().piano and statue.position.distance_to(previous) >= statue.rush_speed * dt - statue.move_speed * dt, "Active cue suppresses a second phrase during a blink")
 	check(statue.global_basis.is_equal_approx(heading) and is_equal_approx(statue.position.x, previous.x),
 		"Reopening eyes spends the remaining travel straight ahead")
 	var ledge := box(stage, Vector3(0, 0.55, 4), Vector3(8, 1.1, 0.1))
@@ -185,35 +185,28 @@ func run() -> void:
 	stage.add_child(replica)
 	replica.apply_net_state({"stops": 0, "rush": true})
 	var visual: Node3D = replica.get_node("Model")
-	check(statue.net_state().piano == -1, "Ongoing playback suppresses repeated piano")
+	check(not statue.net_state().piano, "Ongoing playback suppresses repeated piano")
 	replica.apply_net_state(statue.net_state())
 	check(visual.global_position.is_equal_approx(boundary) and replica.stops == statue.stops, "Guest sees the end of the rush")
 	replica.position = statue.position
 	check(visual.global_position.is_equal_approx(statue.position), "Guest follows slow glide without delay")
 	var sound: AudioStreamPlayer3D = statue.get_node("Stop")
-	var last := statue.phrases.find(sound.stream)
 	var previous_position := statue.position
-	var round_seen := {}
-	for i in range(2 * statue.phrases.size() + 1):
+	for fraction: float in [0.5, 1.0]:
 		sound.stop()
 		replica.get_node("Stop").stop()
 		statue.position = previous_position
 		player.camera.rotation.y = PI
-		var travel := statue.PIANO_DISTANCE * (0.5 if i == 0 else 1.0)
+		var travel := statue.PIANO_DISTANCE * fraction
 		statue._physics_process(travel / statue.rush_speed)
 		player.camera.rotation.y = 0
 		statue._physics_process(dt)
 		replica.apply_net_state(statue.net_state())
-		var phrase: int = statue.net_state().piano
-		if i == 0:
-			check(phrase == -1 and not sound.playing, "Small shifts stay silent even when idle")
+		if fraction < 1.0:
+			check(not statue.net_state().piano and not sound.playing, "Small shifts stay silent even when idle")
 			continue
-		check(phrase >= 0 and sound.playing and phrase != last, "Threshold blink plays a new phrase immediately")
-		check(replica.get_node("Stop").playing and replica.get_node("Stop").stream == sound.stream, "Guest matches the host phrase")
-		if i % statue.phrases.size() == 0: round_seen.clear()
-		check(not round_seen.has(phrase), "No duplicate within a shuffled round")
-		round_seen[phrase] = true
-		last = phrase
+		check(statue.net_state().piano and sound.playing, "Threshold blink plays immediately when idle")
+		check(replica.get_node("Stop").playing and replica.get_node("Stop").stream == sound.stream, "Guest matches the host cue")
 	statue.position = previous_position
 	replica.free()
 	var packet := StreamPeerBuffer.new()

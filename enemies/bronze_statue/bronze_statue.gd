@@ -10,7 +10,6 @@ const Perception := preload("res://core/apparition_perception.gd")
 const JUMP_INTERVAL := 0.3
 const PIANO_DISTANCE := 0.3
 const REVEAL_SAMPLES := 4
-@export var phrases: Array[AudioStream]
 @export var rush_speed := 4.0
 @onready var ladle: Node3D = $Model/Ladle
 var rushed := false
@@ -21,9 +20,7 @@ var _swing: Tween
 var _replica := false
 var _rush_origin := Vector3.ZERO
 var _budget := 0.0
-var _remaining: Array[int] = []
-var _last_phrase := -1
-var _piano := -1
+var _piano := false
 var jump_stamp := -1.0
 var _synced := false
 var _stop_pose := Transform3D.IDENTITY
@@ -228,20 +225,9 @@ func _touch(people: Array, pose: Transform3D = global_transform) -> bool:
 				break
 	return killed
 
-func _next_phrase() -> int:
-	if _remaining.is_empty():
-		_remaining.assign(range(phrases.size()))
-		_remaining.shuffle()
-		if _remaining.back() == _last_phrase:
-			_remaining.reverse()
-	_last_phrase = _remaining.pop_back()
-	return _last_phrase
-
 func _end_rush() -> void:
 	if not rushed: return
-	_piano = -1
-	if global_position.distance_to(_rush_origin) + 0.00001 >= PIANO_DISTANCE and not $Stop.playing:
-		_piano = _next_phrase()
+	_piano = global_position.distance_to(_rush_origin) + 0.00001 >= PIANO_DISTANCE and not $Stop.playing
 	rushed = false
 	stops += 1
 	_stop_pose = transform
@@ -255,8 +241,7 @@ func disengage() -> void:
 	rushed = false
 
 func play_stop() -> void:
-	if _piano >= 0 and not $Stop.playing:
-		$Stop.stream = phrases[_piano]
+	if _piano and not $Stop.playing:
 		$Stop.play()
 	if _swing: _swing.kill()
 	_swing = create_tween()
