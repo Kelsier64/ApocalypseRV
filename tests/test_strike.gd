@@ -62,6 +62,9 @@ func _run() -> void:
 	await _final_protected()
 	await _tear_down()
 	await _build()
+	await _team()
+	await _tear_down()
+	await _build()
 	await _salvage_dud()
 	await _tear_down()
 	for message in failures: push_error(message)
@@ -787,6 +790,103 @@ func _final_protected() -> void:
 	check(not player.is_player_dead and player.current_player_health == player.max_player_health, "Both rounds spare the body")
 	check(strikes._burst and strikes._home == rv and strikes._panels().all(func(panel: Node) -> bool: return panel.is_destroyed), "The last round still destroys the RV without a reprint")
 	_check_filed(unit)
+
+
+## A teammate keeps the strike going, is judged on their own and shares the end.
+func _team() -> void:
+	var mate: CharacterBody3D = preload("res://player/player.tscn").instantiate()
+	mate.controls = RemoteControls.new()
+	mate.position = Vector3(61, 1, 0)
+	world.add_child(mate)
+	await frames(20)
+	var source := Node3D.new()
+	world.add_child(source)
+	strikes._harm(source, Vector3(60.5, 1, rules.blast_radius * 0.7), null)
+	source.free()
+	check(player.current_player_health < player.max_player_health and mate.current_player_health < mate.max_player_health, "One blast hurts everyone in reach")
+	for person in [player, mate]: person.current_player_health = person.max_player_health
+	mate.position = Vector3(-60, 1, 0)
+	mate.god_mode = true
+	var manager := PoiInstanceManager.new()
+	world.add_child(manager)
+	var room := SubViewport.new()
+	room.own_world_3d = true
+	var slab := StaticBody3D.new()
+	slab.add_child(CollisionShape3D.new())
+	slab.get_child(0).shape = WorldBoundaryShape3D.new()
+	room.add_child(slab)
+	manager.add_child(room)
+	manager.stream_anchor = player.position
+	_countdown(network.strike_length())
+	await frames(3)
+	player.reparent(room)
+	await frames(2)
+	var drop := strikes._siren.stream
+	check(strikes._siren.playing and drop != StrikeControl.SIREN and drop != strikes._cut and not strikes._lost, "The alarm breaks up for the one indoors, not for the strike")
+	strikes._next = strikes._along(rules.strike_lead) + 1.0
+	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.INCOMING, 2.0) and strikes._mark == mate, "The next round is meant for the one outdoors")
+	check(await until(func() -> bool: return strikes.stage == StrikeControl.Stage.SIREN, rules.strike_lead.x + 0.5), "It lands")
+	check(strikes._siren.stream == drop and not strikes._incoming.playing, "Nothing of it is heard indoors")
+	mate.reparent(room)
+	await frames(2)
+	check(strikes._lost, "With everyone indoors nobody can be placed")
+	player.reparent(world)
+	await frames(2)
+	check(not strikes._lost and strikes._siren.playing and strikes._siren.stream == StrikeControl.SIREN, "One player outside brings the alarm back")
+	mate.reparent(world)
+	await frames(2)
+	var abroad: Array[CharacterBody3D] = [player, mate]
+	strikes._graces[mate.get_instance_id()] = 1.0
+	check(range(20).all(func(_i: int) -> bool: return strikes._pick(abroad) == player), "Whoever just woke is not aimed at")
+	strikes._graces[mate.get_instance_id()] = 0.0
+	check(range(20).any(func(_i: int) -> bool: return strikes._pick(abroad) == mate), "Anyone else may be")
+	_call_off()
+	await frames(2)
+	await _team_end(mate, room)
+	player.reparent(world)
+	manager.free()
+
+
+func _team_end(mate: CharacterBody3D, room: SubViewport) -> void:
+	var station: CraftingStation = rv.get_node("CraftingStation")
+	rv.inventory.clear()
+	rv.current_power = rv.max_power
+	rv.deposit_materials(recipe.costs)
+	mate.god_mode = false
+	player.position = Vector3(60, 1, 0)
+	_countdown(0.0)
+	check(await until(func() -> bool: return strikes.final, StrikeControl.OUTDOORS + 1.0) and strikes._mark == player, "The final round follows someone in the open")
+	player.reparent(room)
+	await frames(2)
+	check(strikes.final and strikes._mark == mate, "It turns to the other when that one takes cover")
+	player.reparent(world)
+	mate.reparent(room)
+	await frames(2)
+	check(strikes._mark == player, "And back")
+	mate.reparent(world)
+	mate.set_physics_process(false)
+	mate.global_position = rv.to_global(Vector3(0, StrikeControl.HULL.position.y + 0.1, -signf(station.position.z) * 1.5))
+	check(await until(func() -> bool: return player.is_player_dead, rules.final_lead + 1.0), "The final round kills")
+	check(mate.is_player_dead and player.recovery.condemned and mate.recovery.condemned, "The unit is written off with everyone in it")
+	var pacing: Node = player.recovery
+	var ordered := func() -> bool: return player.recovery.awaiting_print() or mate.recovery.awaiting_print()
+	check(await until(ordered, pacing.FALL_SECONDS + pacing.DEATH_FADE_SECONDS + pacing.RECORD_SECONDS + DeathLog.DENIED_SECONDS + 1.0), "One of them is printed")
+	if not ordered.call(): return
+	var printed := player if player.recovery.awaiting_print() else mate
+	var other := mate if printed == player else player
+	await frames(20)
+	station.step_work(recipe.duration)
+	rv.set_physics_process(true)
+	var flew := {}
+	check(await until(func() -> bool:
+		for person in [player, mate]:
+			if person.ragdoll_control.thrown: flew[person] = true
+		return strikes._burst, StrikeControl.OUTSIDE_LEAD + 6.0), "The second round hits")
+	for person in [player, mate]:
+		if person.ragdoll_control.thrown: flew[person] = true
+	check(flew.has(printed) and (flew.has(mate) or other != mate), "The finished body and the one lying aboard are both thrown out")
+	check(root.get_camera_3d() == strikes._outside, "This screen watches from outside")
+	check(await until(func() -> bool: return is_instance_valid(strikes.ending), StrikeControl.SHOWN + 0.2), "The run ends once for everyone")
 
 
 func _check_filed(unit: int) -> void:
