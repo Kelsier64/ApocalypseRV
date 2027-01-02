@@ -1,21 +1,31 @@
-extends Node3D
-## The lighthouse giant at night on open ground with cover: watch the beam from afar,
-## get caught on foot or in the RV, shake it off, and take a stomp. Production giant,
-## player and RV; everything else is in the Esc Playground tab.
+extends "res://world/world_base.gd"
+## The lighthouse giant at night in the generated world: watch the beam from afar, get
+## caught on foot or in the RV, shake it off behind real trees and hills, and take a stomp.
+## Production terrain, giant, player and RV; everything else is in the Esc Playground tab.
 ##
-## --capture shoots the review views; --cost measures the beam with several giants.
+## --seed=N picks the world. --capture shoots the review views; --cost measures the beam
+## with several giants.
 
+const OPEN_SITES := preload("res://tests/support/open_sites.gd")
+const Gallery := preload("support/gallery_capture.gd")
 const GIANT := preload("res://enemies/lighthouse_giant/lighthouse_giant.tscn")
-const SCENARIOS := ["Far beam", "On foot", "Driver seat", "Stomp on the RV"]
-## Distance of the giant from the player, straight ahead.
-const DISTANCES := {"Far beam": 420.0, "On foot": 70.0, "Driver seat": 110.0, "Stomp on the RV": 14.0}
+## The giant appears where a real run would put it, by the game's own distance and ground rules.
+const GAME := "As in the game"
+const SCENARIOS := [GAME, "On foot", "Driver seat", "Stomp on the RV"]
+## Distance of the giant from the player in the staged scenarios.
+const DISTANCES := {"On foot": 70.0, "Driver seat": 110.0, "Stomp on the RV": 14.0}
 const NEAR := 45.0
-const FAR := 420.0
+const MIDDLE := 150.0
 const START_HOUR := 23.0
-const FIELD := Vector2(900, 1100)
+const SEED := 42
+## The start is this far from the opening station, where the game allows giants.
+const START_RING := Vector2(1800.0, 3200.0)
 const CAPTURES := "res://.godot/lighthouse-captures"
+## Edited slider values per difficulty. Plain numbers only: a scripted resource kept in
+## Engine metadata crashes the engine on exit.
 const TUNING_META := &"lighthouse_giant_tuning"
 const LEVEL_META := &"lighthouse_giant_level"
+const SEED_META := &"lighthouse_giant_seed"
 ## Slider rows: label, setting, minimum, maximum, step.
 const DIFFICULTY_SLIDERS := [
 	["Sweep pace (deg/s)", &"sweep_speed_degrees", 5.0, 40.0, 1.0],
@@ -43,160 +53,174 @@ const SHARED_SLIDERS := [
 	["Light view to each side (deg)", &"light_view_degrees", 20.0, 180.0, 5.0],
 	["Stomp wind-up (s)", &"stomp_windup", 0.6, 2.5, 0.05],
 ]
-const Gallery := preload("support/gallery_capture.gd")
 
 var controls := PlaygroundControls.new()
-var clock: WorldClock
-var player: CharacterBody3D
-var rv: Chassis
+var start: Transform3D
 var giant: LighthouseGiant
-var giant_map: RID
 var scenario := ""
-var running := false
+var _spawn_serial := 0
+var _tuning: Array = []
+
+@onready var clock: WorldClock = $WorldClock
+@onready var generator: Node3D = $WorldGenerator
+@onready var player: CharacterBody3D = $Player
+@onready var rv: Chassis = $NewRv/Chassis
+
+func _enter_tree() -> void:
+	super._enter_tree()
+	var world_seed := SEED
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="): world_seed = arg.trim_prefix("--seed=").to_int()
+	world_seed = Engine.get_meta(SEED_META, world_seed)
+	var profile := WorldProfile.new()
+	var field := WorldField.new(world_seed, profile)
+	start = _pick_start(field)
+	$WorldGenerator.world_seed = world_seed
+	$WorldGenerator.profile = profile
+	$WorldGenerator.restore_keys.assign(ChunkLayout.new().covering(AABB(start.origin, Vector3.ZERO).grow(60.0), profile))
+	$NewRv/Chassis.transform = $NewRv.transform.affine_inverse() * Transform3D(start.basis, start.origin + Vector3.UP * 1.7)
+	var beside := start * Vector3(4.5, 0, 2)
+	$Player.transform = Transform3D(start.basis, Vector3(beside.x, field.height_at(beside.x, beside.z) + 0.3, beside.z))
+	$WorldClock.running = false
+	$WorldClock.weather_running = false
+
+## A level stretch of road in giant country.
+static func _pick_start(field: WorldField) -> Transform3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([field.world_seed, "lighthouse_giant_playground"])
+	var opening := RelayDirectory.opening_point(field)
+	var pose := Transform3D.IDENTITY
+	for attempt in 60:
+		pose = OPEN_SITES.road_pose(field, opening + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(START_RING.x, START_RING.y))
+		if Vector2(pose.origin.x, pose.origin.z).distance_to(opening) < START_RING.x: continue
+		var ahead := pose * Vector3(0, 0, -20)
+		if absf(field.height_at(ahead.x, ahead.z) - pose.origin.y) < 0.6: break
+	return pose
 
 func _ready() -> void:
+	super._ready()
 	if Gallery.active(): Gallery.prepare(get_window())
 	get_window().title = "ApocalypseRV - Lighthouse giant"
-	set_meta("entity_domain", true)
 	scenario = PlaygroundControls.scenario(SCENARIOS[0])
 	if scenario not in SCENARIOS: scenario = SCENARIOS[0]
-	print("PLAYGROUND scenario=%s" % scenario)
-	_build_night()
-	await _build_ground()
-	rv = PlaygroundStage.parked_rv(self, Vector3(0, 1.7, 0))
+	clock.weather.set_weather(Vector3.ZERO, true)
+	clock.set_time(1, START_HOUR)
+	rv.current_fuel = rv.max_fuel * 0.65
+	rv.current_power = rv.max_power * 0.72
+	rv.handbrake = true
+	rv.set_gear(0)
+	if not await wait_for_play(): return
 	for tick in Engine.physics_ticks_per_second: await get_tree().physics_frame
-	player = PlaygroundStage.player(self, Vector3(4.5, 0.3, 2))
-	await get_tree().physics_frame
+	print("PLAYGROUND scenario=%s seed=%d" % [scenario, generator.world_seed])
+	_build_controls()
 	if scenario in ["Driver seat", "Stomp on the RV"]:
 		rv.get_node("DriverSeat").interact_hold(player)
 	rv.headlights_requested = scenario == "Driver seat"
-	spawn(DISTANCES[scenario])
-	_build_controls()
-	running = true
 	if Gallery.active():
 		player.set_physics_process(false)
 		await _close_views()
 	elif "--capture" in OS.get_cmdline_user_args(): _capture()
 	elif "--cost" in OS.get_cmdline_user_args(): _measure_cost()
+	else: await spawn_scenario()
 
-func _exit_tree() -> void:
-	if giant_map.is_valid(): NavigationServer3D.free_rid(giant_map)
+func spawn_scenario() -> void:
+	if scenario == GAME: await spawn_as_game()
+	else: await spawn(DISTANCES[scenario])
 
-func _build_night() -> void:
-	var holder := WorldEnvironment.new()
-	holder.name = "WorldEnvironment"
-	holder.environment = Environment.new()
-	add_child(holder)
-	var sun := DirectionalLight3D.new()
-	sun.name = "DirectionalLight3D"
-	add_child(sun)
-	clock = WorldClock.new()
-	clock.name = "WorldClock"
-	add_child(clock)
-	clock.weather_running = false
-	clock.running = false
-	clock.weather.set_weather(Vector3.ZERO, true)
-	clock.set_time(1, START_HOUR)
-	add_child(NightVisionEffect.new())
+## Where a run would place it: the game's distances and ground, from any side.
+func spawn_as_game() -> void:
+	await _spawn(func(field: WorldField, _attempt: int) -> Vector3:
+		var point := _point(field, randf() * TAU, randf_range(SlenderSpeakerSpawns.FOREST_MIN_DISTANCE, SlenderSpeakerSpawns.FOREST_MAX_DISTANCE))
+		return point if LighthouseGiantSpawns.static_valid(field, point) else Vector3.INF)
 
-func _build_ground() -> void:
-	giant_map = NavigationServer3D.map_create()
-	NavigationServer3D.map_set_cell_size(giant_map, 0.275)
-	NavigationServer3D.map_set_active(giant_map, true)
-	var region := NavigationRegion3D.new()
-	var mesh := NavigationMesh.new()
-	mesh.agent_height = SlenderSpeakerSpawns.HEIGHT
-	mesh.agent_radius = SlenderSpeakerSpawns.RADIUS
-	mesh.agent_max_climb = 0.5
-	mesh.cell_size = 0.275
-	mesh.cell_height = 0.25
-	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	region.navigation_mesh = mesh
-	add_child(region)
-	region.set_navigation_map(giant_map)
-	_block(region, Vector3(FIELD.x, 0.4, FIELD.y), Vector3(0, -0.2, -350), Color("4c4f42"), "res://assets/materials/industrial/forest_floor.png", 0.2)
-	_block(region, Vector3(8, 0.04, FIELD.y), Vector3(0, 0.0, -350), Color("2c2d2d"))
-	# Cover: walls a person can stand behind and sheds an RV can hide behind.
-	for at: Vector3 in [Vector3(-16, 1.3, -18), Vector3(18, 1.3, -42), Vector3(-24, 1.3, -80)]:
-		_block(region, Vector3(7, 2.6, 0.4), at, Color("6b6c66"))
-	for at: Vector3 in [Vector3(22, 3, -5), Vector3(-26, 3, -130), Vector3(28, 3, -220)]:
-		_block(region, Vector3(9, 6, 16), at, Color("5c5a50"))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1941
-	for index in 90:
-		var side := -1.0 if index % 2 else 1.0
-		_tree(region, Vector3(side * rng.randf_range(34, 130), 0, rng.randf_range(-600, 90)), index, rng)
-	region.bake_navigation_mesh(false)
-	while NavigationServer3D.map_get_iteration_id(giant_map) == 0: await get_tree().physics_frame
-
-func _block(parent: Node3D, size: Vector3, at: Vector3, color: Color, texture := "", repeat := 0.0) -> void:
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
-	var visual := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 1.0
-	if not texture.is_empty():
-		material.albedo_texture = load(texture)
-		material.uv1_triplanar = true
-		material.uv1_scale = Vector3.ONE * repeat
-	mesh.material = material
-	visual.mesh = mesh
-	body.add_child(visual)
-	body.position = at
-	parent.add_child(body)
-
-func _tree(parent: Node3D, at: Vector3, index: int, rng: RandomNumberGenerator) -> void:
-	var tree := MeshInstance3D.new()
-	tree.mesh = ForestMeshes.tree(ForestMeshes.sample_kind(index))
-	tree.position = at
-	tree.scale = Vector3(3.1, rng.randf_range(12, 18), 3.1)
-	parent.add_child(tree)
-	var trunk := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var cylinder := CylinderShape3D.new()
-	cylinder.radius = 0.35
-	cylinder.height = 10.0
-	shape.shape = cylinder
-	trunk.add_child(shape)
-	trunk.position = at + Vector3.UP * 5.0
-	parent.add_child(trunk)
-
-## Puts a fresh giant this far ahead of the player, facing them.
+## A fresh giant about this far away, ahead of the player when the ground there allows.
 func spawn(distance: float) -> void:
-	if is_instance_valid(giant): giant.free()
+	await _spawn(func(field: WorldField, attempt: int) -> Vector3:
+		var spread := minf(PI, deg_to_rad(4.0 * attempt))
+		var side := -PI / 2.0 if scenario == "Stomp on the RV" else 0.0
+		# Woods can fill the whole ring, so it widens with every miss.
+		var point := _point(field, player.global_rotation.y + side + randf_range(-spread, spread), distance * (1.0 + 0.01 * attempt))
+		var ground := field.surface(point.x, point.z)
+		if is_finite(float(ground.water_height)) or ground.occupied: return Vector3.INF
+		return point)
+
+func _point(field: WorldField, yaw: float, distance: float) -> Vector3:
+	var at := player.global_position + Vector3.FORWARD.rotated(Vector3.UP, yaw) * distance
+	return Vector3(at.x, field.height_at(at.x, at.z), at.z)
+
+## Replaces the giant. A hidden one holds its place until the terrain under it has streamed in.
+func _spawn(choose: Callable) -> void:
+	_spawn_serial += 1
+	var serial := _spawn_serial
+	for attempt in 120:
+		var point: Vector3 = choose.call(generator.field, attempt)
+		if not point.is_finite() or not LighthouseGiantSpawns.clear_of_trees(generator.field, point): continue
+		_place(point)
+		giant.visible = false
+		giant.process_mode = Node.PROCESS_MODE_DISABLED
+		var loaded := await _ground_loaded(point)
+		if serial != _spawn_serial: return
+		var stand := NavigationServer3D.map_get_closest_point(generator.giant_navigation_map, point)
+		if not loaded or stand.distance_to(point) > 1.5: continue
+		_place(stand + Vector3.UP * 0.1)
+		var away := giant.global_position - player.global_position
+		giant.rotation.y = randf() * TAU if scenario == GAME else atan2(away.x, away.z)
+		giant.reset_after_restore()
+		print("GIANT at %.0f m" % away.slide(Vector3.UP).length())
+		return
+	push_error("No ground for the giant here")
+
+func _place(point: Vector3) -> void:
+	for old in PressureSpawns.giants(generator): old.free()
 	giant = GIANT.instantiate()
 	giant.settings = tuning()[level_now()]
-	giant.set_giant_navigation_map(giant_map)
-	var from := player.global_position.slide(Vector3.UP) if scenario != "Stomp on the RV" else rv.global_position.slide(Vector3.UP)
-	giant.position = from + (Vector3(0, 0, -distance) if scenario != "Stomp on the RV" else Vector3(distance, 0, 0))
-	giant.position.x = clampf(giant.position.x, -FIELD.x * 0.4, FIELD.x * 0.4)
-	giant.position.z = clampf(giant.position.z, -FIELD.y * 0.8, 150.0)
-	giant.rotation.y = atan2(giant.position.x - from.x, giant.position.z - from.z)
-	WorldEntities.get_container(self).add_child(giant)
+	giant.set_giant_navigation_map(generator.giant_navigation_map)
+	giant.position = point
+	WorldEntities.get_container(generator).add_child(giant)
+
+func _ground_loaded(point: Vector3) -> bool:
+	var layout: ChunkLayout = generator.layout
+	var center := layout.at(point, generator.profile)
+	var deadline := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < deadline:
+		var missing := layout.span(center, center, 1)
+		for entry: Dictionary in generator.active_chunks:
+			if entry.node.giant_navigation_ready: missing.erase(entry.key)
+		if missing.is_empty():
+			# The navigation map takes the new regions in on its next updates.
+			for tick in 4: await get_tree().physics_frame
+			return true
+		await get_tree().physics_frame
+	return false
+
+## Another stretch of another world.
+func another_place() -> void:
+	Engine.set_meta(SEED_META, randi() & 0xffff)
+	controls.restart(scenario)
+
+func giant_ready() -> bool: return is_instance_valid(giant) and giant.visible
 
 func force_lock() -> void:
+	if not giant_ready(): return
 	var vehicle := LighthouseGiant.vehicle_around(player)
 	giant.lock_on(vehicle if vehicle != null else player)
 
 func _build_controls() -> void:
 	add_child(controls)
 	controls.scenarios(PackedStringArray(SCENARIOS), scenario)
+	controls.section("Place")
+	controls.note("The generated world without the other night encounters. Time and weather stand still.")
+	controls.readout("World seed", func() -> String: return str(generator.world_seed))
+	controls.button("Another place", another_place)
 	controls.section("Difficulty")
 	var levels: Array = []
 	for level: int in Difficulty.Level.values(): levels.append([Difficulty.names()[level].capitalize(), set_level.bind(level)])
 	controls.buttons(levels)
 	controls.readout("Now", func() -> String: return Difficulty.names()[level_now()].capitalize() + (" (edited)" if not edits(level_now()).is_empty() else ""))
 	controls.section("Giant")
-	controls.buttons([["Spawn near (%d m)" % int(NEAR), spawn.bind(NEAR)], ["Spawn far (%d m)" % int(FAR), spawn.bind(FAR)], ["Force lock-on", force_lock]])
-	controls.readout("State", func() -> String: return giant.debug_text() if is_instance_valid(giant) else "Gone")
-	controls.readout("Distance (m)", func() -> String: return str(roundi(giant.global_position.distance_to(player.global_position))) if is_instance_valid(giant) else "-")
+	controls.buttons([["Spawn near (%d m)" % int(NEAR), spawn.bind(NEAR)], ["Spawn farther (%d m)" % int(MIDDLE), spawn.bind(MIDDLE)], ["Spawn as in the game", spawn_as_game], ["Force lock-on", force_lock]])
+	controls.readout("State", func() -> String: return giant.debug_text() if giant_ready() else ("Loading the ground there" if is_instance_valid(giant) else "Gone"))
+	controls.readout("Distance (m)", func() -> String: return str(roundi(giant.global_position.distance_to(player.global_position))) if giant_ready() else "-")
 	controls.section("Lights")
 	controls.toggle("Headlights", rv.headlights_requested, func(on: bool): rv.headlights_requested = on)
 	controls.toggle("Cabin lights", rv.interior_requested.cabin, func(on: bool): rv.interior_requested.cabin = on)
@@ -222,11 +246,19 @@ func _tuning_slider(row: Array, shared: bool) -> void:
 	var read := func() -> float: return tuning()[level_now()].get(row[1])
 	controls.slider(row[0], row[2], row[3], row[4], read.call(), func(value: float):
 		for level: int in Difficulty.Level.values():
-			if shared or level == level_now(): tuning()[level].set(row[1], value), read)
+			if shared or level == level_now(): tuning()[level].set(row[1], value)
+		_remember_tuning(), read)
 
-static func tuning() -> Array:
-	if not Engine.has_meta(TUNING_META): Engine.set_meta(TUNING_META, Difficulty.Level.values().map(LighthouseGiantSettings.for_difficulty))
-	return Engine.get_meta(TUNING_META)
+func tuning() -> Array:
+	if _tuning.is_empty():
+		_tuning = Difficulty.Level.values().map(LighthouseGiantSettings.for_difficulty)
+		var kept: Array = Engine.get_meta(TUNING_META, [{}, {}, {}])
+		for level: int in Difficulty.Level.values():
+			for key: StringName in kept[level]: _tuning[level].set(key, kept[level][key])
+	return _tuning
+
+func _remember_tuning() -> void:
+	Engine.set_meta(TUNING_META, Difficulty.Level.values().map(changes))
 
 static func level_now() -> int: return Engine.get_meta(LEVEL_META, Difficulty.current)
 
@@ -238,20 +270,28 @@ func reset_level() -> void:
 	var designed := LighthouseGiantSettings.for_difficulty(level_now())
 	for row: Array in SHARED_SLIDERS: designed.set(row[1], tuning()[level_now()].get(row[1]))
 	tuning()[level_now()] = designed
+	_remember_tuning()
 	set_level(level_now())
 
 func reset_all() -> void:
+	_tuning.clear()
 	Engine.remove_meta(TUNING_META)
 	set_level(level_now())
 
-## Every slider value of a level that differs from the design, as "name value (designed)".
-static func edits(level: int) -> PackedStringArray:
-	var changed := PackedStringArray()
+## Every slider value of a level that differs from the design.
+func changes(level: int) -> Dictionary:
+	var changed := {}
 	var designed := LighthouseGiantSettings.for_difficulty(level)
 	for row: Array in DIFFICULTY_SLIDERS + SHARED_SLIDERS:
 		var value: float = tuning()[level].get(row[1])
-		if not is_equal_approx(value, designed.get(row[1])): changed.append("%s %s (%s)" % [row[1], snappedf(value, 0.001), snappedf(designed.get(row[1]), 0.001)])
+		if not is_equal_approx(value, designed.get(row[1])): changed[row[1]] = value
 	return changed
+
+## The changes as "name value (designed)".
+func edits(level: int) -> PackedStringArray:
+	var designed := LighthouseGiantSettings.for_difficulty(level)
+	var changed := changes(level)
+	return PackedStringArray(changed.keys().map(func(key: StringName) -> String: return "%s %s (%s)" % [key, snappedf(changed[key], 0.001), snappedf(designed.get(key), 0.001)]))
 
 ## Puts the edits of all levels on the clipboard, to paste into a message.
 func copy_edits() -> void:
@@ -294,20 +334,20 @@ func _capture() -> void:
 	player.set_physics_process(false)
 	rv.headlights_requested = false
 	# Far beam from beside the road, sweeping across and then toward the camera.
-	scenario = "Far beam"
 	for shot in [["far-side", 55.0], ["far-toward", 12.0]]:
-		spawn(330.0)
+		await spawn(330.0)
 		giant.set_physics_process(false)
 		giant.aim_yaw = giant.rotation.y + deg_to_rad(shot[1])
 		giant.aim_pitch = deg_to_rad(-6.0)
 		for tick in 40:
 			giant._aim_lamp()
 			await get_tree().physics_frame
-		await _shot(shot[0], Vector3(6, 1.7, 14), Vector3(2, 9, -100))
+		# From above the trees: from the road, hills and woods hide it about half the time.
+		await _shot(shot[0], player.global_position + Vector3.UP * 25.0, giant.global_position + Vector3.UP * 9.0)
 	await _close_views()
 	# The beam resting on the parked RV from a middle distance.
 	rv.headlights_requested = false
-	spawn(65.0)
+	await spawn(65.0)
 	giant.set_physics_process(false)
 	for tick in 40:
 		var offset := rv.global_position + Vector3.UP * 1.5 - giant.beam.global_position
@@ -315,21 +355,20 @@ func _capture() -> void:
 		giant.aim_pitch = atan2(offset.y, offset.slide(Vector3.UP).length())
 		giant._aim_lamp()
 		await get_tree().physics_frame
-	await _shot("beam-on-rv", rv.global_position + Vector3(14, 2.5, 16), rv.global_position + Vector3(0, 4, -12), 70.0)
+	await _shot("beam-on-rv", rv.global_transform * Vector3(14, 2.5, 16), rv.global_transform * Vector3(0, 4, -12), 70.0)
 	# Stomp on the parked RV with its driver aboard.
 	player.set_physics_process(true)
 	rv.get_node("DriverSeat").interact_hold(player)
 	scenario = "Stomp on the RV"
-	rv.headlights_requested = false
-	spawn(DISTANCES[scenario])
+	await spawn(DISTANCES[scenario])
+	force_lock()
 	for tick in 1200:
 		if giant.phase == LighthouseGiant.Phase.STOMP: break
-		if tick % 60 == 0: print("STATE ", giant.debug_text().replace("\n", " | "), " gap=", giant._flat_gap(rv.global_position))
 		await get_tree().physics_frame
 	for moment in [["stomp-raised", 0.9], ["stomp-impact", 1.4], ["stomp-after", 1.9]]:
 		while giant.phase == LighthouseGiant.Phase.STOMP and giant.phase_elapsed < moment[1]: await get_tree().physics_frame
 		giant.set_physics_process(false)
-		await _shot(moment[0], rv.global_position + Vector3(-9, 5.5, -13), rv.global_position + Vector3(1.8, 6.0, -2), 66.0)
+		await _shot(moment[0], rv.global_transform * Vector3(-9, 5.5, -13), rv.global_transform * Vector3(1.8, 6.0, -2), 66.0)
 		giant.set_physics_process(true)
 	print("CAPTURE DONE")
 	get_tree().quit()
@@ -338,7 +377,7 @@ func _capture() -> void:
 ## Close body in the RV's headlights, seen from the ground.
 func _close_views() -> void:
 	rv.headlights_requested = true
-	spawn(24.0)
+	await spawn(24.0)
 	await _wait(1.2)
 	giant.set_physics_process(false)
 	giant.aim_yaw = giant.rotation.y + deg_to_rad(14.0)
@@ -346,17 +385,17 @@ func _close_views() -> void:
 	for tick in 40:
 		giant._aim_lamp()
 		await get_tree().physics_frame
-	var at := giant.global_position
-	await _shot("close-body", at + Vector3(9, 1.7, 13), at + Vector3(0, 7.6, 0), 70.0)
+	var at := giant.global_transform
+	await _shot("close-body", at * Vector3(-9, 1.7, -13), at * Vector3(0, 7.6, 0), 70.0)
 	if Gallery.active(): return
-	await _shot("close-side", at + Vector3(17, 5, 3), at + Vector3(0, 7.4, 0), 60.0)
+	await _shot("close-side", at * Vector3(-17, 5, -3), at * Vector3(0, 7.4, 0), 60.0)
 
 
 ## GPU time of the same view without giants and with one, two and four beams.
 func _measure_cost() -> void:
 	var viewport := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(viewport, true)
-	giant.free()
+	for old in PressureSpawns.giants(generator): old.free()
 	var giants: Array[LighthouseGiant] = []
 	for foggy in [false, true]:
 		# Fog would send the giants off, so only the picture gets it.
@@ -367,13 +406,13 @@ func _measure_cost() -> void:
 			giants.clear()
 			for index in count:
 				var extra: LighthouseGiant = GIANT.instantiate()
-				extra.position = Vector3(-24.0 + 16.0 * index, 0, -45)
+				extra.transform = start * Transform3D(Basis.IDENTITY, Vector3(-24.0 + 16.0 * index, 0, -45))
 				add_child(extra)
 				extra.set_physics_process(false)
-				extra.aim_yaw = PI + deg_to_rad(-6.0 + 4.0 * index)
+				extra.aim_yaw = start.basis.get_euler().y + PI + deg_to_rad(-6.0 + 4.0 * index)
 				extra.aim_pitch = deg_to_rad(-13.0)
 				giants.append(extra)
-			player.camera.look_at(Vector3(0, 6, -45))
+			player.camera.look_at(start * Vector3(0, 6, -45))
 			for frame in 60:
 				for extra in giants: extra._aim_lamp()
 				await get_tree().physics_frame

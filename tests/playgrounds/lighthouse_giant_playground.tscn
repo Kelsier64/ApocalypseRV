@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://tests/playgrounds/lighthouse_giant_playground.gd" id="1"]
+[ext_resource type="PackedScene" path="res://world/test_world.tscn" id="1"]
+[ext_resource type="Script" path="res://tests/playgrounds/lighthouse_giant_playground.gd" id="2"]
 
-[node name="LighthouseGiantPlayground" type="Node3D"]
-script = ExtResource("1")
+[node name="LighthouseGiantPlayground" instance=ExtResource("1")]
+script = ExtResource("2")

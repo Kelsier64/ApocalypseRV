@@ -473,7 +473,7 @@ func check_vehicle() -> void:
 	check(await noticed(slowest, rv.global_position, within) and giant.lock == 0.0, "Headlights attract it well beyond beam range")
 	rv.headlights_requested = false
 	# Start beside an occupied RV as in the playground. No scripted aim or lock.
-	var distance: float = preload("res://tests/playgrounds/lighthouse_giant_playground.gd").DISTANCES["Stomp on the RV"]
+	var distance: float = load("res://tests/playgrounds/lighthouse_giant_playground.gd").DISTANCES["Stomp on the RV"]
 	await fresh(center + Vector3.RIGHT * distance)
 	var roofs: Array[RVStructurePanel] = []
 	for slot in RVStructureSlots.layout():
