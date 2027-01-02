@@ -17,6 +17,13 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 - **Tried.** `MegashelterPlan._roof_plants` was called for them, but every candidate overlapped the collider of its own roof. The test is fixed and the call now belongs to the stepped family alone, so the other buildings look as before.
 - **Unknown.** Whether equipment on those roofs would block the way from the stair house to the mast.
 
+## Raker Lets Go of a Player Grabbed From Behind
+
+- **Symptom.** A Raker that grabs a standing player who faces away drops the hold after about 0.8 s, before the bite. The player loses nothing even without breaking free.
+- **Reproduction.** Flat ground at ccdffc91, player standing still with their back to the Raker, 70% of the presses in the first hold. The hold ends with `contact_lost` and `contact_failure` is `arm_reach`. In the next hold the player faces the Raker, because the first one turned them, and the bite lands. Seen on branch `claude/coop-prototype` with `uv run prototype/coop/run.py monster_solo --set partial=1`.
+- **Attempts.** None. The eye sits 0.2 m in front of the body's centre, so facing away adds 0.4 m to the reach that `RakerGrab.reach_clear_from` measures, and the hold clip draws the shoulders back.
+- **Unknown.** Whether letting go was ever intended for a grab from behind.
+
 ## Crouched Legs Shuffle Too Fast
 
 - **Symptom.** Crouch walking takes about seven tiny steps a second at `CROUCH_SPEED`. The boots hold the ground, but the legs look hurried and only every third plant is given a sound.

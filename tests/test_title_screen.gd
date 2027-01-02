@@ -124,6 +124,17 @@ func _cheats() -> void:
 	var context := {"rv": rv, "player": player}
 	var report := "\n".join(commands.execute("cheat", context).lines)
 	check(report.count("UNLIMITED") == 3 and report.contains("God: ON") and report.contains("Time:") and report.contains("Weather:") and report.contains("Wind:"), "RV reads live dispatch state")
+	var mate: CharacterBody3D = preload("res://player/player.tscn").instantiate()
+	mate.controls = RemoteControls.new()
+	mate.position = player.position + Vector3.UP * 3.0
+	world.add_child(mate)
+	TitleScreen._apply_cheats(world, {"god": true})
+	check(mate.god_mode and player.god_mode, "A run's cheats cover every player")
+	mate.god_mode = false
+	var network: DispatchNetwork = world.get_node("DispatchNetwork")
+	var fallen := network.deaths
+	mate.kill()
+	check(await until(func() -> bool: return network.deaths > fallen) and network.deaths == fallen + 1 and not player.is_player_dead, "A teammate's death counts")
 	commands.execute("cheat off", context)
 	check(not player.god_mode and not rv.unlimited_fuel and not rv.unlimited_power and not rv.unlimited_materials, "RV clears dispatch choices")
 	current_scene = null

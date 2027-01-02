@@ -181,7 +181,7 @@ func begin(owner_node: Node3D, count: int) -> bool:
 	presses = 0
 	remaining = GrabRules.HOLD_DURATION
 	accepting = true
-	space_down = Input.is_physical_key_pressed(KEY_SPACE)
+	space_down = player.controls.key_down(KEY_SPACE)
 	jump_release_required = space_down
 	camera = player.seated_in.seat_camera if is_instance_valid(player.seated_in) else player.camera
 	camera_start = camera.basis.get_rotation_quaternion()
@@ -288,7 +288,7 @@ func begin_execution(owner_node: Node3D, anchor: Node3D, look_target: Node3D) ->
 	required = 0
 	remaining = 0.0
 	keep_flashlight = false
-	space_down = Input.is_physical_key_pressed(KEY_SPACE)
+	space_down = player.controls.key_down(KEY_SPACE)
 	jump_release_required = space_down
 	camera = player.camera
 	camera.global_basis = initial_view
@@ -300,7 +300,7 @@ func begin_execution(owner_node: Node3D, anchor: Node3D, look_target: Node3D) ->
 	camera.near = minf(camera.near, .012)
 	camera_elapsed = 0.0
 	arm_grip_weight = 0.0
-	camera.make_current()
+	player.controls.take_view(camera)
 	_try_start_execution_observer()
 	hud.hide()
 	return true
@@ -474,18 +474,22 @@ func submit_struggle() -> bool:
 	return true
 
 func _input(event: InputEvent) -> void:
-	if event.is_action("toggle_control_hints"): return
+	if player.acts_on_keys(): take_input(event)
+
+## True when the hold keeps the event from every later handler.
+func take_input(event: InputEvent) -> bool:
+	if event.is_action("toggle_control_hints"): return false
 	if is_executing() and event is InputEventMouseMotion:
-		if Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+		if player.controls.mouse_captured():
 			_execution_mouse_look(event)
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	# Explicit playground-only controls stay usable during a one-second capture.
 	var playground := get_tree().current_scene
 	if active() and is_instance_valid(playground) and playground.has_method("setup_grab") and event is InputEventKey and event.pressed and not event.echo and (event.keycode in [KEY_F7, KEY_F11, KEY_F12] or (event.keycode == KEY_F9 and "--bite-review" in OS.get_cmdline_user_args())):
 		playground._input(event)
 		get_viewport().set_input_as_handled()
-		return
+		return true
 	if event is InputEventKey and (event.physical_keycode == KEY_SPACE or event.keycode == KEY_SPACE):
 		if not event.pressed:
 			space_down = false
@@ -498,7 +502,10 @@ func _input(event: InputEvent) -> void:
 		# Consume the successful final press too: no jump or handbrake on release.
 		if active() or jump_release_required:
 			get_viewport().set_input_as_handled()
-	if active(): get_viewport().set_input_as_handled()
+			return true
+	if not active(): return false
+	get_viewport().set_input_as_handled()
+	return true
 
 func _execution_mouse_look(event: InputEventMouseMotion) -> void:
 	var view := execution_observer if is_instance_valid(execution_observer) else camera
@@ -533,7 +540,7 @@ func _try_start_execution_observer() -> void:
 	execution_observer.cull_mask = (camera.cull_mask | PlayerVisual.FULL_BODY_LAYER) & ~PlayerVisual.LOCAL_VIEW_LAYER
 	camera.near = camera_rest_near
 	_update_execution_observer()
-	execution_observer.make_current()
+	player.controls.take_view(execution_observer)
 
 func _update_execution_observer() -> void:
 	if not is_instance_valid(execution_observer) or not is_instance_valid(captor): return
@@ -580,7 +587,7 @@ func clear_execution_observer(restore_view := true) -> void:
 	execution_death_view = false
 	execution_death_offset = Vector3.ZERO
 	execution_death_focus = Vector3.ZERO
-	if owned and restore_view and is_instance_valid(player.camera): player.camera.make_current()
+	if owned and restore_view and is_instance_valid(player.camera): player.controls.take_view(player.camera)
 
 func _apply_execution_view() -> void:
 	var forward := -execution_guided_basis.z.normalized()
@@ -874,7 +881,7 @@ func end(reason: String = "cancelled") -> void:
 		player.in_ui_mode = false
 		player.set_physics_process(true)
 		player.set_process_unhandled_input(not is_instance_valid(player.seated_in))
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		player.controls.capture_mouse()
 	released.emit(reason)
 
 func _recover_view(delta: float) -> void:

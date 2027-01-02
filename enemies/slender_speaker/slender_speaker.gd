@@ -338,7 +338,7 @@ func _physics_process(delta: float) -> void:
 			if not _visible_target: _set_phase(Phase.SEARCH if _encounter_decision.get("intent") == "search" else Phase.PATROL)
 			elif phase_elapsed >= settings.confirm_time:
 				_set_phase(Phase.CHASE)
-				get_node("/root/Sfx").accent(&"chase", self)
+				if CombatTargeting.hunts_local(target_player if is_instance_valid(target_player) else target_vehicle if is_instance_valid(target_vehicle) else null): get_node("/root/Sfx").accent(&"chase", self)
 		Phase.CHASE:
 			desired = _chase_encounter(delta)
 		Phase.SEARCH:
@@ -779,7 +779,7 @@ func _refresh_sight() -> void:
 	var player_vehicle: Node3D
 	var player_point := Vector3.ZERO
 	var vehicle_point := Vector3.INF
-	var preferred: Node3D = _encounter_decision.get("player")
+	var preferred: Variant = _encounter_decision.get("player") # Either may have left the game.
 	for candidate in get_tree().get_nodes_in_group(Groups.PLAYER):
 		if not candidate is Node3D or not WorldEntities.same_world(self, candidate) or candidate.get("is_player_dead") == true: continue
 		if not can_see_player(candidate): continue
@@ -801,7 +801,7 @@ func _refresh_sight() -> void:
 	# Player association and independently observed vehicle are separate facts.
 	if seen_vehicle == null or vehicle_point == Vector3.INF or (is_instance_valid(preferred) and seen_player != preferred):
 		best = INF
-		var preferred_vehicle: Node3D = _encounter_decision.get("vehicle")
+		var preferred_vehicle: Variant = _encounter_decision.get("vehicle")
 		for candidate in get_tree().get_nodes_in_group(Groups.RV):
 			if not candidate is Node3D or not WorldEntities.same_world(self, candidate): continue
 			var point := _visible_vehicle_point(candidate)

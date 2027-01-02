@@ -56,7 +56,6 @@ func _ready() -> void:
 	splash_instance.multimesh.visible_instance_count = 0
 	splash_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(splash_instance)
-	listener = clock.get_parent().get_node_or_null("Player") as Node3D
 	low_pass = AudioServer.get_bus_effect(AudioServer.get_bus_index(&"Rain"), 0) as AudioEffectLowPassFilter
 	for loop in profile.rain_loops:
 		var voice := AudioStreamPlayer.new()
@@ -221,6 +220,7 @@ func _physics_process(delta: float) -> void:
 	var manager := clock.get_parent().get_node_or_null("PoiInstances")
 	var indoor: bool = manager != null and not manager.active_id.is_empty()
 	var camera := get_viewport().get_camera_3d()
+	if camera == null and not is_instance_valid(listener): listener = Players.local(self)
 	var rain := clock.weather.sample().y / 2.0
 	var cover := 1.0 if indoor else 0.0
 	if not indoor and rain > 0 and (camera != null or is_instance_valid(listener)):

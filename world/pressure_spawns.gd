@@ -27,24 +27,29 @@ static func giants(owner: Node3D) -> Array[Node3D]:
 static func try_spawn_giant(owner: Node3D, sample: Dictionary, rng: RandomNumberGenerator) -> bool:
 	if not is_instance_valid(owner) or not owner.is_inside_tree() or rng == null or giant_present(owner): return false
 	var generator := owner.get_node_or_null("WorldGenerator")
-	var player := sample.get("target", owner.get_node_or_null("Player")) as Node3D
-	if generator == null or generator.get("field") == null or not WorldEntities.same_world(owner, player): return false
+	var crew := Players.here(owner)
+	if generator == null or generator.get("field") == null or crew.is_empty(): return false
 	var field: WorldField = generator.field
-	var anchor: Vector3 = sample.get("point", player.global_position)
+	var anchor: Vector3 = sample.get("point", crew[0].global_position)
 	var danger: Vector3 = sample.get("danger_direction", Vector3.ZERO)
 	danger = danger.slide(Vector3.UP).normalized()
 	if not anchor.is_finite() or danger.length_squared() < .5: return false
 	var map: RID = generator.giant_navigation_map
 	if not map.is_valid() or NavigationServer3D.map_get_iteration_id(map) == 0: return false
-	var camera := owner.get_viewport().get_camera_3d()
-	if camera == null: return false
+	var views: Array[Camera3D] = []
+	for player in crew:
+		views.append(owner.get_viewport().get_camera_3d() if PlayerControls.of(player).is_local() else Players.view_of(player))
+		if views[-1] == null: return false
 	var template := GIANT_SCENE.instantiate() as SlenderSpeaker
 	var collision := template.get_node("CollisionShape") as CollisionShape3D
 	var capsule := collision.shape as CapsuleShape3D
 	var local_bounds := mesh_bounds(template)
 	var foot := collision.position.y - capsule.height * .5
-	var targets := _contact_targets(owner, player)
-	var destinations := _destinations(owner, player, targets, map, capsule.radius)
+	var targets_of := {}
+	var destinations_of := {}
+	for player in crew:
+		targets_of[player] = _contact_targets(owner, player)
+		destinations_of[player] = _destinations(owner, player, targets_of[player], map, capsule.radius)
 	var fog_end := effective_fog_end(owner)
 	var space := owner.get_world_3d().direct_space_state
 	for attempt in MAX_CANDIDATES:
@@ -60,18 +65,21 @@ static func try_spawn_giant(owner: Node3D, sample: Dictionary, rng: RandomNumber
 		var point: Vector3 = ground.point
 		var distance := planar_distance(point, anchor)
 		if distance < MIN_DISTANCE or distance > MAX_DISTANCE: continue
+		var player := Players.nearest(crew, point)
+		if crew.size() > 1 and planar_distance(point, player.global_position) < MIN_DISTANCE: continue
 		if not _spacing(owner, point, 12.0): continue
 		var facing := (player.global_position - point).slide(Vector3.UP)
 		if facing.length_squared() < .001: continue
 		var transform := Transform3D(Basis.looking_at(facing.normalized(), Vector3.UP), point)
-		if not hidden_bounds(camera, transform * local_bounds, fog_end): continue
+		if not views.all(func(view: Camera3D) -> bool: return hidden_bounds(view, transform * local_bounds, fog_end)): continue
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape = capsule
 		query.transform = transform * collision.transform
 		query.collision_mask = template.collision_mask
 		query.margin = 0.0
 		if not space.intersect_shape(query, 1).is_empty(): continue
-		if not connected_path(map, projected, destinations): continue
+		var targets: Array[Node3D] = targets_of[player]
+		if not connected_path(map, projected, destinations_of[player]): continue
 		if not _potential_sight(space, point, targets): continue
 		# No asynchronous gap between the shared slot check and insertion.
 		if giant_present(owner): break

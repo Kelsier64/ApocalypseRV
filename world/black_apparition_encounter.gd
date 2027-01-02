@@ -1,6 +1,6 @@
 extends Node3D
 class_name BlackApparitionEncounter
-## One transient encounter, owned by the player's current World3D.
+## One transient encounter per World3D, and one in the rooms of a station. It follows one player there; anyone can set it off.
 
 const SCENE := preload("res://enemies/black_apparition/black_apparition.tscn")
 const Perception := preload("res://core/apparition_perception.gd")
@@ -11,17 +11,15 @@ const Perception := preload("res://core/apparition_perception.gd")
 @onready var _clock := _domain.get_node_or_null("WorldClock") as WorldClock
 
 var _indoors := false
-var _interior_player: CharacterBody3D
 var _player: CharacterBody3D
 var _actor: BlackApparition
 var _delay := 0.0
 var _rng: RandomNumberGenerator
 
-static func attach_interior(domain: Node3D, player: CharacterBody3D, field: WorldField, site_seed: int, entry_count: int) -> BlackApparitionEncounter:
+static func attach_interior(domain: Node3D, field: WorldField, site_seed: int, entry_count: int) -> BlackApparitionEncounter:
 	var encounter := BlackApparitionEncounter.new()
 	encounter.name = "BlackApparitionEncounter"
 	encounter._indoors = true
-	encounter._interior_player = player
 	var source := field if field != null else WorldField.new()
 	encounter._rng = source.rng_for(site_seed, "black_apparition_indoor:%d" % entry_count)
 	domain.add_child(encounter)
@@ -33,20 +31,14 @@ func _ready() -> void:
 		_rng = field.rng_for(0, "black_apparition_outdoor")
 
 func _physics_process(delta: float) -> void:
-	if not _indoors:
-		if _instances.busy: return
-		if not _instances.active_id.is_empty():
-			_clear()
-			return
-	var player := _interior_player if _indoors else _domain.get_node_or_null("Player") as CharacterBody3D
-	if not WorldEntities.same_world(_domain, player) or player.is_queued_for_deletion() or player.get("is_player_dead") == true:
-		_clear()
+	# A frenzy turns on whoever set it off.
+	if is_instance_valid(_actor) and is_instance_valid(_actor._player): _player = _actor._player
+	var player := Perception.subject(_domain, _player, _belongs) as CharacterBody3D
+	if player == null:
+		if _indoors or not _instances.busy: _clear()
 		return
 	if not PlayerSurvival.simulation_active(player): return
 	if not _indoors and _start.phase not in ["started", "closing", "sealed"]: return
-	if not _indoors and StationFloors.enclosing(player) != null:
-		_clear()
-		return
 	if _player != player:
 		_clear()
 		_player = player
@@ -60,7 +52,7 @@ func _physics_process(delta: float) -> void:
 		_actor.queue_free()
 		_actor = null
 		_delay = _new_delay()
-	if daylight or Perception.player_camera(_domain, player) == null: return
+	if daylight or Perception.subject_camera(_domain, player) == null: return
 	_delay -= delta * PlayerSanity.strange_event_rate(player)
 	if _delay > 0.0: return
 
@@ -73,6 +65,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		actor.queue_free()
 		_delay = _rng.randf_range(15.0, 30.0) if _indoors else _rng.randf_range(45.0, 90.0)
+
+## The rooms of a station stand in the open world. Its encounter keeps to whoever is in them, the open world's to the rest.
+func _belongs(player: Node3D) -> bool:
+	var floors := _domain as StationFloors
+	if floors != null: return floors.contains(player.global_position)
+	return _indoors or StationFloors.enclosing(player) == null
 
 func _new_delay() -> float:
 	return Difficulty.monster_wait(_rng.randf_range(60.0, 120.0) if _indoors else _rng.randf_range(300.0, 540.0))

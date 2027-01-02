@@ -570,14 +570,13 @@ func _physics_process(_delta: float) -> void:
 	if not _lit_stairs and station.powered():
 		_lit_stairs = true
 		for storey in _stairs: MegashelterInteriorLighting.restore(storey, int(layout.seed))
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
-	var present: bool = player != null and WorldEntities.same_world(self, player) and player.get("is_player_dead") != true and contains(player.global_position)
+	var present := Players.here(self).any(func(player: Node3D) -> bool: return contains(player.global_position))
 	if present and not _present and station.network != null:
 		station.network.arrive(instance_id)
 		# A staged scene leaves the world's own encounters out on purpose.
 		if station.network.get_parent().has_node("BlackApparitionEncounter"):
 			_visits += 1
-			_encounter = BlackApparitionEncounter.attach_interior(self, player, station.network.field(), layout.seed, _visits)
+			_encounter = BlackApparitionEncounter.attach_interior(self, station.network.field(), layout.seed, _visits)
 	if not present and is_instance_valid(_encounter):
 		_encounter.queue_free()
 		_encounter = null

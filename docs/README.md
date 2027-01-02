@@ -34,6 +34,7 @@ Each system has one file with three sections (Features, Rules and values, and Im
 | [Enemies](systems/enemies.md) | Raker, Barrel Man, Slender Speaker, lighthouse giant, white apparition, climbing onto the RV, target selection, and route pressure |
 | [Environment](systems/environment.md) | Day and night, weather, fog, dark adaptation, art direction, HUD, and settings |
 | [Dispatch](systems/dispatch.md) | Supervisor quota, relay station demands, strikes and the supervisor's list |
+| [Co-op](systems/coop.md) | Sessions, who owns what, replicas, requests to the host, and the two-process tests |
 | [Saves](systems/saves.md) | F6/F9 checkpoint scope, validation, and freeze policy |
 
 Most system docs have been rewritten against the code paragraph by paragraph. The `player`, `rv`, and `enemies` files were assembled from older documents and still contain dates and version numbers from that time. They will be rewritten during the architecture refactor. If the docs and code disagree, follow the code and update the affected paragraph. The [plan index](plans/README.md#待辦) lists the files still to rewrite.

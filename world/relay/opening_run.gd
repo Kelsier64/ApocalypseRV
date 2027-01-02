@@ -3,11 +3,10 @@ extends Node3D
 ## Production only. The demo supplies its own vehicle, walk, survey and orders.
 const PARTS := "Replacement parts at the station. Follow the red lights."
 const TERMINAL := "Take the field terminal from the item box. It tracks the vehicle."
-## Farther from the RV than this, the player has left without it.
+## Farther from the RV than this, someone has left without it.
 const TERMINAL_RANGE := 15.0
 var rv: Chassis:
 	get: return get_parent().get_node("NewRv/Chassis") as Chassis
-var player: CharacterBody3D
 var run: StartRun
 var field: WorldField
 var network: DispatchNetwork
@@ -21,7 +20,7 @@ var _idle := 0.0
 var _repeated := false
 var _marked := false
 var _terminal_told := false ## The terminal was taken or passed over, so the next order is up.
-var _released := false ## The player has supplied a station after the opening, so the order is over.
+var _released := false ## A station was supplied after the opening, so the order is over.
 var _display: MeshInstance3D
 
 ## The last charge lasts only for this playback. Removing or saving it always
@@ -40,7 +39,6 @@ class LastCharge extends BatteryState:
 
 
 func setup(world: Node, fresh: bool) -> void:
-	player = world.get_node("Player")
 	run = world.get_node("StartRun")
 	network = world.get_node("DispatchNetwork")
 	field = world.get_node("WorldGenerator").field
@@ -123,20 +121,34 @@ func _phase(value: String) -> void:
 	_order()
 
 
+## Everyone in this world, indoors too. A checkpoint may hold a second world beside it.
+func _crew() -> Array[Node3D]:
+	return Players.all(self).filter(func(player: Node3D) -> bool: return get_parent().is_ancestor_of(player))
+
+
+## The orders of the player at this machine.
+func _feed() -> Control:
+	for player in _crew():
+		if PlayerControls.of(player).is_local(): return player.health_bar.feed
+	return null
+
+
 func _order() -> void:
-	var feed: Control = player.health_bar.feed
+	var feed := _feed()
+	if feed == null: return
 	if run.phase == "preparing": feed.show_order(PARTS if _terminal_told else TERMINAL)
 	elif run.order_pending: feed.show_order("Station %s requires power. Locate the station." % _code())
 
 
 func _terminal_settled() -> bool:
 	if run.phase != "preparing": return true
-	if player.inventory.items.any(func(item: Dictionary) -> bool: return item.get("scene_path", "") == FieldTerminal.SCENE): return true
-	return not WorldEntities.same_world(player, rv) or player.global_position.distance_to(rv.global_position) > TERMINAL_RANGE
+	return _crew().any(func(player: Node3D) -> bool:
+		return player.inventory.items.any(func(item: Dictionary) -> bool: return item.get("scene_path", "") == FieldTerminal.SCENE) \
+			or not WorldEntities.same_world(player, rv) or player.global_position.distance_to(rv.global_position) > TERMINAL_RANGE)
 
 
 func _process(delta: float) -> void:
-	if not _awake or not is_instance_valid(player): return
+	if not _awake or _crew().is_empty(): return
 	var cab := _speaker()
 	_light_display()
 	if not _terminal_told and _terminal_settled():
@@ -169,20 +181,31 @@ func _process(delta: float) -> void:
 		# Any station will do: the second one is an offer, not a gate.
 		_released = true
 		run.order_pending = false
-		player.health_bar.feed.clear_order()
+		var feed := _feed()
+		if feed != null: feed.clear_order()
 	elif run.order_pending and rv.has_usable_power() and cab != null and cab.ready_for_reminder():
 		cab.insert(PackedStringArray(["survey station %s . battery required ." % SupervisorVoice.code(_code())]), false)
 		run.order_pending = false
 
 
-func _remind(delta: float, cab: DispatchSpeaker) -> void:
-	if _repeated or player.is_player_dead: return
+## In the rooms of the opening station.
+func _at_home(player: Node3D) -> bool:
 	var floors := StationFloors.enclosing(player)
-	if floors != null and floors.instance_id == field.opening.id:
+	return floors != null and floors.instance_id == field.opening.id
+
+
+func _remind(delta: float, cab: DispatchSpeaker) -> void:
+	var crew: Array[Node3D] = _crew().filter(func(player: Node3D) -> bool: return player.get("is_player_dead") != true)
+	if _repeated or crew.is_empty(): return
+	if crew.any(_at_home):
 		_repeated = true
 		return
 	var grounds := field.grounds(field.opening.plan)
-	var gap := grounds.world(grounds.door).distance_to(Vector2(player.global_position.x, player.global_position.z))
+	# Places inside a building say nothing about the way there.
+	var outside: Array[Node3D] = crew.filter(func(player: Node3D) -> bool: return WorldEntities.same_world(self, player))
+	var gap := INF
+	for player in outside if not outside.is_empty() else crew:
+		gap = minf(gap, grounds.world(grounds.door).distance_to(Vector2(player.global_position.x, player.global_position.z)))
 	if gap < _nearest - 1.0:
 		_nearest = gap
 		_idle = 0.0

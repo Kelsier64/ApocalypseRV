@@ -54,6 +54,16 @@ var gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 const MAX_SLOTS = PlayerInventory.MAX_SLOTS
 var inventory := PlayerInventory.new()
+## Set a RemoteControls before the body enters the tree to make it a teammate's.
+var controls := PlayerControls.new()
+## Co-op, see docs/plans/coop.md. peer is whose body this is. A puppet is moved by its owner's machine.
+## A mirrored body shows what the host says about health, items and seats, and changes none of it here.
+const NET_CALLS: Array[StringName] = [&"suffer"]
+var peer := 0
+var puppet := false
+var mirrored := false
+var host_holds := false ## Guest: the host is moving this body, as in a grab.
+var _remote_grounded := false
 ## Set by the title or dispatch demo for this run. Direct scenes keep inventory.
 var drop_backpack_on_death := false
 var survival := PlayerSurvival.new()
@@ -396,8 +406,8 @@ func _ready():
 	add_child(footsteps)
 	# Frozen RV panels need explicit support motion; avoid applying it twice.
 	platform_floor_layers = 0
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	camera.current = true
+	controls.capture_mouse()
+	controls.take_view(camera)
 	_update_inventory_display()
 	_equip_active_slot()
 	if climb_upward_probe:
@@ -461,20 +471,20 @@ func _capture_settings_release_latch() -> void:
 	_settings_release_buttons.clear()
 	_settings_release_actions.clear()
 	for key: int in SETTINGS_GAMEPLAY_KEYS:
-		if Input.is_physical_key_pressed(key): _settings_release_keys.append(key)
+		if controls.key_down(key): _settings_release_keys.append(key)
 	for button: int in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
-		if Input.is_mouse_button_pressed(button): _settings_release_buttons.append(button)
+		if controls.button_down(button): _settings_release_buttons.append(button)
 	for action: StringName in SETTINGS_GAMEPLAY_ACTIONS:
-		if Input.is_action_pressed(action): _settings_release_actions.append(action)
+		if controls.pressed(action): _settings_release_actions.append(action)
 
 func is_gameplay_input_blocked() -> bool:
 	if settings_open or drowning.active or recovery.waking_in_printed_body or (in_ui_mode and seated_in != null): return true
 	for index in range(_settings_release_keys.size() - 1, -1, -1):
-		if not Input.is_physical_key_pressed(_settings_release_keys[index]): _settings_release_keys.remove_at(index)
+		if not controls.key_down(_settings_release_keys[index]): _settings_release_keys.remove_at(index)
 	for index in range(_settings_release_buttons.size() - 1, -1, -1):
-		if not Input.is_mouse_button_pressed(_settings_release_buttons[index]): _settings_release_buttons.remove_at(index)
+		if not controls.button_down(_settings_release_buttons[index]): _settings_release_buttons.remove_at(index)
 	for index in range(_settings_release_actions.size() - 1, -1, -1):
-		if not Input.is_action_pressed(_settings_release_actions[index]): _settings_release_actions.remove_at(index)
+		if not controls.pressed(_settings_release_actions[index]): _settings_release_actions.remove_at(index)
 	return not _settings_release_keys.is_empty() or not _settings_release_buttons.is_empty() or not _settings_release_actions.is_empty()
 
 func is_placing_equipment() -> bool:
@@ -538,7 +548,7 @@ func enter_ui_mode(freeze_movement := false) -> bool:
 	consumables.cancel()
 	if is_cheat_flying(): velocity = Vector3.ZERO
 	weapon.cancel_actions()
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	controls.free_mouse()
 	_advance_flashlight(0.0)
 	return true
 
@@ -557,7 +567,7 @@ func exit_ui_mode(keep_held_input := false) -> void:
 		_capture_settings_release_latch()
 	in_ui_mode = false
 	_ui_freezes_movement = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	controls.capture_mouse()
 	_advance_flashlight(0.0)
 	_update_inventory_display()
 
@@ -590,7 +600,7 @@ func complete_world_transition(at: Transform3D) -> void:
 	_clear_rv_departure()
 	climb_carrier_velocity = Vector3.ZERO
 	camera.rotation = Vector3.ZERO
-	camera.current = true
+	controls.take_view(camera)
 	reset_physics_interpolation()
 	# Held articulated bodies belong to the destination World3D and grip frame.
 	if is_instance_valid(held_item_node) and held_item_node.has_method("set_held"):
@@ -676,7 +686,7 @@ func exit_seat_mode(exit_position: Vector3, leaves_rv: bool = false) -> void:
 	visible = true
 	global_position = exit_position
 	global_rotation = Vector3(0, global_rotation.y, 0)
-	camera.current = true
+	controls.take_view(camera)
 
 func drop_item():
 	consumables.cancel()
@@ -770,25 +780,166 @@ func _advance_disposable_lights(delta: float) -> void:
 	if held != null and active.get("state", {}).get("id") == held.persistent_id:
 		held.show_record(active.state)
 
+## Standing on something, also for a body that never runs its own move_and_slide here.
+func grounded() -> bool: return _remote_grounded if puppet else is_on_floor()
+
+## True while the world, not the player, decides where this body is.
+func held_by_host() -> bool:
+	return host_holds or is_player_dead or is_instance_valid(seated_in) or is_grabbed() or is_executing() or sleep.active() or sitting.active()
+
+## False when presses at this machine go to the host instead.
+func acts_on_keys() -> bool: return controls.is_local() and not mirrored
+
+func show_remote_look(look: Vector2) -> void:
+	Players.view_of(self).rotation = Vector3(look.x, look.y if is_instance_valid(seated_in) else 0.0, 0.0)
+
+func show_remote_pose(pose: CoopBodies.Pose, weight: float, look_before: Vector2) -> void:
+	_remote_grounded = pose.flags & CoopBodies.Flag.GROUNDED != 0
+	sprinting = pose.flags & CoopBodies.Flag.SPRINTING != 0
+	current_stamina = pose.stamina
+	var crouched := pose.flags & CoopBodies.Flag.CROUCHING != 0
+	if crouching != crouched:
+		crouching = crouched
+		_apply_body_collision()
+	locomotion_state = pose.mode as LocomotionState
+	active_climb_rv = null
+	active_climb_ladder = null
+	if locomotion_state == LocomotionState.CLIMBING:
+		active_climb_rv = Coop.session.bodies.rv()
+		active_wall_normal = pose.wall
+		ladder_transition = pose.ladder as LadderTransition
+		ladder_transition_direction = pose.direction
+		ladder_landed = pose.flags & CoopBodies.Flag.LANDED != 0
+		ladder_landing_at_top = pose.flags & CoopBodies.Flag.LANDING_TOP != 0
+		if pose.flags & CoopBodies.Flag.LADDER: active_climb_ladder = _nearest_ladder(active_climb_rv)
+		rv_support.clear()
+	elif pose.frame == CoopBodies.CABIN: rv_support.capture(self)
+	else: rv_support.clear()
+	_sync_body_collision_to_locomotion()
+	if not is_grabbed(): show_remote_look(look_before.lerp(pose.look, weight))
+
+func _nearest_ladder(vehicle: Node3D) -> RVLadder:
+	var found: RVLadder = null
+	if vehicle == null: return null
+	for ladder: RVLadder in vehicle.find_children("*", "RVLadder", true, false):
+		if found == null or ladder.global_position.distance_squared_to(global_position) < found.global_position.distance_squared_to(global_position): found = ladder
+	return found
+
+## What every other machine has to know about this player. The body's pose travels on its own.
+func net_state() -> Dictionary:
+	return {"health": current_player_health, "hunger": snappedf(survival.hunger, 0.5), "san": snappedf(survival.san, 0.5), "god": god_mode,
+		"items": inventory.items, "slot": inventory.active_slot, "body": body_state.capture(),
+		"seat": Coop.session.state.ref(seated_in)}
+
+func apply_net_state(state: Dictionary) -> void:
+	if state.has("health"):
+		current_player_health = state.health
+		_update_health_bar()
+	if state.has("hunger"):
+		survival.hunger = state.hunger
+		_update_food_bar()
+	if state.has("san"):
+		survival.san = state.san
+		_update_san_bar()
+	if state.has("god"): god_mode = state.god
+	if state.has("body") and state.body != body_state.capture():
+		body_state.restore(state.body)
+		_apply_body_capabilities()
+	if state.has("items") or state.has("slot"):
+		if state.has("items"): inventory.items.assign(state["items"])
+		if state.has("slot"): inventory.active_slot = state.slot
+		refresh_inventory()
+	if state.has("seat"): _show_seat(Coop.session.state.resolve(state.seat))
+
+func _show_seat(seat: Node3D) -> void:
+	if seat == seated_in: return
+	if is_instance_valid(seated_in):
+		seated_in.show_driver(null)
+		if interaction != null: interaction.cancel_input_gestures()
+		controls.take_view(camera)
+	seated_in = seat
+	if seat != null:
+		_exit_climb_to_normal()
+		rv_support.clear()
+		_clear_rv_departure()
+		velocity = Vector3.ZERO
+		released_carrier_velocity = Vector3.ZERO
+		crouching = false
+		seat.show_driver(self)
+		controls.take_view(seat.seat_camera)
+	_apply_body_collision()
+	body_collision_shape.disabled = seat != null
+
+## Harm a guest's own movement met, such as a fall. The host decides what it does.
+func suffer(amount: float, cause: int, source: String) -> void:
+	if Coop.session.state.asking() != self: return
+	blame(source)
+	take_damage(amount, cause as InjuryEffects.Cause)
+
+## Guest: what the host answered to a press.
+func show_notice(message: String) -> void: interaction._show_recovery_result(message)
+
+## Host: this player's machine is gone. What they carried stays.
+func leave_run() -> void:
+	if is_instance_valid(seated_in): seated_in.exit_seat(true)
+	if is_grabbed(): grab_control.end("left")
+	while is_inside_tree() and inventory.item_count() > 0:
+		for slot in inventory.items.size():
+			if not inventory.items[slot].is_empty():
+				inventory.active_slot = slot
+				break
+		var count := inventory.item_count()
+		drop_item()
+		if inventory.item_count() == count: break
+
+func _enter_tree() -> void:
+	if not controls.is_local() and not get_tree().node_added.is_connected(_hide_remote_screen):
+		get_tree().node_added.connect(_hide_remote_screen)
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_hide_remote_screen): get_tree().node_added.disconnect(_hide_remote_screen)
+
+## A teammate has no screen here. Their HUD keeps its state, but it is never seen or clicked.
+func _hide_remote_screen(node: Node) -> void:
+	if not (node is CanvasLayer or node is Control) or not is_ancestor_of(node): return
+	if node is CanvasLayer:
+		HUDVisibility.silence.call_deferred(node)
+		return
+	node.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	node.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+
+## A teammate's key press, through the handlers a local one reaches. Look and menus stay on their machine.
+func feed_input(event: InputEvent) -> void:
+	recovery.take_input(event)
+	if grab_control.take_input(event): return
+	consumables.handle_input(self, event)
+	if is_instance_valid(seated_in): seated_in.take_input(event)
+	else: take_input(event)
+	interaction.take_input(event)
+
 func _input(event: InputEvent) -> void:
+	if not acts_on_keys(): return
 	consumables.handle_input(self, event)
 	if event is InputEventKey and event.keycode == KEY_F12 and event.pressed and not event.echo:
 		HUDVisibility.toggle(get_tree())
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event):
+	if controls.is_local(): take_input(event)
+
+func take_input(event: InputEvent) -> void:
 	if sleep.active():
 		sleep.handle_input(self, event)
 		return
 	if sitting.active():
 		sitting.handle_input(self, event)
 		return
-	weapon.handle_input(event)
+	if not mirrored: weapon.handle_input(event)
 	if in_ui_mode or is_player_dead or is_grabbed() or is_gameplay_input_blocked(): return
-	if event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
+	if not mirrored and event.is_action_pressed("use_held_item") and held_item_node is SurveyTablet and get_player_mode() == PlayerMode.NORMAL:
 		if held_item_node.open_panel(self): get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("use_held_item") and get_player_mode() == PlayerMode.NORMAL:
+	if not mirrored and event.is_action_pressed("use_held_item") and get_player_mode() == PlayerMode.NORMAL:
 		if held_item_node is Flashlight:
 			_toggle_flashlight()
 			get_viewport().set_input_as_handled()
@@ -801,7 +952,7 @@ func _unhandled_input(event):
 			get_viewport().set_input_as_handled()
 			return
 	
-	if event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and controls.mouse_captured():
 		# Rotate horizontal (body) normally
 		var sensitivity := look_sensitivity()
 		var y_direction := -1.0 if bool(game_settings.get_setting(&"invert_y")) else 1.0
@@ -811,6 +962,7 @@ func _unhandled_input(event):
 		# Clamp vertical rotation to avoid flipping backward
 		camera.rotation.x = clamp(camera.rotation.x, deg_to_rad(-80), deg_to_rad(80))
 	
+	if mirrored: return # The session sends every press to the host.
 	handle_hotbar_input(event)
 
 	if event.is_action_pressed("drop_item"):
@@ -889,11 +1041,11 @@ func _cheat_flight_exit_clear() -> bool:
 func _process_cheat_flight(delta: float) -> void:
 	var direction := Vector3.ZERO
 	if not is_gameplay_input_blocked():
-		var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var input_dir := controls.direction()
 		direction = camera.global_basis * Vector3(input_dir.x, 0, input_dir.y)
-		if Input.is_action_pressed("jump"): direction += Vector3.UP
-		if Input.is_action_pressed("crouch"): direction += Vector3.DOWN
-	var speed := CHEAT_FLY_FAST_SPEED if Input.is_action_pressed("sprint") else CHEAT_FLY_SPEED
+		if controls.pressed("jump"): direction += Vector3.UP
+		if controls.pressed("crouch"): direction += Vector3.DOWN
+	var speed := CHEAT_FLY_FAST_SPEED if controls.pressed("sprint") else CHEAT_FLY_SPEED
 	velocity = direction.limit_length() * speed
 	global_position += velocity * delta
 
@@ -935,7 +1087,7 @@ func _find_rv_ancestor(node: Node) -> Node3D:
 
 func _can_sprint(moving: bool) -> bool:
 	return moving and not is_gameplay_input_blocked() and not is_crawling() and not is_crouching() and not is_grabbed() and get_player_mode() == PlayerMode.NORMAL \
-		and survival.hunger > 20.0 and not stamina_exhausted and current_stamina > 0.0 and not _sprint_release_required and Input.is_action_pressed("sprint")
+		and survival.hunger > 20.0 and not stamina_exhausted and current_stamina > 0.0 and not _sprint_release_required and controls.pressed("sprint")
 
 func _spend_stamina(amount: float) -> bool:
 	if current_stamina < amount:
@@ -987,18 +1139,18 @@ func _process_normal_movement(delta: float) -> void:
 	if not is_on_floor() or _departure_profile != null:
 		velocity.y -= gravity * delta
 
-	if input_allowed and not is_crawling() and not is_crouching() and not grab_control.jump_release_required and Input.is_action_just_pressed("jump") and is_on_floor() and _spend_stamina(JUMP_STAMINA_COST):
+	if input_allowed and not is_crawling() and not is_crouching() and not grab_control.jump_release_required and controls.just_pressed("jump") and is_on_floor() and _spend_stamina(JUMP_STAMINA_COST):
 		footsteps.step()
 		velocity.y = JUMP_VELOCITY
 
 	var input_dir := Vector2.ZERO
-	if input_allowed and Input.is_action_pressed("move_left"):
+	if input_allowed and controls.pressed("move_left"):
 		input_dir.x -= 1
-	if input_allowed and Input.is_action_pressed("move_right"):
+	if input_allowed and controls.pressed("move_right"):
 		input_dir.x += 1
-	if input_allowed and Input.is_action_pressed("move_forward"):
+	if input_allowed and controls.pressed("move_forward"):
 		input_dir.y -= 1
-	if input_allowed and Input.is_action_pressed("move_back"):
+	if input_allowed and controls.pressed("move_back"):
 		input_dir.y += 1
 
 	if input_dir.length_squared() > 0.0:
@@ -1131,8 +1283,8 @@ func _ladder_body_position(feet: Vector3) -> Vector3:
 	return feet + global_position - _climb_feet()
 
 func _try_start_climb() -> void:
-	var ascending := Input.is_action_pressed("move_forward")
-	var descending := Input.is_action_pressed("move_back")
+	var ascending := controls.pressed("move_forward")
+	var descending := controls.pressed("move_back")
 	if ascending == descending: return
 	if is_gameplay_input_blocked() or get_player_mode() != PlayerMode.NORMAL: return
 	if locomotion_state != LocomotionState.NORMAL or is_crawling() or is_crouching() or not can_use_hands(2): return
@@ -1282,7 +1434,7 @@ func _process_climbing(delta: float) -> void:
 	_validate_active_ladder()
 	if locomotion_state != LocomotionState.CLIMBING: return
 	var input_allowed := not is_gameplay_input_blocked() and not is_grabbed()
-	if input_allowed and Input.is_action_just_pressed("jump"):
+	if input_allowed and controls.just_pressed("jump"):
 		var carrier := active_climb_rv as Chassis
 		_abort_climb("manual detach")
 		_begin_rv_departure(carrier, released_carrier_velocity)
@@ -1291,8 +1443,8 @@ func _process_climbing(delta: float) -> void:
 		_abort_climb("rv angular speed too high")
 		return
 	var direction := 0.0
-	if input_allowed and Input.is_action_pressed("move_forward"): direction += 1.0
-	if input_allowed and Input.is_action_pressed("move_back"): direction -= 1.0
+	if input_allowed and controls.pressed("move_forward"): direction += 1.0
+	if input_allowed and controls.pressed("move_back"): direction -= 1.0
 	if ladder_transition == LadderTransition.TOP:
 		_process_ladder_top(delta, input_allowed)
 		return
@@ -1351,7 +1503,7 @@ func _try_ladder_landing(at_top: bool) -> bool:
 func _process_ladder_top(delta: float, input_allowed: bool) -> void:
 	velocity = Vector3.ZERO
 	if not input_allowed: return
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := controls.direction()
 	if not ladder_top_input_ready:
 		# Held ascent input must not become a walk-off command at the last rung.
 		if input.is_zero_approx(): ladder_top_input_ready = true
@@ -1454,6 +1606,7 @@ func _cancel_drive_direction() -> void:
 	if rv: rv.cancel_drive_direction()
 
 func _advance_san_effects(delta: float) -> void:
+	if not controls.is_local(): return # Hallucinations run where they are seen.
 	var control := PlayerSanEffects.InputMode.NONE
 	if PlayerSurvival.simulation_active(self) and not is_gameplay_input_blocked():
 		var mode := get_player_mode()
@@ -1477,13 +1630,15 @@ func _advance_survival(delta: float, rest_recovery := 0.0) -> void:
 	_update_san_bar()
 
 func _physics_process(delta):
-	sprinting = false
-	if not Input.is_action_pressed("sprint"): _sprint_release_required = false
-	var survival_delta := sleep.advance(self, delta)
-	sitting.advance(self, delta)
-	_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
-	consumables.advance_healing(self, delta)
-	consumables.advance(self, 0.0)
+	if puppet and mirrored: return
+	sprinting = sprinting and puppet
+	if not controls.pressed("sprint"): _sprint_release_required = false
+	if not mirrored:
+		var survival_delta := sleep.advance(self, delta)
+		sitting.advance(self, delta)
+		_advance_survival(survival_delta, sleep.recover_amount(survival_delta) if sleep.active() else 0.0)
+		consumables.advance_healing(self, delta)
+		consumables.advance(self, 0.0)
 	_update_food_bar()
 	# Cover restored/direct inventory changes before applying any carrier motion.
 	_abort_climb_if_holding_large_item()
@@ -1507,7 +1662,13 @@ func _physics_process(delta):
 	if is_instance_valid(seated_in):
 		global_transform = seated_in.global_transform.orthonormalized()
 		return
-	if freeze_ui_movement:
+	if freeze_ui_movement or mirrored and host_holds:
+		return
+	if puppet:
+		drowning.advance(delta)
+		if in_ui_mode: return
+		consumables.advance(self, delta)
+		placement.update_ghost(self)
 		return
 	if locomotion_state == LocomotionState.NORMAL and drowning.advance(delta):
 		return
@@ -1533,6 +1694,7 @@ func _physics_process(delta):
 
 	if in_ui_mode:
 		return
+	if mirrored: return
 	# Climbing can start in this movement step; cancel before another tick.
 	consumables.advance(self, delta)
 	placement.update_ghost(self)
@@ -1558,6 +1720,10 @@ func take_damage(amount: float, cause := InjuryEffects.Cause.IMPACT, severed_lim
 	if god_mode or is_player_dead: return
 	if damage_cooldown > 0.0: return
 	if not is_finite(amount) or amount <= 0.0: return
+	if mirrored:
+		damage_cooldown = 0.5
+		if not puppet: Coop.ask(self, &"suffer", [amount, cause, _blamed if _blamed_at == Engine.get_process_frames() else HARM_NAMES[cause]])
+		return
 	if sleep.active(): sleep.request_wake()
 	sitting.request_stand()
 	consumables.cancel()
@@ -1755,7 +1921,7 @@ func _begin_death_physics() -> void:
 	_sync_body_collision_to_locomotion()
 	visible = true
 	grab_control.clear_execution_observer()
-	if not recovery.watched: camera.make_current()
+	if not recovery.watched: controls.take_view(camera)
 	ragdoll_control.start(death_velocity)
 	if recovery.phase == recovery.Phase.IDLE: recovery.begin()
 	if _death_corpse_released: ragdoll_control.release_body_for_recycling()
@@ -1803,8 +1969,8 @@ func _finish_respawn(printed_crouching: bool) -> void:
 	_apply_body_collision()
 	_sync_body_collision_to_locomotion()
 	set_process_unhandled_input(true)
-	camera.make_current()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	controls.take_view(camera)
+	controls.capture_mouse()
 	_equip_active_slot()
 	reset_physics_interpolation()
 	current_player_health = max_player_health
@@ -1988,7 +2154,7 @@ func _update_crouch() -> void:
 	# Ownership/input locks preserve the current contact volume and pose.
 	if is_gameplay_input_blocked() or is_grabbed() or get_player_mode() != PlayerMode.NORMAL: return
 	if locomotion_state != LocomotionState.NORMAL or is_crawling(): return
-	if Input.is_action_pressed("crouch"):
+	if controls.pressed("crouch"):
 		if not crouching and is_on_floor():
 			crouching = true
 			grab_control.clear_view_recovery()

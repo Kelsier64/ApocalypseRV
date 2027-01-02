@@ -86,6 +86,7 @@ func run() -> void:
 	check_reach()
 	await check_contact()
 	await check_natural_night()
+	await check_company()
 	await check_quiet_nights()
 	await check_breaking_off()
 	await check_light_and_ground()
@@ -184,6 +185,47 @@ func check_natural_night() -> void:
 	await pause(WindowScareEncounter.SETTLE_SECONDS + 3.0)
 	check(encounter.phase == WindowScareEncounter.Phase.NONE and encounter.prints.size() == expected, "Once per night at most")
 	check(encounter.spent_night == plan.night, "The night is spent")
+	clear_prints()
+
+## The visit belongs to one cabin. Whoever is in it may notice, and nobody outside may see it.
+func check_company() -> void:
+	set_elapsed(clock.DAY_SECONDS * 0.96)
+	var mate: CharacterBody3D = load("res://player/player.tscn").instantiate()
+	mate.controls = RemoteControls.new()
+	mate.position = rv.to_global(Vector3(0.0, 0.55, 1.4))
+	stage.add_child(mate)
+	await enter_cabin()
+	face_towards(rv.to_global(Vector3(-1.9, 1.9, 0.3)))
+	await pause(0.2)
+	check(encounter._occupied_rv(mate) == rv, "The teammate is in the cabin")
+	check(encounter.force(DOOR, false) == "", "A visit can be forced with two aboard")
+	if encounter.visitor != null:
+		var witness := encounter.visitor.witness_point()
+		for step in 4:
+			mate.camera.look_at(witness)
+			await physics_frame
+		check(await WAIT.until(self, func() -> bool: return encounter.phase == WindowScareEncounter.Phase.LOOK, 3000, true) and encounter._watcher == mate, "It looks back at the teammate who noticed it")
+		encounter._end()
+	var spots := spot(DOOR)
+	check(not spots.is_empty() and encounter._others_watch(rv, player, spots), "It does not start at a window a teammate is looking at")
+	mate.set_physics_process(false)
+	mate.body_collision_shape.disabled = true # The jump outside would fling the RV.
+	await physics_frame
+	await physics_frame
+	mate.global_position = pane(DOOR).pose() * Vector3(0.0, 0.0, -7.0)
+	mate.global_position.y = 0.3
+	mate.camera.look_at(pane(DOOR).pose().origin + Vector3.UP * 10.0 + pane(DOOR).pose().basis.z * -20.0)
+	await pause(0.1)
+	var refused := encounter.force(DOOR, false)
+	check(refused == "" and encounter.visitor != null, "It can come while a teammate outside looks away: " + refused)
+	await pause(0.1)
+	check(bodies() == 1, "It stays while nobody outside sees it")
+	mate.camera.look_at(pane(DOOR).pose().origin)
+	await process_frame
+	await process_frame
+	check(bodies() == 0 and encounter.phase == WindowScareEncounter.Phase.NONE, "It is gone once a teammate outside sees it")
+	mate.queue_free()
+	await process_frame
 	clear_prints()
 
 func check_quiet_nights() -> void:

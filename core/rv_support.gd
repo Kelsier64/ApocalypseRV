@@ -37,7 +37,7 @@ func follow(body: CharacterBody3D, delta: float) -> bool:
 	return true
 
 func capture(body: CharacterBody3D) -> bool:
-	if body.is_on_floor():
+	if body.is_on_floor() or body.get("puppet") == true and body.grounded():
 		for i in range(body.get_slide_collision_count()):
 			var collision := body.get_slide_collision(i)
 			if collision.get_normal().dot(body.up_direction) < 0.85:

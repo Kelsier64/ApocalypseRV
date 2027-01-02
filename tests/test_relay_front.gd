@@ -198,6 +198,26 @@ func _hide(world: Node3D, player: CharacterBody3D) -> void:
 	check(shielded >= spots * 2 * 0.75, "A trench wall stops the blast of a near miss (%d of %d)" % [shielded, spots * 2])
 	check(out == spots, "Whoever falls in walks out again (%d of %d)" % [out, spots])
 
+func _teammate_mine(world: Node3D, player: CharacterBody3D, patch: MineField, fuse: Vector3, lift: float) -> void:
+	var mate: CharacterBody3D = PLAYER.instantiate()
+	mate.controls = RemoteControls.new()
+	world.add_child(mate)
+	mate.set_physics_process(false)
+	var model := Node3D.new()
+	patch.add_child(model)
+	patch._models["teammate"] = model
+	patch.mines.append({"id": "teammate", "pose": Transform3D(Basis.IDENTITY, fuse)})
+	await physics_frame # The other body has left the spot.
+	mate.global_position = fuse + Vector3.UP * (lift + 0.2)
+	for frame in 40:
+		mate.velocity = Vector3.DOWN * 2.0
+		mate.move_and_slide()
+		await physics_frame
+		if field.spent_mines.has("teammate"): break
+	check(field.spent_mines.has("teammate") and mate.current_player_health < mate.max_player_health, "A teammate's step sets a mine off under them")
+	check(player.current_player_health == player.max_player_health, "It spares the player who is far away")
+	mate.queue_free()
+
 func _mines(world: Node3D, player: CharacterBody3D, fields: Array[MineField]) -> void:
 	fields.sort_custom(func(a: MineField, b: MineField) -> bool: return a.mines.size() > b.mines.size())
 	var patch := fields[0]
@@ -224,6 +244,7 @@ func _mines(world: Node3D, player: CharacterBody3D, fields: Array[MineField]) ->
 	check(player.body_state.has_part(&"left_leg") and player.body_state.has_part(&"right_leg"), "A mine takes no limb")
 	player.global_position = away
 	player.current_player_health = health
+	await _teammate_mine(world, player, patch, fuse, lift)
 	# Something thrown.
 	var next: Dictionary = patch.mines[0]
 	var stone := load("res://props/battery.tscn").instantiate() as RigidBody3D

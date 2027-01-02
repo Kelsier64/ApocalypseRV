@@ -8,6 +8,7 @@ class_name Overprint
 
 const SCENE_PATH := "res://enemies/overprint/overprint.tscn"
 const PathFollow := preload("res://enemies/raker_path_follow.gd")
+const Perception := preload("res://core/apparition_perception.gd")
 const REPATH_INTERVAL := 0.25
 ## Distance from the actor to the leading hands at rest.
 const FRONT := 1.2
@@ -72,7 +73,7 @@ var doorways_passed := 0
 var bodies_joined := 0
 var spine := OverprintSpine.new()
 var _interior: PoiInterior
-var _player: CharacterBody3D
+var _player: CharacterBody3D # Whoever it heard, felt or caught last.
 var _anchor := Node3D.new() # Where it holds a caught player's chest.
 var _focus := Node3D.new() # What they are made to look at.
 var _caught_at := Vector3.ZERO
@@ -343,6 +344,8 @@ func _on_the_move(at: Vector3) -> bool:
 
 func _notice(at: Vector3) -> void:
 	_guesses = 0
+	var nearest := Players.nearest(Players.here(self), at)
+	if nearest != null and phase != Phase.SEIZING and not _taking: _player = nearest
 	_target_point = at
 	_target = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, at)
 	_heard_ago = 0.0
@@ -396,7 +399,9 @@ func _physics_process(delta: float) -> void:
 		_sink(delta)
 		return
 	_fuse(delta)
-	if not is_instance_valid(_interior) or not WorldEntities.same_world(self, _player): return
+	if not is_instance_valid(_interior): return
+	_mind_players()
+	if not is_instance_valid(_player) or not WorldEntities.same_world(self, _player): return
 	var dead: bool = _player.is_player_dead
 	if not dead and not PlayerSurvival.simulation_active(_player): return
 	_clock += delta
@@ -442,6 +447,21 @@ func _physics_process(delta: float) -> void:
 	elif not dead:
 		_sense_player(delta)
 		_feel_player()
+
+## Once it is done with someone who died or left, whoever is nearest matters next.
+func _mind_players() -> void:
+	var here := Players.here(self)
+	for player in here:
+		if player is CollisionObject3D and player.get_rid() not in _soft: _soft.append(player.get_rid())
+	var around := is_instance_valid(_player) and WorldEntities.same_world(self, _player)
+	if here.is_empty() or around and (not _player.is_player_dead or _taking or phase == Phase.SEIZING): return
+	_player = Players.nearest(here, global_position)
+	if around: return
+	_taking = false
+	if phase == Phase.SEIZING: _enter(Phase.LISTENING)
+
+func _company() -> Array[Node3D]:
+	return Perception.company(self, _player).filter(func(player: Node3D) -> bool: return player.has_method("feet_position"))
 
 func _hunt(delta: float) -> void:
 	var gap := (_target_point - global_position).slide(Vector3.UP)
@@ -497,7 +517,9 @@ func _strike(delta: float) -> void:
 	if share > STRIKE_HITS.x and share - delta / visual.clip_length(&"strike") <= STRIKE_HITS.x: speed = maxf(speed, settings.lunge_speed)
 	if share > STRIKE_HITS.x: speed = move_toward(speed, 0.0, settings.braking * 0.6 * delta)
 	_move(_heading, delta)
-	if share >= STRIKE_HITS.x and share <= STRIKE_HITS.y and not _player.is_player_dead and _covers_player(settings.strike_reach):
+	var caught := _covered_player(settings.strike_reach) if share >= STRIKE_HITS.x and share <= STRIKE_HITS.y else null
+	if caught != null:
+		_player = caught
 		_caught_at = _player.execution_contact_position()
 		_anchor.global_position = _caught_at
 		_aim_hold(0.0)
@@ -681,7 +703,9 @@ func _remaining() -> float:
 func _over_water(goal: Vector3) -> bool:
 	var flood := _interior.flood_at(global_position)
 	if flood == null or not flood.pit.has_area() or not flood.contains(flood.to_local(goal)): return false
-	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.7, goal + Vector3.UP * 0.7, collision_mask, [get_rid(), _player.get_rid()])
+	var ignored: Array[RID] = [get_rid()]
+	for player in _company(): ignored.append(player.get_rid())
+	var query := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 0.7, goal + Vector3.UP * 0.7, collision_mask, ignored)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 func _doorway(toward: Vector3) -> void:
@@ -726,18 +750,19 @@ func _reach() -> float:
 func _settle(dead: bool, delta: float) -> void:
 	_spared = 0.0 if dead or phase == Phase.FUSING else _spared + delta
 	if _spared < settings.spare_seconds: return
-	var shape := _player.body_collision_shape.shape as CapsuleShape3D
-	if not spine.covering(_player.feet_position(), shape.radius + 0.4, 0.0).is_finite(): _fed = false
+	for player in _company():
+		var shape: CapsuleShape3D = player.body_collision_shape.shape
+		if spine.covering(player.feet_position(), shape.radius + 0.4, 0.0).is_finite(): return
+	_fed = false
 
 ## However quiet, nobody stays unnoticed this close to any part of it.
 func _sense_player(delta: float) -> void:
 	_sense_wait -= delta
 	if _sense_wait > 0.0: return
 	_sense_wait = SENSE_INTERVAL
-	var feet: Vector3 = _player.feet_position()
-	var gap := feet - spine.nearest(feet)
-	if absf(gap.y) > 2.0 or gap.slide(Vector3.UP).length() > (settings.sleeping_sense if phase == Phase.ASLEEP else settings.sense): return
-	if not _open_between(feet + Vector3.UP * 0.6): return
+	var found := _company().filter(_senses)
+	if found.is_empty(): return
+	var feet: Vector3 = found[0].feet_position()
 	if _heard_ago > settings.trail_seconds: _trail = Vector3.ZERO
 	elif feet.distance_to(_target_point) > 0.3: _trail = (_trail + (feet - _target_point).normalized()).normalized()
 	_heard_share = 0.0
@@ -746,17 +771,32 @@ func _sense_player(delta: float) -> void:
 	_notice(feet)
 	if asleep: _enter(Phase.HUNTING)
 
+func _senses(player: Node3D) -> bool:
+	var feet: Vector3 = player.feet_position()
+	var gap := feet - spine.nearest(feet)
+	if absf(gap.y) > 2.0 or gap.slide(Vector3.UP).length() > (settings.sleeping_sense if phase == Phase.ASLEEP else settings.sense): return false
+	return _open_between(feet + Vector3.UP * 0.6)
+
 ## Asleep or awake, it lunges at whoever its body or a searching hand touches.
 func _feel_player() -> void:
-	if phase in [Phase.STRIKING, Phase.SEIZING] or _strike_wait > 0.0 or not _covers_player(_reach()): return
+	if phase in [Phase.STRIKING, Phase.SEIZING] or _strike_wait > 0.0: return
+	var felt := _covered_player(_reach())
+	if felt == null: return
+	_player = felt
 	_target_point = _player.feet_position()
 	_heard_ago = 0.0
 	_roaming = false
 	_enter(Phase.STRIKING)
 
-func _covers_player(reach: float) -> bool:
-	var feet: Vector3 = _player.feet_position()
-	var shape := _player.body_collision_shape.shape as CapsuleShape3D
+## The living player within that reach of its body, whoever it is after first.
+func _covered_player(reach: float) -> CharacterBody3D:
+	for player in _company():
+		if not player.is_player_dead and _covers_player(reach, player): return player as CharacterBody3D
+	return null
+
+func _covers_player(reach: float, player: Node3D = _player) -> bool:
+	var feet: Vector3 = player.feet_position()
+	var shape: CapsuleShape3D = player.body_collision_shape.shape
 	var from := spine.covering(feet, shape.radius, reach)
 	if not from.is_finite(): return false
 	# The walls it presses against still protect whoever is behind them.
@@ -838,7 +878,7 @@ func _exit_tree() -> void:
 ## Called by the flooded room when it goes into the deep water.
 func drown() -> void:
 	if phase == Phase.DROWNED: return
-	_player.cancel_execution(self, "owner_drowned")
+	if is_instance_valid(_player): _player.cancel_execution(self, "owner_drowned")
 	_enter(Phase.DROWNED)
 	_body.set_deferred("disabled", true)
 	velocity = Vector3.ZERO

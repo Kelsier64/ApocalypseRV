@@ -295,6 +295,31 @@ func check_foot_pursuit(animation: AnimationPlayer) -> void:
 			"sprint": check(not began_reach and not player.is_grabbed(), "A straight 8 m/s sprint opens the gap")
 			"sidestep": check(began_reach and actor.grab.phase == Grab.Phase.MISS, "Sidestep during committed reach avoids capture")
 
+## It leaves a survivor another monster holds to them, and never forgets who it picked.
+func check_two_in_reach() -> void:
+	reset()
+	var mate: CharacterBody3D = load("res://player/player.tscn").instantiate()
+	mate.controls = RemoteControls.new()
+	mate.position = Vector3(.45, .02, -.85)
+	world.add_child(mate)
+	mate.set_physics_process(false)
+	await process_frame
+	player.position.x = -.3
+	actor._refresh_combat_target(false)
+	check(actor.target_player == player, "With two in reach it takes the nearer one")
+	player.grab_control.immunity = 1.0
+	actor._refresh_combat_target(false)
+	check(actor.target_player == mate, "It turns to the one who can be taken")
+	actor.grab.victim = player
+	actor._refresh_combat_target(false)
+	check(actor.target_player == player, "Mid-grab it keeps to the one it holds")
+	actor.grab.victim = mate
+	actor.grab._change(Grab.Phase.HOLD)
+	mate.free()
+	actor.grab.tick(.01)
+	check(not actor.grab.busy() and actor.grab.victim == null, "A victim who leaves the game ends the grab")
+	reset()
+
 func check_sounds(animation: AnimationPlayer) -> void:
 	var sfx := root.get_node("Sfx")
 	var audio: Node = actor.get_node("Audio")
@@ -406,6 +431,7 @@ func run() -> void:
 	player.god_mode = false
 	player.set_physics_process(false)
 	reset()
+	await check_two_in_reach()
 	# Every seed draws one immutable count in the approved range.
 	var draws: Dictionary = {}
 	for seed_value in 100:

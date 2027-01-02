@@ -67,10 +67,12 @@ func powered() -> bool:
 
 
 func _process(delta: float) -> void:
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
-	var present := player != null and WorldEntities.same_world(room, player) and room.contains(player.global_position)
+	var present := Players.all(self).any(func(person: Node3D) -> bool: return WorldEntities.same_world(room, person) and room.contains(person.global_position))
 	if present and not _present and _awake() and not room.speaking: room.notice()
 	_present = present
+	# The one beating line shows whoever stands nearest. With nobody alive here it may show the dead.
+	var player := Players.nearest(Players.here(room), room.global_position)
+	if player == null: player = Players.nearest(Players.all(self), room.global_position)
 	if player != null:
 		var health: float = clampf(player.get("current_player_health") / maxf(player.get("max_player_health"), 1.0), 0.0, 1.0)
 		room.beats = lerpf(FAILING, CALM, health)

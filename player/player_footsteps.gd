@@ -75,17 +75,17 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(player.active_climb_ladder): _climb_travel = 0.0
 	var moving_mode := _ground_mode()
 	var crawling: bool = player.is_crawling()
-	if moving_mode and crawling and player.is_on_floor():
+	if moving_mode and crawling and player.grounded():
 		_crawl_travel += Vector2(player.velocity.x, player.velocity.z).length() * delta
 		if _crawl_travel >= CRAWL_STRIDE:
 			_crawl_travel = fmod(_crawl_travel, CRAWL_STRIDE)
-			get_node("/root/Sfx").play(CRAWL, player, Vector3.UP * SOURCE_HEIGHT)
+			get_node("/root/Sfx").play(CRAWL, player, Vector3.UP * SOURCE_HEIGHT, 0.0, true)
 	else:
 		_crawl_travel = 0.0
 	if not moving_mode or crawling:
 		_air = 0.0
 		return
-	if not player.is_on_floor():
+	if not player.grounded():
 		_air += delta
 		return
 	if _air >= LANDING_AIR_SECONDS: step(GAIN[gait()] + LANDING_GAIN)
@@ -110,7 +110,7 @@ func climb(ladder: RVLadder, height: float, distance: float) -> void:
 	_climb_travel += distance
 	if _climb_travel < RUNG_STRIDE: return
 	_climb_travel = fmod(_climb_travel, RUNG_STRIDE)
-	get_node("/root/Sfx").play(RUNG, ladder, Vector3.UP * height)
+	get_node("/root/Sfx").play(RUNG, ladder, Vector3.UP * height, 0.0, true)
 
 
 ## The gait that sets stride and level now: walk, sprint or crouch.
@@ -143,8 +143,8 @@ func step(gain_db := 0.0, foot := -1) -> bool:
 		if player.get(&"sprinting"): indoor_noise.emit_noise(at, indoor_noise.rules.running_loudness)
 		else: indoor_noise.emit_faint(at, indoor_noise.rules.walking_loudness)
 	rustling = last_surface != Kind.WATER and TallGrass.stands_at(player, player.global_position)
-	if rustling: get_node("/root/Sfx").play(RUSTLE, player, Vector3.UP * RUSTLE_HEIGHT, gain_db)
-	return get_node("/root/Sfx").play(last_event, player, player.to_local(at), gain_db)
+	if rustling: get_node("/root/Sfx").play(RUSTLE, player, Vector3.UP * RUSTLE_HEIGHT, gain_db, true)
+	return get_node("/root/Sfx").play(last_event, player, player.to_local(at), gain_db, true)
 
 
 func _ground_mode() -> bool:

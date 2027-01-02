@@ -108,6 +108,26 @@ func _exercise() -> void:
 				hazard._physics_process(0)
 				_check(player.current_player_health == before - hazard.SETTINGS.burn_damage and events.has(hazard.get_node("Sound").global_position),
 					"Venting uses player damage and indoor noise")
+				var mate: CharacterBody3D = preload("res://player/player.tscn").instantiate()
+				mate.controls = RemoteControls.new()
+				inside.add_child(mate)
+				mate.global_position = player.global_position
+				player.damage_cooldown = 0
+				before = player.current_player_health
+				hazard.cooldown = 0
+				hazard._physics_process(0)
+				_check(player.current_player_health == before - hazard.SETTINGS.burn_damage and mate.current_player_health == mate.max_player_health - hazard.SETTINGS.burn_damage,
+					"One jet burns everyone in it")
+				inside._sample_time = 1.0
+				inside._process(0)
+				var marked := inside.current_room
+				var far: int = inside.layout.rooms.find_custom(func(room: Dictionary) -> bool: return room.id not in inside.explored)
+				mate.global_position = inside.navigation_anchor(far) + Vector3.UP * 0.1
+				inside._sample_time = 1.0
+				inside._process(0)
+				_check(far >= 0 and inside.layout.rooms[far].id in inside.explored and inside.current_room == marked, "A teammate's rooms join the map, which still marks the local player's")
+				mate.remove_from_group(Groups.PLAYER)
+				mate.queue_free()
 				hazard.advance()
 				_check(hazard.phase == BunkerHazard.Phase.IDLE and not hazard.get_node("Particles").emitting, "Jet clears between cycles")
 			Kind.WATER:

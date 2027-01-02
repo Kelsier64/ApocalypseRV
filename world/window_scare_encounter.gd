@@ -50,6 +50,8 @@ var _noticed := 0.0
 var _exposure := 0.0
 var _rv: Chassis
 var _player: CharacterBody3D
+## The one aboard it looks at, once somebody has noticed it.
+var _watcher: CharacterBody3D
 var _palms: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _rain_clock := -1.0
@@ -83,12 +85,15 @@ func _physics_process(delta: float) -> void:
 	var clock := _clock()
 	if clock == null: return
 	_wash(clock)
-	var player := _domain.get_node_or_null("Player") as CharacterBody3D
 	if phase != Phase.NONE:
 		_advance(delta)
 		return
+	var player := Perception.subject(_domain, _player, func(other: Node3D) -> bool: return _occupied_rv(other) != null) as CharacterBody3D
+	if player != _player:
+		_calm = 0.0
+		_player = player
 	var rv := _occupied_rv(player)
-	if rv == null or not _outdoors_running() or not PlayerSurvival.simulation_active(player):
+	if rv == null or not _start_over() or not PlayerSurvival.simulation_active(player):
 		_calm = 0.0
 		return
 	if not _due(clock, player):
@@ -205,6 +210,7 @@ func _choose(rv: Chassis, player: CharacterBody3D) -> Dictionary:
 	var hands: Array[Dictionary] = []
 	for spot in candidates(rv, player):
 		if camera != null and _pane_in_view(camera, spot.pane): continue
+		if _others_watch(rv, player, spot): continue
 		if spot.reach == RVWindowVisitor.Reach.FACE and (camera == null or _sees(camera, player, spot.pane, _at(spot.pane, spot.face))): faces.append(spot)
 		elif spot.reach == RVWindowVisitor.Reach.HANDS: hands.append(spot)
 	var pool := faces if not faces.is_empty() and (hands.is_empty() or _rng.randf() < FACE_SHARE) else hands
@@ -222,6 +228,7 @@ func _begin(rv: Chassis, player: CharacterBody3D, spot: Dictionary, prints_only:
 	if spot.is_empty(): return false
 	_rv = rv
 	_player = player
+	_watcher = player
 	pane = spot.pane
 	_palms = spot.palms
 	if prints_only:
@@ -252,11 +259,19 @@ func _advance(delta: float) -> void:
 		_end()
 		return
 	_phase_time += delta
-	var camera := Perception.player_camera(_domain, _player)
+	if not is_instance_valid(_watcher): _watcher = _player
+	var camera := Perception.player_camera(_domain, _watcher)
 	match phase:
 		Phase.WAIT:
 			var point := visitor.witness_point()
-			var seen := camera != null and Perception.point_in_frame(camera, point, VIEW) and _sees(camera, _player, pane, point)
+			var seen := false
+			for other in _aboard(_rv, _player):
+				var view := Perception.player_camera(_domain, other)
+				if view == null or not Perception.point_in_frame(view, point, VIEW) or not _sees(view, other, pane, point): continue
+				seen = true
+				_watcher = other
+				camera = view
+				break
 			_noticed = _noticed + delta if seen else 0.0
 			if _noticed >= NOTICE_SECONDS: _enter(Phase.LOOK)
 			elif _phase_time >= WAIT_SECONDS: _enter(Phase.WITHDRAW)
@@ -277,12 +292,16 @@ func _broken_off() -> bool:
 	if _rv.road_speed() > FLEE_SPEED: return true
 	if not pane.intact() or not RVWindowPanes.wall_closed(_rv, pane.panel): return true
 	if pane.panel.mount_slot == "front" and _rv.headlights_requested and _rv.lamps_powered: return true
+	if _seen_outside(_rv, _player, _standing()): return true
 	var clock := _clock()
 	return clock == null or clock.daylight() > 0.0
 
 func _exposed_now() -> bool:
 	_exposure = EXPOSURE_INTERVAL
-	return _lit(pane, {"foot": visitor._foot, "face": Vector2(visitor._foot.x, visitor._foot.y + RVWindowVisitor.FACE_HEIGHT)}, _outside_lights(_rv, _player))
+	return _lit(pane, _standing(), _outside_lights(_rv, _player))
+
+func _standing() -> Dictionary:
+	return {"pane": pane, "foot": visitor._foot, "face": Vector2(visitor._foot.x, visitor._foot.y + RVWindowVisitor.FACE_HEIGHT)}
 
 ## Gone between two frames. The hands were there, so their prints are too.
 func _end() -> void:
@@ -323,7 +342,7 @@ func _wash(clock: WorldClock) -> void:
 ## rules about real glass, footing, darkness and light. Returns why it could not, or "".
 func force(pane_id: String, prints_only: bool) -> String:
 	if phase != Phase.NONE: return "A visit is already under way"
-	var player := _domain.get_node_or_null("Player") as CharacterBody3D
+	var player := Players.local(_domain) as CharacterBody3D
 	var rv := _occupied_rv(player)
 	if rv == null: return "Stand inside the RV"
 	if _clock() == null or _clock().daylight() > 0.0: return "It has to be dark"
@@ -336,18 +355,35 @@ func force(pane_id: String, prints_only: bool) -> String:
 	return "That window is gone"
 
 ## The RV whose cabin holds the player's own view, or null.
-func _occupied_rv(player: CharacterBody3D) -> Chassis:
-	if not is_instance_valid(player) or player.is_queued_for_deletion() or player.is_player_dead: return null
+func _occupied_rv(player: Node3D) -> Chassis:
+	if not player is CharacterBody3D or player.is_queued_for_deletion() or player.get("is_player_dead") == true: return null
 	if not WorldEntities.same_world(_domain, player): return null
-	var seat := player.get("seated_in") as Node3D
-	var view: Camera3D = seat.get("seat_camera") if is_instance_valid(seat) and seat.get("seat_camera") is Camera3D else player.camera
+	var view := Players.view_of(player)
+	if view == null: view = player.get("camera") as Camera3D
+	if view == null: return null
 	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if rv is Chassis and WorldEntities.same_world(rv, player) and Chassis.CABIN.has_point(rv.to_local(view.global_position)): return rv
 	return null
 
-func _outdoors_running() -> bool:
-	var instances := _domain.get_node_or_null("PoiInstances") as PoiInstanceManager
-	if instances != null and (instances.busy or not instances.active_id.is_empty()): return false
+## The player first, then everyone else in the same cabin.
+func _aboard(rv: Chassis, player: CharacterBody3D) -> Array[Node3D]:
+	return Perception.company(_domain, player).filter(func(other: Node3D) -> bool: return other == player or _occupied_rv(other) == rv)
+
+## Whether anyone besides the player would see it arrive: the pane from inside, or the body from outside.
+func _others_watch(rv: Chassis, player: CharacterBody3D, spot: Dictionary) -> bool:
+	for other in _aboard(rv, player):
+		var view := Players.view_of(other)
+		if other != player and view != null and _pane_in_view(view, spot.pane): return true
+	return _seen_outside(rv, player, spot)
+
+func _seen_outside(rv: Chassis, player: CharacterBody3D, spot: Dictionary) -> bool:
+	var others := Perception.others(_domain, player)
+	if others.is_empty(): return false
+	var pose: Transform3D = spot.pane.pose()
+	var points := PackedVector3Array([pose * Vector3(spot.foot.x, spot.foot.y + 1.0, -RETREAT), pose * Vector3(spot.face.x, spot.face.y, -0.25)])
+	return others.any(func(other: Node3D) -> bool: return _occupied_rv(other) != rv and Perception.sees_body(other, points, 1.0))
+
+func _start_over() -> bool:
 	var start := _domain.get_node_or_null("StartRun") as StartRun
 	return start == null or start.phase in ["started", "closing", "sealed"]
 
@@ -376,7 +412,7 @@ func _pane_in_view(camera: Camera3D, option: RVWindowPanes.Pane) -> bool:
 
 ## Nothing in the cabin between the eye and the glass. The panel around it is a solid block to
 ## a ray, so it and the hull are left out.
-func _sees(camera: Camera3D, player: CharacterBody3D, option: RVWindowPanes.Pane, point: Vector3) -> bool:
+func _sees(camera: Camera3D, player: Node3D, option: RVWindowPanes.Pane, point: Vector3) -> bool:
 	var rv := option.panel.get_connected_rv() as Chassis
 	var query := PhysicsRayQueryParameters3D.create(camera.get_camera_transform().origin, point, 1, [player.get_rid(), option.panel.get_rid(), rv.get_rid()])
 	var seat := player.get("seated_in") as CollisionObject3D
@@ -386,8 +422,9 @@ func _sees(camera: Camera3D, player: CharacterBody3D, option: RVWindowPanes.Pane
 ## Lights that could show the body from outside. The cabin's own and what the player holds only
 ## light it from the side the player is on.
 func _outside_lights(rv: Chassis, player: Node3D) -> Array[Light3D]:
+	var aboard := _aboard(rv, player)
 	return ApparitionLightExposure.active_lights(rv).filter(func(light: Light3D) -> bool:
-		return not player.is_ancestor_of(light) and not Chassis.CABIN.has_point(rv.to_local(light.global_position)))
+		return not aboard.any(func(holder: Node3D) -> bool: return holder.is_ancestor_of(light)) and not Chassis.CABIN.has_point(rv.to_local(light.global_position)))
 
 func _lit(option: RVWindowPanes.Pane, spot: Dictionary, lights: Array[Light3D]) -> bool:
 	if lights.is_empty(): return false

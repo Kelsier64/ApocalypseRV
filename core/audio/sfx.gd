@@ -149,8 +149,11 @@ func set_listener_viewport(viewport: Viewport, room: AudioEffectReverb = null, t
 
 
 ## gain_db scales this one playback, for example by impact strength.
-func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gain_db := 0.0) -> bool:
-	if event.samples.is_empty() or not listening_to(source): return false
+## each_machine marks a sound that every machine makes from its own picture, such as a footfall. Co-op sends the others.
+func play(event: SoundEvent, source: Node3D, local_position := Vector3.ZERO, gain_db := 0.0, each_machine := false) -> bool:
+	if event.samples.is_empty(): return false
+	if not each_machine and Coop.hosting(): Coop.session.state.share_sound(event, source, local_position, gain_db)
+	if not listening_to(source): return false
 	var at := source.to_global(local_position)
 	var camera := listener_camera()
 	var reach := event.attenuation.max_distance

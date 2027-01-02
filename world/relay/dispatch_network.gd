@@ -33,7 +33,7 @@ var reminders := SupervisorReminders.new()
 var roof_horns := true ## Whether station roofs speak. A staged scene turns it off where another sound must carry.
 var _warned := false
 var _filed: Dictionary[String, bool] = {} ## Stations whose demand has already been announced.
-var _dead := false
+var _dead: Array[Node3D] = [] ## Players already counted in `deaths`.
 var records: Array[Dictionary] = [] ## Sites from old survey records, for the survey tablet's map.
 var _found: Dictionary[String, Array] = {} ## Records of repaired stations, held until the machine reads them out.
 var _ask := "" ## A repaired station whose record still has to be looked up.
@@ -99,9 +99,9 @@ func _process(delta: float) -> void:
 		_requested = point
 		_worker = Thread.new()
 		if _worker.start(_survey.bind(_private, point)) != OK: _worker = null
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
-	var dead: bool = player != null and player.get("is_player_dead") == true
-	if dead and not _dead: deaths += 1
+	var dead: Array[Node3D] = Players.all(self).filter(func(player: Node3D) -> bool: return player.get("is_player_dead") == true)
+	for player in dead:
+		if player not in _dead: deaths += 1
 	_dead = dead
 	if dispatch == null: return
 	dispatch.quota.update(now(), point)
@@ -368,9 +368,9 @@ func quota_text() -> String:
 	return "%dD %02d:%02d" % [minutes / 1440, minutes / 60 % 24, minutes % 60]
 
 
-## A line from the supervisor in the player's message feed.
+## A line from the supervisor in the local player's message feed.
 func notice(text: String, severity := "normal") -> void:
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
+	var player := Players.local(self)
 	if player != null and is_instance_valid(player.get("health_bar")): player.health_bar.feed.push("DSP", text, severity)
 
 
@@ -395,18 +395,24 @@ func call_out(id: String, clip: AudioStream, caption: String) -> void:
 	if building != null: building.call("call_out", clip, caption)
 
 
-## The player is indoors when a station comes up, so its roof names it again once they step out.
+## Whoever repairs a station is indoors when it comes up, so its roof names it again once anyone is outside.
 func owe_sign_on(id: String) -> void:
 	_owed[id] = STEP_OUT
 
 
+## In the building's world, and not in the whole rooms it may have there.
+func _stands_outside(player: Node3D, building: Node3D) -> bool:
+	if not WorldEntities.same_world(building, player): return false
+	var floors: StationFloors = building.floors if building is ModularMegashelter else null
+	return floors == null or not floors.contains(player.global_position)
+
+
 func _pay_sign_on(delta: float) -> void:
 	if _owed.is_empty(): return
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as Node3D
+	var players := Players.all(self)
 	for id: String in _owed.keys():
 		var building: Node3D = _buildings[id].get_ref() if _buildings.has(id) else null
-		if player == null or building == null or not WorldEntities.same_world(building, player) or building.call("calling_out"): continue
-		if building is ModularMegashelter and building.floors != null and building.floors.contains(player.global_position): continue
+		if building == null or not players.any(_stands_outside.bind(building)) or building.call("calling_out"): continue
 		_owed[id] -= delta
 		if _owed[id] > 0.0: continue
 		_owed.erase(id)

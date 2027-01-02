@@ -45,8 +45,8 @@ static func build(chunk: ChunkGenerator, planned: Array) -> void:
 
 func _physics_process(delta: float) -> void:
 	if mines.is_empty(): return
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER) as CharacterBody3D
-	if player != null and player.seated_in == null and player.is_on_floor() and _within(player): _tread(player.global_position, TREAD)
+	for player in Players.all(self):
+		if player is CharacterBody3D and player.get("seated_in") == null and player.grounded() and _within(player): _tread(player.global_position, TREAD)
 	for monster in get_tree().get_nodes_in_group(Groups.MONSTERS):
 		if monster is CharacterBody3D and monster.is_on_floor() and _within(monster): _tread(monster.global_position, TREAD)
 	for item in get_tree().get_nodes_in_group(Groups.ITEMS):
@@ -97,8 +97,8 @@ func detonate(index: int, rv: Node3D = null) -> void:
 		if not monster is Node3D or not monster.has_method("take_damage") or not WorldEntities.same_world(self, monster): continue
 		var amount := BarrelExplosion.falloff(origin.distance_to(monster.global_position), 1.0, RADIUS, MONSTER_DAMAGE)
 		if amount > 0.0: monster.take_damage(amount)
-	var player := get_tree().get_first_node_in_group(Groups.PLAYER)
-	if player != null: player.blame(CAUSE)
+	for player in Players.all(self):
+		if player.has_method("blame"): player.blame(CAUSE)
 	# The model stands for the source: the blast's own latch belongs to one mine.
 	BarrelExplosion.explode(model, origin, rv, blast(), Color("5b4a35"))
 	model.queue_free()

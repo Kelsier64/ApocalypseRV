@@ -104,6 +104,29 @@ func _initialize_mount() -> void:
 		var support := get_node_or_null(initial_support) as Node3D if not initial_support.is_empty() else rv
 		confirm_placement(global_transform, rv, support if support != null else rv)
 
+## Co-op, see CoopState. A replica shows the host's item and never acts on its own.
+var replica := false
+
+func become_replica() -> void:
+	replica = true
+	_state_restored = true # The host has already mounted it.
+
+func net_state() -> Dictionary:
+	return {"item": capture_item_state(), "fixed": is_fixed, "support": Coop.session.state.ref(mount_support), "destroyed": is_destroyed}
+
+func apply_net_state(state: Dictionary) -> void:
+	if state.has("item"): restore_item_state(state.item)
+	if state.has("destroyed"): is_destroyed = state.destroyed
+	if not state.has("fixed") and not state.has("support"): return
+	is_fixed = state.get("fixed", is_fixed)
+	collision_layer = 1 if is_fixed else 3
+	collision_mask = 0
+	if state.has("support"): ItemMount.set_support(self, Coop.session.state.resolve(state.support) as Node3D)
+	_clear_tracked_collision_exceptions()
+	if is_fixed: _add_collision_exceptions_with_ancestors(get_parent())
+	refresh_rv_connection()
+	availability_changed.emit()
+
 func capture_item_state() -> Dictionary:
 	return {"id": persistent_id, "condition": condition, "scrap_yields": scrap_yields.duplicate(true),
 		"recycle_result": get_meta("recycle_result", {}).duplicate(true), "enabled": enabled,
@@ -221,7 +244,7 @@ func set_mount_support(support: Node3D) -> void:
 	ItemMount.set_support(self, support)
 
 func _support_removed() -> void:
-	if _world_transfer or _support_release_pending or not is_inside_tree() or is_queued_for_deletion(): return
+	if replica or _world_transfer or _support_release_pending or not is_inside_tree() or is_queued_for_deletion(): return
 	_support_release_pending = true
 	_release_velocity = ClimbMath.point_velocity(get_connected_rv(), global_position)
 	support_lost = true

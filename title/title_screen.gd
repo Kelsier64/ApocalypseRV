@@ -66,6 +66,7 @@ var _tick := AudioStreamPlayer.new()
 var _head := AudioStreamPlayer.new()
 var _last_tick := 0.0
 var _held: Dictionary[Node, Node.ProcessMode] = {}
+var coop_notice := "" ## What the co-op link last had to say.
 
 
 func _ready() -> void:
@@ -84,6 +85,7 @@ func _ready() -> void:
 	events = TitleEvents.new(self)
 	commands = TitleShell.new(self)
 	_prepare_sound()
+	CoopEntry.bind(self)
 	play()
 
 
@@ -554,6 +556,14 @@ func command_beat() -> TitleBeat:
 ## Sends the unit. The world loads while the terminal works, and the unit wakes once it can be played.
 func start() -> void:
 	if starting: return
+	if Coop.active():
+		if Coop.guest() and Coop.session.stage == CoopSession.Stage.LOBBY:
+			say("Only the host can dispatch.")
+			prompt()
+			return
+		if Coop.hosting(): Coop.session.start_run(CoopEntry.rules(self))
+		world_seed = Coop.session.run.seed
+		commands.pending_seed = -1
 	starting = true
 	events.disturb()
 	events.stop_all()
@@ -591,7 +601,7 @@ func start() -> void:
 			if world.play_ready and staged.is_empty():
 				staged.append(false)
 				_stage(world, staged)
-			progress = 1.0 if true in staged else .1 + .89 * world.get_node("WorldGenerator").opening_progress()
+			progress = 1.0 if true in staged and (not Coop.active() or Coop.session.everyone_ready()) else .1 + .89 * world.get_node("WorldGenerator").opening_progress()
 		if reported < LOADING.size() and progress >= LOADING[reported][0] and clock >= next_report:
 			var line: Array = LOADING[reported]
 			var text: String = line[2] % unit if "%d" in line[2] else line[2]
@@ -616,6 +626,19 @@ func start() -> void:
 	_wake(world)
 
 
+## The host has dispatched everyone.
+func start_linked(rules: Dictionary) -> void:
+	Difficulty.current = rules.difficulty as Difficulty.Level
+	start()
+
+
+func queue_redraw_menu() -> void:
+	if shell and not starting:
+		feed.pop_back()
+		say(CoopEntry.status(Coop.session))
+		prompt_line()
+
+
 static func bar(share: float, width: int) -> String:
 	var filled := mini(width, roundi(share * width))
 	return "[%s%s] %3d%%" % ["#".repeat(filled), ".".repeat(width - filled), roundi(share * 100.0)]
@@ -623,8 +646,9 @@ static func bar(share: float, width: int) -> String:
 
 ## The world builds under the terminal. Its actors, clock and network stand still until the unit wakes.
 func _enter(world: Node) -> void:
-	world.get_node("Player").drop_backpack_on_death = true
+	for player in _players(world): player.drop_backpack_on_death = true
 	_layer.layer = 120
+	if Coop.active(): Coop.session.attach(world)
 	world.get_node("WorldGenerator").gradual_opening = true
 	_set_seed(world)
 	for child in world.get_children():
@@ -663,7 +687,7 @@ func _wake(world: Node) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	world.get_node("Player").recovery.wake()
 	if world.has_method("wake"): world.wake()
-	_apply_cheats(world, commands.pending)
+	if not Coop.guest(): _apply_cheats(world, commands.pending)
 	started.emit(world)
 	queue_free()
 
@@ -678,13 +702,17 @@ func _set_seed(world: Node) -> void:
 
 static func _apply_cheats(world: Node, pending: Dictionary) -> void:
 	var rv := world.get_node_or_null("NewRv/Chassis") as Chassis
-	var player := world.get_node_or_null("Player")
 	for resource: String in CheatCommand.RESOURCES:
 		if rv != null and pending.has(resource):
 			rv.set("unlimited_" + resource, pending[resource])
-	if player != null and "god_mode" in player and pending.has("god"):
-		player.god_mode = pending.god
+	if pending.has("god"):
+		for player in _players(world): player.god_mode = pending.god
 	pending.clear()
+
+
+## Everyone starting this run. Players join their group only once ready, which is after the world is set up here.
+static func _players(world: Node) -> Array[Node]:
+	return world.get_children().filter(func(child: Node) -> bool: return "god_mode" in child)
 
 
 func _exit_tree() -> void:

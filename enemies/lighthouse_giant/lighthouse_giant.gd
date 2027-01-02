@@ -406,7 +406,7 @@ func lock_on(target: Node3D) -> void:
 	last_seen = _target_points(target)[0]
 	lock = 1.0
 	_set_phase(Phase.CHASE)
-	get_node("/root/Sfx").accent(&"chase", self)
+	if CombatTargeting.hunts_local(target): get_node("/root/Sfx").accent(&"chase", self)
 
 func _patrol(delta: float) -> Vector3:
 	_sweep_lamp(1.0, delta)
@@ -530,8 +530,10 @@ func _leave(delta: float) -> Vector3:
 		_leave_turn = _leave_turn + deg_to_rad(50.0) if _blocked else 0.0
 		_blocked = false
 		var away := _coverage.way_out(global_position, settings.edge_leave_distance)
-		var camera := get_viewport().get_camera_3d()
-		if retiring and camera != null: away = (global_position - camera.global_position).slide(Vector3.UP).normalized()
+		var eyes := _eyes() if retiring else []
+		if not eyes.is_empty():
+			eyes.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(global_position) < b.distance_squared_to(global_position))
+			away = (global_position - eyes[0]).slide(Vector3.UP).normalized()
 		_leave_point = global_position + away.rotated(Vector3.UP, _leave_turn) * 30.0
 		_route.clear()
 	return _walk_to(_leave_point, settings.patrol_speed * (1.6 if retiring else 1.0), delta)
@@ -544,10 +546,20 @@ func _check_night() -> void:
 		retiring = true
 		_go_away()
 	if not retiring: return
-	var camera := get_viewport().get_camera_3d()
 	var hidden_at := PressureSpawns.effective_fog_end(_clock.get_parent())
 	if hidden_at <= 0.0: hidden_at = 260.0
-	if camera == null or camera.global_position.distance_to(global_position) > hidden_at + 15.0: queue_free()
+	if _eyes().all(func(eye: Vector3) -> bool: return eye.distance_to(global_position) > hidden_at + 15.0): queue_free()
+
+## Where everyone here watches from. The view on this screen counts for its living player, and alone when nobody here is left.
+func _eyes() -> Array:
+	var eyes := []
+	var here := Players.here(self)
+	for player in here:
+		var view := Players.view_of(player)
+		if view != null and not PlayerControls.of(player).is_local(): eyes.append(view.global_position)
+	var screen := get_viewport().get_camera_3d()
+	if screen != null and (eyes.is_empty() or Players.local(self) in here): eyes.append(screen.global_position)
+	return eyes
 
 # ------------------------------------------------------------------------ lamp
 

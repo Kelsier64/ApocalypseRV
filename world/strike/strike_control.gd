@@ -31,7 +31,7 @@ const AHEAD_SPREAD := 6.0 ## Metres to either side of the course for a round in 
 const REAR := Vector2(2.5, 4.5) ## A hit on a vehicle comes through the roof this far behind its middle, away from the driver.
 const DUD_SHAKE := 0.35 ## Share of the shaking a dud gives.
 const RATTLE := preload("res://assets/audio/events/rv/panel_rattle.tres")
-const KEEP := 420.0 ## Craters farther from the player are forgotten.
+const KEEP := 420.0 ## Craters farther from every player are forgotten.
 const PlayerVisual := preload("res://player/player_model_visual.gd")
 const OUTSIDE := Vector2(13.0, 3.2) ## Distance and height of the view of the vehicle's end.
 const OUTSIDE_LEAD := 0.9 ## Seconds before the hit that the view leaves the body.
@@ -54,10 +54,13 @@ var ending: RunEnding
 var outside_lead := OUTSIDE_LEAD
 var rng := RandomNumberGenerator.new()
 var _next := 0.0 ## Seconds until the next hit.
-var _grace := 0.0
+var _grace := 0.0 ## Seconds before anyone who could be aimed at is fair game.
+var _graces: Dictionary[int, float] = {} ## The same for each player.
+var _mark: CharacterBody3D ## Whom the round on its way is meant for.
 var _open := 0.0
 var _beat := 0.0
-var _lost := false ## The player is in a building, where the network cannot place the body.
+var _lost := false ## Every living player is in a building, where the network cannot place the body.
+var _muffled := false ## The player at this machine is in one.
 var _cut: AudioStreamWAV ## The ordinary warning, ending by itself after PEAK_PAIRS.
 var _whistle := 0.0 ## Seconds before the hit that the whistle starts, fixed for each round to stay on the beat.
 var _run_up := 0.0 ## Seconds of acceleration at the start of _cut.
@@ -94,24 +97,55 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	for item in rounds: item.advance(delta)
 	var quota := network.dispatch.quota if network.dispatch != null else null
-	var player := _player()
-	if quota == null or not quota.under_strike() or player == null:
+	var crew := _crew()
+	if quota == null or not quota.under_strike() or crew.is_empty():
 		if stage != Stage.OFF: stand_down()
 		return
 	if is_instance_valid(ending): return
-	var dead: bool = player.is_player_dead
-	_grace = DispatchNetwork.rules().reprint_grace if dead else maxf(0.0, _grace - delta)
+	var dead: bool = crew[0].is_player_dead # The living come first, so nobody is left.
+	var abroad: Array[CharacterBody3D] = crew.filter(func(player: CharacterBody3D) -> bool: return not inside(player))
+	_count_graces(delta, crew if abroad.is_empty() else abroad)
 	if stage == Stage.OFF:
 		stage = Stage.SIREN
 		_next = DispatchNetwork.rules().first_round
 		_beat = 0.0
 		_cut = null
-		_lost = inside(player)
-	if stage != Stage.REPRINT and _lost != inside(player): _track(not _lost, dead)
+		_lost = abroad.is_empty()
+		_muffled = _inside_here()
+	if stage != Stage.REPRINT:
+		if _muffled != _inside_here(): _muffle(not _muffled)
+		if _lost != abroad.is_empty(): _track(not _lost)
 	match stage:
-		Stage.SIREN: _sound_siren(delta, quota, player, dead)
-		Stage.INCOMING: _fly(delta, quota, player)
-		Stage.REPRINT: _watch_reprint(delta, player)
+		Stage.SIREN: _sound_siren(delta, quota, abroad, dead)
+		Stage.INCOMING: _fly(delta, quota, crew)
+		Stage.REPRINT: _watch_reprint(delta)
+
+
+## Everyone alive, or everyone once nobody is.
+func _crew() -> Array[CharacterBody3D]:
+	var result: Array[CharacterBody3D] = []
+	var living := Players.living(self)
+	for player in living if not living.is_empty() else Players.all(self):
+		if player is CharacterBody3D: result.append(player)
+	return result
+
+
+func _count_graces(delta: float, candidates: Array[CharacterBody3D]) -> void:
+	for player in Players.all(self):
+		var id := player.get_instance_id()
+		_graces[id] = DispatchNetwork.rules().reprint_grace if player.get("is_player_dead") == true else maxf(0.0, _graces.get(id, 0.0) - delta)
+	_grace = INF
+	for player in candidates: _grace = minf(_grace, _graces[player.get_instance_id()])
+
+
+## The body at this machine. Only it hears the alarm and the whistle, and feels the blow.
+func _mine() -> CharacterBody3D:
+	return Players.local(self) as CharacterBody3D
+
+
+func _inside_here() -> bool:
+	var mine := _mine()
+	return mine != null and inside(mine)
 
 
 ## A delivery or a corrected record calls everything off, also the round in the air.
@@ -127,16 +161,22 @@ func stand_down() -> void:
 	_following = false
 
 
-## Walls hide the body: the alarm breaks off and no round is aimed. Outdoors the alarm returns at once,
-## with a few even pairs and a whole acceleration before the next round.
-func _track(lost: bool, dead: bool) -> void:
-	_lost = lost
+## Walls hide the body: its alarm breaks off.
+func _muffle(muffled: bool) -> void:
+	_muffled = muffled
 	_siren.stop()
+	if not muffled or _mine().is_player_dead: return
+	_siren.stream = _breaking_up()
+	_siren.volume_db = STEADY_DB
+	_siren.play()
+
+
+## No round is aimed while nobody can be placed. Once anyone is outdoors the alarm returns at once,
+## with a few even pairs and a whole acceleration before the next round.
+func _track(lost: bool) -> void:
+	_lost = lost
 	if lost:
-		if dead: return
-		_siren.stream = _breaking_up()
-		_siren.volume_db = STEADY_DB
-		_siren.play()
+		if not _muffled: _siren.stop() # Its own body lies outdoors, and nobody living is there to warn.
 		return
 	_beat = 0.0
 	if stage != Stage.SIREN: return # A round already on its way keeps its own timing.
@@ -154,19 +194,20 @@ func _along(pair: Vector2) -> float:
 	return lerpf(pair.x, pair.y, progress())
 
 
-func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, dead: bool) -> void:
+func _sound_siren(delta: float, quota: DispatchQuota, abroad: Array[CharacterBody3D], dead: bool) -> void:
 	var rules := DispatchNetwork.rules()
 	var last := quota.phase == DispatchQuota.Phase.FINAL
 	if last and dead:
-		_close_unit(player)
+		_close_unit()
 		return
 	if _lost:
 		_open = 0.0
 		return
 	if last:
-		_open = _open + delta if exposed(player) else 0.0
+		var bare := abroad.find_custom(exposed)
+		_open = _open + delta if bare >= 0 else 0.0
 		_alarm(delta, rules.final_lead + OUTDOORS - _open if _open > 0.0 else INF)
-		if _open >= OUTDOORS: launch(player, true)
+		if _open >= OUTDOORS: launch(abroad[bare], true)
 		return
 	_next -= delta
 	var lead := _along(rules.strike_lead)
@@ -174,7 +215,13 @@ func _sound_siren(delta: float, quota: DispatchQuota, player: CharacterBody3D, d
 	# No acceleration towards a round the final strike would replace.
 	else: _alarm(delta, _next if network.strike_seconds() > _next else INF)
 	if dead or _grace > 0.0: _next = maxf(_next, _grace + lead) # Lock after the grace, yet accelerate towards it in full.
-	elif _next <= lead and network.strike_seconds() > lead: launch(player, false)
+	elif _next <= lead and network.strike_seconds() > lead: launch(_pick(abroad), false)
+
+
+## Anyone outdoors whose grace is over.
+func _pick(abroad: Array[CharacterBody3D]) -> CharacterBody3D:
+	var fair: Array[CharacterBody3D] = abroad.filter(func(player: CharacterBody3D) -> bool: return _graces[player.get_instance_id()] <= 0.0)
+	return fair[0] if fair.size() == 1 else fair[rng.randi_range(0, fair.size() - 1)]
 
 
 ## Even pairs, then one clip that accelerates to the top pace. It ends on a whole pair, rests a few beats
@@ -185,7 +232,12 @@ func _alarm(delta: float, left: float) -> void:
 	var base := _along(rules.strike_beat)
 	if _cut == null: _compose(base)
 	var until_run := left - warning()
+	# The beat runs on for the others while this body is dead or behind walls.
+	var mine := _mine()
+	var silent: bool = mine == null or _muffled or mine.is_player_dead
+	if silent and not _muffled: _siren.stop()
 	if until_run <= 0.0:
+		if silent: return
 		_siren.volume_db = lerpf(STEADY_DB, LOUD_DB, minf(-until_run / _run_up, 1.0))
 		if -until_run >= _cut.get_length():
 			# The clip ends by itself on its last whole pair, unless playback has fallen behind.
@@ -198,6 +250,7 @@ func _alarm(delta: float, left: float) -> void:
 	# Spread the even pairs so the last one leads straight into the acceleration.
 	if _beat > 0.0 or until_run < base * 0.5: return
 	_beat = base if is_inf(until_run) else until_run / roundi(until_run / base)
+	if silent: return
 	_siren.stream = SIREN
 	_siren.volume_db = STEADY_DB
 	_siren.play()
@@ -317,6 +370,7 @@ func launch(player: CharacterBody3D, last: bool) -> void:
 	var rules := DispatchNetwork.rules()
 	stage = Stage.INCOMING
 	final = last
+	_mark = player
 	_open = 0.0
 	if _cut == null: _compose(_along(rules.strike_beat))
 	flight = rules.final_lead if last else _along(rules.strike_lead)
@@ -381,23 +435,34 @@ func aim(origin: Vector3, velocity: Vector3, lead: float, error: float) -> Vecto
 	return Vector2(ahead.x, ahead.z) + Vector2.from_angle(rng.randf() * TAU) * error * sqrt(rng.randf())
 
 
-func _fly(delta: float, quota: DispatchQuota, player: CharacterBody3D) -> void:
+func _fly(delta: float, quota: DispatchQuota, crew: Array[CharacterBody3D]) -> void:
 	flight -= delta
+	if not is_instance_valid(_mark): _mark = crew[0]
 	if final:
-		var here := position_of(player)
+		_turn(crew)
+		var here := position_of(_mark)
 		target = Vector2(here.x, here.z)
 	elif _following:
-		if _vehicle(player) != _carrier or flight <= StrikeImpact.SEEN: _commit()
+		if _vehicle(_mark) != _carrier or flight <= StrikeImpact.SEEN: _commit()
 		else: target = _place(_beside, 0.0)
-	if player.is_player_dead: _siren.stop()
+	if crew[0].is_player_dead: _siren.stop()
 	elif flight > 0.0 and not _lost: _alarm(delta, flight)
-	_sound_incoming(player)
+	_sound_incoming()
 	if final and _round == null and flight <= StrikeImpact.SEEN: _round = _prepare(target, false, maxf(flight, 0.0))
-	if flight <= 0.0: _land(quota, player)
+	if flight <= 0.0: _land(quota)
 
 
-func _sound_incoming(player: CharacterBody3D) -> void:
-	if flight > _whistle or flight <= 0.0: return
+## When the one it follows dies or finds cover, the final round turns to somebody still in the open.
+func _turn(crew: Array[CharacterBody3D]) -> void:
+	if crew.size() == 1 and crew[0] == _mark or _mark in crew and exposed(_mark): return
+	var bare := crew.find_custom(exposed)
+	if bare >= 0: _mark = crew[bare]
+	elif _mark not in crew: _mark = crew[0]
+
+
+func _sound_incoming() -> void:
+	var player := _mine()
+	if player == null or flight > _whistle or flight <= 0.0: return
 	if inside(player):
 		_incoming.stop()
 		return
@@ -409,7 +474,7 @@ func _sound_incoming(player: CharacterBody3D) -> void:
 	if not _incoming.playing: _incoming.play(maxf(0.0, INCOMING.get_length() - flight))
 
 
-func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
+func _land(quota: DispatchQuota) -> void:
 	_siren.stop()
 	_incoming.stop()
 	stage = Stage.SIREN
@@ -421,7 +486,7 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 	var middle: Vector3 = Vector3(target.x, _ground(target.x, target.y)[0], target.y) if final else item.crater.global_position
 	var above := _in_the_way(middle)
 	var rv: Node3D = above.get("rv")
-	if item.dud and (not above.is_empty() or _crowded(middle, player)):
+	if item.dud and (not above.is_empty() or _crowded(middle)):
 		# A dud is a solid obstacle, so it never stands inside something.
 		rounds.erase(item)
 		item.queue_free()
@@ -432,21 +497,24 @@ func _land(quota: DispatchQuota, player: CharacterBody3D) -> void:
 		origin = above.point + Vector3.UP * 0.3 # Outside, so whatever it met shields the people under it.
 	item.advance(0.001)
 	if not item.dud: _harm(item, origin, rv)
-	_shake(origin, item.dud, player)
+	_shake(origin, item.dud)
 	if not final: return
 	final = false
-	if not exposed(player) and not player.is_player_dead: return # They reached cover; the next one waits for them.
-	_close_unit(player)
+	if not exposed(_mark) and not _mark.is_player_dead: return # They reached cover; the next one waits for them.
+	_close_unit()
 
 
-## The network has written the unit off. The fabricator still prints, because the network cannot stop it.
-func _close_unit(player: CharacterBody3D) -> void:
+## The network has written the unit off, and everyone in it. The fabricator still prints, because the network cannot stop it.
+func _close_unit() -> void:
 	_home = null
-	player.recovery.condemned = true
+	var players := Players.all(self)
+	for player in players: player.recovery.condemned = true
 	network.dispatch.quota.lose()
-	player.blame(CAUSE)
-	player.kill()
+	for player in players:
+		player.blame(CAUSE)
+		player.kill()
 	# A protected operator needs no reprint to identify the vehicle for the last round.
+	var player := _crew()[0]
 	if not player.is_player_dead:
 		_home = _vehicle(player)
 		if _home == null:
@@ -467,8 +535,25 @@ func _close_unit(player: CharacterBody3D) -> void:
 	if not player.is_player_dead and is_instance_valid(_home): _send_last_round(0.0)
 
 
+## The print the last round waits for: a finished body, else the one being printed, else any order.
+func _last_print() -> Node:
+	var found: Node
+	var best := -1
+	for player in Players.all(self):
+		var recovery: Node = player.recovery
+		var station := recovery.station as CraftingStation
+		var worth := 0
+		if is_instance_valid(station):
+			if is_instance_valid(recovery.final_body): worth = 3
+			elif not station.jobs.is_empty(): worth = 2 if station.jobs[0].id == recovery.job_id else 1
+		if worth > best:
+			best = worth
+			found = recovery
+	return found
+
+
 ## The final print and the last hit are shown without handing back to the player camera.
-func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
+func _watch_reprint(delta: float) -> void:
 	if _last_round >= LastRound.FALLING:
 		flight -= delta
 		if not is_instance_valid(_home):
@@ -476,19 +561,19 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 			return
 		if flight > 0.0: _incoming.global_position = _home.global_position + Vector3.UP * (2.0 + 14.0 * flight)
 		if _outside == null and flight <= outside_lead:
-			player.recovery.hold_for_final_impact()
-			_show_from_outside(player)
+			for player in Players.all(self): player.recovery.hold_for_final_impact()
+			_show_from_outside()
 		if _second == null and flight <= StrikeImpact.SEEN:
 			_second = _prepare(Vector2(_home.global_position.x, _home.global_position.z), false, maxf(flight, 0.0))
 			_second.strike_above(_home.global_position + Vector3.DOWN * 1.4) # The fire rises from its mark, so this wraps the hull.
-		if flight <= 0.0 and _last_round == LastRound.FALLING: _destroy_home(player)
+		if flight <= 0.0 and _last_round == LastRound.FALLING: _destroy_home()
 		if flight <= -SHOWN: _finish()
 		return
 	if _last_round == LastRound.STALLED:
 		flight -= delta
 		if flight <= 0.0: _send_last_round(0.0)
 		return
-	var recovery: Node = player.recovery
+	var recovery := _last_print()
 	var station := recovery.station as CraftingStation
 	if is_instance_valid(station) and is_instance_valid(recovery.final_body):
 		_siren.stop()
@@ -519,7 +604,8 @@ func _watch_reprint(delta: float, player: CharacterBody3D) -> void:
 	_siren.stop()
 	_waited += delta
 	_open += delta
-	if _open >= DENIED_AFTER and (recovery.attempted or _waited >= PATIENCE): _finish()
+	var attempted := Players.all(self).all(func(player: Node3D) -> bool: return player.recovery.attempted)
+	if _open >= DENIED_AFTER and (attempted or _waited >= PATIENCE): _finish()
 
 
 func _sound_print(elapsed: float, duration: float) -> void:
@@ -546,7 +632,9 @@ func _send_last_round(hold: float) -> void:
 
 
 ## The vehicle that could print is what the last round is for, so its end is watched from outside.
-func _show_from_outside(player: CharacterBody3D) -> void:
+func _show_from_outside() -> void:
+	var player := _mine()
+	if player == null: return
 	var middle := _home.global_position + Vector3.UP * 1.2
 	var space := _home.get_world_3d().direct_space_state
 	var ignored := _actors()
@@ -578,7 +666,7 @@ func _panels() -> Array[Node]:
 
 
 ## Nothing aboard is left that could print another body.
-func _destroy_home(player: CharacterBody3D) -> void:
+func _destroy_home() -> void:
 	_last_round = LastRound.HIT
 	_burst = true
 	_siren.stop()
@@ -586,10 +674,18 @@ func _destroy_home(player: CharacterBody3D) -> void:
 	_second.advance(maxf(0.0, -_second.time) + 0.001)
 	var blast := DispatchNetwork.rules().blast()
 	var origin := _home.global_position + Vector3.UP * 1.2
-	var completed: bool = player.recovery.take_final_body()
-	if completed: network.deaths += 1
+	var players := Players.all(self)
+	var thrown: Dictionary[Node3D, Vector3] = {}
+	for player in players:
+		if player.recovery.take_final_body():
+			network.deaths += 1
+			thrown[player] = player.global_position
+		elif players.size() > 1 and player.ragdoll_control.active and WorldEntities.same_world(player, _home):
+			# Only one body is finished in time. Teammates lying dead aboard go out with it.
+			var remains: Vector3 = player.ragdoll_control.bodies["pelvis"].global_position
+			if HULL.has_point(_home.to_local(remains)): thrown[player] = remains
 	BarrelExplosion.damage(_second, origin, _home, blast)
-	if completed: _throw_out(player)
+	for player in thrown: _throw_out(player, thrown[player])
 	for panel in _panels():
 		if not panel.is_destroyed: panel.take_damage(panel.current_health)
 	for device: Node in _home.get_equipment():
@@ -597,8 +693,8 @@ func _destroy_home(player: CharacterBody3D) -> void:
 
 
 ## Nothing holds the body back, so it leaves the fire and comes down in front of the view.
-func _throw_out(player: CharacterBody3D) -> void:
-	var from := player.global_position + Vector3.UP
+func _throw_out(player: Node3D, at: Vector3) -> void:
+	var from := at + Vector3.UP
 	var view := _outside.global_position if is_instance_valid(_outside) else from + _home.global_basis.x * OUTSIDE.x
 	var ahead := (view - from).slide(Vector3.UP)
 	var short := ahead.normalized() * maxf(ahead.length() - THROW_LANDS.y, 3.0)
@@ -626,7 +722,8 @@ func _throw_out(player: CharacterBody3D) -> void:
 func _finish() -> void:
 	_siren.stop()
 	_incoming.stop()
-	ending = RunEnding.begin(_player(), CAUSE, &"vehicle" if _last_round >= LastRound.FALLING else &"")
+	var mine := _mine()
+	ending = RunEnding.begin(mine if mine != null else _crew()[0], CAUSE, &"vehicle" if _last_round >= LastRound.FALLING else &"")
 
 
 func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:
@@ -641,9 +738,9 @@ func _prepare(at: Vector2, dud: bool, lead: float) -> StrikeImpact:
 		return [ground[0] + apron, ground[1]]
 	item.setup(rng.randi() & 0x7fffffff, at, paved, dud, level, lead)
 	rounds.append(item)
-	var here := position_of(_player())
+	var players := Players.all(self)
 	for old: StrikeImpact in rounds.duplicate():
-		if old == item or old.crater.global_position.distance_to(here) < KEEP: continue
+		if old == item or players.any(func(player: Node3D) -> bool: return old.crater.global_position.distance_to(position_of(player)) < KEEP): continue
 		rounds.erase(old)
 		old.queue_free()
 	return item
@@ -687,14 +784,15 @@ func _actors() -> Array[RID]:
 	return result
 
 
-func _crowded(at: Vector3, player: CharacterBody3D) -> bool:
-	if position_of(player).distance_to(at) < 3.0: return true
+func _crowded(at: Vector3) -> bool:
+	if Players.all(self).any(func(player: Node3D) -> bool: return position_of(player).distance_to(at) < 3.0): return true
 	return get_tree().get_nodes_in_group(Groups.CHASSIS).any(func(rv: Node3D) -> bool: return rv.global_position.distance_to(at) < 7.0)
 
 
 func _harm(source: Node3D, origin: Vector3, rv: Node3D) -> void:
 	var rules := DispatchNetwork.rules()
-	_player().blame(CAUSE)
+	for player in Players.all(self):
+		if player.has_method("blame"): player.blame(CAUSE)
 	BarrelExplosion.damage(source, origin, rv, rules.blast())
 	for chassis in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not chassis is Chassis or not WorldEntities.same_world(source, chassis): continue
@@ -724,9 +822,10 @@ func _aboard(player: CharacterBody3D, rv: Node3D) -> bool:
 
 ## The blast wave rocks vehicles well beyond the reach of its damage. Aboard, the blow also comes
 ## through the hull itself, because the shell muffles the blast outside.
-func _shake(origin: Vector3, dud: bool, player: CharacterBody3D) -> void:
+func _shake(origin: Vector3, dud: bool) -> void:
 	var rules := DispatchNetwork.rules()
-	var aboard := _vehicle(player)
+	var mine := _mine()
+	var aboard := _vehicle(mine) if mine != null else null
 	for rv in get_tree().get_nodes_in_group(Groups.CHASSIS):
 		if not rv is Chassis or rv.get_world_3d() != _outdoors(): continue
 		var local: Vector3 = rv.to_local(origin)
@@ -739,10 +838,6 @@ func _shake(origin: Vector3, dud: bool, player: CharacterBody3D) -> void:
 		_thud.volume_db = lerpf(-20.0, -2.0, strength)
 		_thud.play()
 		get_node("/root/Sfx").play(RATTLE, rv, rv.to_local(struck))
-
-
-func _player() -> CharacterBody3D:
-	return get_tree().get_first_node_in_group(Groups.PLAYER) as CharacterBody3D
 
 
 func _outdoors() -> World3D:

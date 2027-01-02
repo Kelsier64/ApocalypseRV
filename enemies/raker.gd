@@ -460,6 +460,10 @@ func can_grab_from(origin: Vector3, victim: Node3D) -> bool:
 	if not victim.can_be_grabbed(): return true
 	return grab.approach_clear(origin, victim)
 
+func _can_take(player: Node3D) -> bool:
+	if is_instance_valid(grab) and is_instance_valid(grab.victim): return grab.victim == player
+	return not player.has_method("can_be_grabbed") or player.can_be_grabbed()
+
 func _can_attack_combat_target(data: Dictionary, has_line_of_sight: bool = true) -> bool:
 	if not super._can_attack_combat_target(data, has_line_of_sight): return false
 	var victim: Node3D = data.get("node")

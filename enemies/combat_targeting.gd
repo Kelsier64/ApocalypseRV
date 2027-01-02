@@ -14,6 +14,12 @@ static func is_live_target(node: Node3D) -> bool:
 	if node is Item: return false
 	return true
 
+## Whether the player at this machine is the one being hunted, or rides in the hunted vehicle.
+static func hunts_local(prey: Node3D) -> bool:
+	if prey == null or prey.is_in_group(Groups.PLAYER): return PlayerControls.of(prey).is_local()
+	var aboard := Players.living(prey).filter(func(player: Node3D) -> bool: return LighthouseGiant.vehicle_around(player) == prey)
+	return aboard.is_empty() or aboard.any(func(player: Node3D) -> bool: return PlayerControls.of(player).is_local())
+
 static func build_target(node: Node3D, target_type: String, source: String = "state_attack") -> Dictionary:
 	if not is_live_target(node):
 		return {}
