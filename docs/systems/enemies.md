@@ -23,9 +23,13 @@ General monsters will detour around fixed objects. Equipment supports that are d
 
 ### Bronze statue
 
-After first sight, the invulnerable statue slides at 0.6 m/s while any living player sees it. When everyone looks away, loses sight or blinks fully shut, it moves at 4 m/s. Forced blinks give no protection. Each viewer immediately loses an extra 5 SAN per second while they can see the statue, even at the edge of the screen. Looking away, closing both eyes fully or losing sight behind cover ends this extra loss even if a teammate keeps watching. When any player sees it again after fast travel, it immediately resumes the slow glide without pausing. The ladle swings from the pot ear as the [three piano notes](../../assets/audio/bronze_statue_stop.wav) sound. The statue faces its direction of travel without extra yaw at close range.
+After first sight, the invulnerable statue slides at 0.4 m/s while any living player sees it. Each viewer loses an extra 3 SAN per second, even at the edge of the screen. Looking away, closing both eyes fully or losing sight behind cover ends this extra loss independently for each player.
 
-A closed door blocks touch and motion. The statue follows the last clear position for up to four seconds. [Copper death](player.md#copper-death) uses normal reprinting.
+While nobody sees it, the statue accumulates 4 m of travel per second. It jumps along the navigation path every 0.3 s and spends any remainder when eyes reopen. Sweeps check solid obstacles, floor support and lethal contact along the path, even during short blinks. At a corner the statue waits for at least four of seven body samples to clear cover. A narrow opening or blocked route can force a partial reveal after at most two jump intervals.
+
+After a jump, the statue resumes its slow glide immediately on sight and the ladle swings. The [three piano notes](../../assets/audio/bronze_statue_stop.wav) require at least 0.3 s unseen, 1 m travelled and 4 s since the previous cue. The statue faces its direction of travel without extra yaw at close range.
+
+A closed door blocks touch and motion. For up to four seconds after losing sight, the statue can follow the same target around bends on the same floor. [Copper death](player.md#copper-death) uses normal reprinting.
 
 ### White apparition and Black apparition
 

@@ -41,8 +41,9 @@ Record open bugs, crashes, flaky tests, assets that cannot be rebuilt, and misma
 ## The co-op death test can miss the host's run ending
 
 - **Symptom.** The host returns to the title. The guest either does not write its result before the host's deadline or writes `ended: false` with an empty run account.
-- **Reproduction.** Run `uv run scripts/test.py --test-filter test_coop_death.gd` at seed 4242. The missing result occurred at `132d271c` with outdoor replication. A selected run at `649edada` reported `ended: false`.
+- **Reproduction.** Run `uv run scripts/test.py --test-filter test_coop_death.gd` at seed 4242. The missing result occurred at `132d271c` with outdoor replication. A selected run at `649edada` reported `ended: false`. This recurred during bronze statue jump testing on top of `5f44a82b` with `--test-filter 'test_bronze_statue.gd,test_sanity.gd,test_bunker_encounters.gd,test_coop_death.gd' --skip-import --keep-going`.
 - **Attempts.** Isolated retries passed after both failures. With the host's result-file wait extended to 40 seconds, the host read a result at `649edada`, but the guest still timed out waiting for the ending in the selected suite.
+- **Timing check.** During the bronze statue change the isolated fixed-FPS retry also returned `ended: false`. An isolated `uv run scripts/test.py --test-filter test_coop_death.gd --skip-import --real-time` passed in 80.18 seconds with unchanged deadlines.
 - **Unknown.** Whether the guest receives the end notification and whether this occurs outside the test.
 
 ## Held movement sometimes stalls when entering a bunker in the transition test

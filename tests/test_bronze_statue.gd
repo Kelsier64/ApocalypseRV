@@ -33,6 +33,47 @@ func box(parent: Node, center: Vector3, size: Vector3) -> StaticBody3D:
 	parent.add_child(body)
 	return body
 
+func corner(stage: Node3D, player: CharacterBody3D, statue: BronzeStatue) -> void:
+	# An L-shaped walkable strip, with clearance for the cylinder at the elbow.
+	var wall := box(stage, Vector3(-3.85, 1.5, 3.85), Vector3(6, 3, 6))
+	var region := NavigationRegion3D.new()
+	var mesh := NavigationMesh.new()
+	mesh.vertices = PackedVector3Array([
+		Vector3(-5, 0, -0.4), Vector3(-0.4, 0, -0.4), Vector3(0.4, 0, -0.4),
+		Vector3(-5, 0, 0.4), Vector3(-0.4, 0, 0.4), Vector3(0.4, 0, 0.4),
+		Vector3(-0.4, 0, 6), Vector3(0.4, 0, 6)])
+	mesh.add_polygon(PackedInt32Array([0, 1, 4, 3]))
+	mesh.add_polygon(PackedInt32Array([1, 2, 5, 4]))
+	mesh.add_polygon(PackedInt32Array([4, 5, 7, 6]))
+	region.navigation_mesh = mesh
+	var map := stage.get_world_3d().navigation_map
+	var iteration := NavigationServer3D.map_get_iteration_id(map)
+	stage.add_child(region)
+	player.position = Vector3(0, 0, 5)
+	statue.position = Vector3(-4, 0, 0)
+	statue.target_player = player
+	statue._memory = statue.sight_memory_time
+	for i in 60:
+		await physics_frame
+		if NavigationServer3D.map_get_iteration_id(map) > iteration and not statue._route(player.position).is_empty(): break
+	check(not statue.watched(player), "Wall hides the approach")
+	var origin := statue.position
+	for i in 90:
+		statue._physics_process(1.0 / 60)
+		if statue.watched(player): break
+		check(statue.position == origin or statue.position.distance_to(origin) > 0.5, "Discrete hidden jumps")
+		origin = statue.position
+	check(statue._visible_samples(player, statue.global_transform, statue.SAMPLES.size()) > statue.SAMPLES.size() / 2.0, "Corner reveals most of the figure together")
+	check(statue.stops == 1 and statue.net_state().piano, "One cue at the corner")
+	check(statue.global_basis.z.dot(Vector3.BACK) > 0.9, "Faces down the new hallway at reveal")
+	var landing := statue.position
+	for i in 30: statue._physics_process(1.0 / 60)
+	check(statue.position.z > landing.z and statue.stops == 1, "Continues down the second leg")
+	region.free()
+	wall.free()
+	await physics_frame
+	await physics_frame
+
 func run() -> void:
 	var stage := Node3D.new()
 	root.add_child(stage)
@@ -42,6 +83,12 @@ func run() -> void:
 	player.position = Vector3(0, 0, 8)
 	stage.add_child(player)
 	player.set_physics_process(false)
+	var turning: BronzeStatue = load(BronzeStatue.SCENE_PATH).instantiate()
+	stage.add_child(turning)
+	turning.set_physics_process(false)
+	await corner(stage, player, turning)
+	turning.free()
+	player.position = Vector3(0, 0, 8)
 	var statue: BronzeStatue = load(BronzeStatue.SCENE_PATH).instantiate()
 	stage.add_child(statue)
 	statue.set_physics_process(false)
@@ -60,7 +107,9 @@ func run() -> void:
 	var start := statue.position.z
 	player.camera.rotation.y = PI
 	statue._physics_process(dt)
-	check(is_equal_approx(statue.position.z - start, statue.rush_speed * dt), "Unseen speed")
+	check(statue.position.z == start, "No continuous movement while unseen")
+	statue._physics_process(statue.JUMP_INTERVAL - dt)
+	check(is_equal_approx(statue.position.z - start, statue.rush_speed * statue.JUMP_INTERVAL), "One unseen jump")
 	check(is_equal_approx(initial_san - player.survival.san, loss), "Looking away stops gaze drain")
 	player.camera.rotation.y = 0
 	start = statue.position.z
@@ -84,12 +133,14 @@ func run() -> void:
 	check(player.survival.san == before and is_equal_approx(witness.lost_san, 2 * loss), "Only the teammate watching loses SAN")
 	witness.closed = true
 	statue._physics_process(dt)
-	check(statue.rushed, "Last eyes closed")
+	check(statue.position.distance_to(previous) < statue.rush_speed * dt, "Brief blackout waits for reopening")
 	check(is_equal_approx(witness.lost_san, 2 * loss), "Closed eyes stop gaze drain")
 	player.camera.rotation.y = 0
 	witness.free()
+	previous = statue.position
 	statue._physics_process(dt)
 	check(statue.stops == 2 and statue.target_player == player, "New viewer arrests the rush")
+	check(not statue.net_state().piano and statue.position.distance_to(previous) >= statue.rush_speed * dt - statue.move_speed * dt, "Short blink spends its budget silently")
 	var ledge := box(stage, Vector3(0, 0.55, 4), Vector3(8, 1.1, 0.1))
 	await physics_frame
 	check(statue.watched(player), "Exposed upper body over a low wall")
@@ -110,14 +161,10 @@ func run() -> void:
 	replica.become_replica()
 	stage.add_child(replica)
 	replica.apply_net_state({"stops": 0, "rush": true})
-	replica._process(dt)
 	var visual: Node3D = replica.get_node("Model")
-	var held := visual.global_position
-	replica.position.z += 0.4
-	check(visual.global_position == held, "Guest cannot see fast interpolation while waiting for host")
+	check(not statue.net_state().piano, "Cooldown suppresses repeated piano")
 	replica.apply_net_state(statue.net_state())
 	check(visual.global_position.is_equal_approx(boundary) and replica.stops == statue.stops, "Guest sees the end of the rush")
-	replica._process(dt)
 	replica.position = statue.position
 	check(visual.global_position.is_equal_approx(statue.position), "Guest follows slow glide without delay")
 	replica.free()
@@ -146,6 +193,9 @@ func run() -> void:
 	await process_frame
 	var cast := WorldEntities.get_container(player).get_node_or_null("CopperCast") as Skeleton3D
 	check(cast != null and cast.get_child_count() > 0 and player.ragdoll_control.body_released, "Only a frozen copper body remains")
+	if cast == null:
+		quit(1)
+		return
 	player.turn_to_copper()
 	statue._physics_process(dt)
 	check(statue.target_player == null and not statue.rushed, "No living players resets pursuit")

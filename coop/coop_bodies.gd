@@ -394,6 +394,12 @@ func _show_movers(_delta: float) -> void:
 		var root := frame_root(to[1])
 		if root == null or not node.is_inside_tree() or root.get_world_3d() != node.get_world_3d(): continue
 		var span: float = to[0] - from[0]
+		# Reliable statue jumps supersede older motion samples. Never blend across a jump.
+		if node is BronzeStatue:
+			if node.rushed or from[0] <= node.jump_stamp: continue
+			var previous: Transform3D = from[2]
+			var next: Transform3D = to[2]
+			if previous.origin.distance_to(next.origin) > node.move_speed * span + 0.02: continue
 		# A body that had been lying still starts from its last frame, not from seconds ago.
 		if span > 0.25: from = to
 		var weight := clampf((play - from[0]) / span, 0.0, 1.0) if span > 0.0 else 1.0

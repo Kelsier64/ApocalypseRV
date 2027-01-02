@@ -7,6 +7,9 @@ const CHEST := Vector3(0, 1.18, 0.1)
 const SAMPLES := [CHEST, PALM, Vector3(-0.16, 1.72, 0.27), Vector3(0, 0.4, 0),
 	Vector3(0.45, 1.22, 0), Vector3(-0.44, 1.26, 0.3), Vector3(-0.16, 2.07, 0.2)]
 const Perception := preload("res://core/apparition_perception.gd")
+const JUMP_INTERVAL := 0.3
+const PIANO_COOLDOWN := 4.0
+const REVEAL_SAMPLES := 4
 @export var rush_speed := 4.0
 @onready var ladle: Node3D = $Model/Ladle
 var rushed := false
@@ -15,7 +18,12 @@ var _memory := 0.0
 var _goal := Vector3.ZERO
 var _swing: Tween
 var _replica := false
-var _holding_visual := false
+var _unseen := 0.0
+var _budget := 0.0
+var _travel := 0.0
+var _cooldown := 0.0
+var _piano := false
+var jump_stamp := -1.0
 var _synced := false
 var _stop_pose := Transform3D.IDENTITY
 
@@ -25,7 +33,7 @@ func _ready() -> void:
 	add_to_group(Groups.PURSUERS)
 	process_physics_priority = 20 # Read the camera and eyelids after player motion.
 	set_physics_process(not _replica)
-	set_process(_replica)
+	set_process(false)
 
 func take_damage(_amount: float):
 	pass
@@ -42,17 +50,24 @@ func _clear(a: Vector3, b: Vector3, player: CharacterBody3D) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func watched(player: CharacterBody3D) -> bool:
-	if player.eyes_closed(): return false
+	return _visible_samples(player, global_transform, 1) > 0
+
+func _visible_samples(player: CharacterBody3D, pose: Transform3D, limit: int) -> int:
+	if player.eyes_closed(): return 0
 	var camera := Players.view_of(player)
-	if camera == null or not camera.is_inside_tree(): return false
+	if camera == null or not camera.is_inside_tree(): return 0
 	var eye := camera.get_camera_transform().origin
-	if eye.distance_to(global_position) > Perception.sight_limit(camera) + 2.2: return false
+	if eye.distance_to(pose.origin) > Perception.sight_limit(camera) + 2.2: return 0
+	var count := 0
 	for sample: Vector3 in SAMPLES:
-		var point := to_global(sample)
-		if camera.is_position_in_frustum(point) and _clear(eye, point, player): return true
-	return false
+		var point := pose * sample
+		if camera.is_position_in_frustum(point) and _clear(eye, point, player):
+			count += 1
+			if count >= limit: break
+	return count
 
 func _physics_process(delta: float) -> void:
+	_cooldown = maxf(0, _cooldown - delta)
 	var people := Players.here(self).filter(func(p): return p.has_method("turn_to_copper"))
 	if people.is_empty():
 		disengage()
@@ -63,14 +78,17 @@ func _physics_process(delta: float) -> void:
 		seen = true
 		if PlayerSurvival.simulation_active(viewer):
 			viewer.drain_san(PlayerSanity.RATES.bronze_gaze_per_second * delta)
-	if seen and rushed: _end_rush()
+	# Spend the last fraction of a jump when eyes reopen, even after a short blink.
+	if seen and _budget > 0.0:
+		if _jump(people, true): return
+	if seen: _end_rush()
 	if _memory <= 0.0 and not seen: return
 	var nearest: CharacterBody3D
 	var distance := detection_range
 	for player: CharacterBody3D in people:
 		var d := global_position.distance_to(player.global_position)
 		if d >= distance or absf(player.global_position.y - global_position.y) > 1.3: continue
-		if _clear(to_global(CHEST), player.global_position + Vector3.UP, player):
+		if _clear(to_global(CHEST), player.global_position + Vector3.UP, player) or (seen and watched(player)):
 			nearest = player
 			distance = d
 	if nearest != null:
@@ -79,71 +97,138 @@ func _physics_process(delta: float) -> void:
 		_memory = sight_memory_time
 	else:
 		_memory -= delta
-		if _memory <= 0.0 or not target_player in people:
+		if _memory <= 0.0 or not is_instance_valid(target_player) or not target_player in people:
 			disengage()
 			return
 	if _touch(people): return
-	var direction := _direction()
-	if direction.is_zero_approx(): return
-	var remaining := minf((move_speed if seen else rush_speed) * delta, (_goal - global_position).slide(Vector3.UP).length())
-	while remaining > 0.00001:
-		var step := minf(remaining, 0.075)
-		var motion := direction * step
-		var support := PhysicsRayQueryParameters3D.create(global_position + motion + Vector3.UP * 0.12,
-			global_position + motion - Vector3.UP * 0.18, collision_mask, [get_rid()])
-		if get_world_3d().direct_space_state.intersect_ray(support).is_empty(): break
-		var before := global_position
-		global_rotation = Vector3(0, atan2(direction.x, direction.z), 0)
-		var hit := move_and_collide(motion)
-		if not seen and before.distance_to(global_position) > 0.0001:
-			if not rushed:
-				rushed = true
-				if Coop.hosting(): Coop.session.state.touch(self)
-			reset_physics_interpolation()
-			if people.any(watched):
-				_end_rush()
-				_touch(people)
-				break
-		if _touch(people) or hit != null: break
-		remaining -= step
+	if not seen:
+		_unseen += delta
+		_budget += rush_speed * delta
+		# Resolve contact during the blackout, even before a full jump is due.
+		if _budget + 0.00001 >= rush_speed * JUMP_INTERVAL or people.any(func(p):
+			return global_position.distance_to(p.global_position) <= _budget + 1.2):
+			_jump(people, false)
+		return
+	var path := _route(_goal)
+	if path.is_empty(): return
+	var offset := path[0] - global_position
+	var motion := offset.limit_length(move_speed * delta)
+	if not _supported(global_position + motion): return
+	global_rotation = Vector3(0, atan2(offset.x, offset.z), 0)
+	move_and_collide(motion)
+	_touch(people)
 
-func _direction() -> Vector3:
-	var flat := (_goal - global_position).slide(Vector3.UP)
-	if flat.length() < 0.02: return Vector3.ZERO
+func _supported(point: Vector3) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.12,
+		point - Vector3.UP * 0.18, collision_mask, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+
+func _route(goal: Vector3) -> PackedVector3Array:
+	var route := PackedVector3Array()
 	var map := get_world_3d().navigation_map
+	var points := PackedVector3Array([goal])
 	if NavigationServer3D.map_get_iteration_id(map) > 0:
-		var path := NavigationServer3D.map_get_path(map, global_position, _goal, true)
-		for point in path:
-			var segment := (point - global_position).slide(Vector3.UP)
-			if segment.length() > 0.15: return segment.normalized()
-	return flat.normalized()
+		points = NavigationServer3D.map_get_path(map, global_position, goal, true)
+		if points.is_empty() and NavigationServer3D.map_get_regions(map).is_empty():
+			points.append(goal)
+	var last := global_position
+	for point in points:
+		if absf(point.y - global_position.y) > 0.5: break
+		point.y = global_position.y
+		if point.distance_to(last) < 0.02: continue
+		route.append(point)
+		last = point
+	return route
 
-func _touch(people: Array) -> bool:
+# Probe the whole route without moving the body. Only the final pose is published.
+func _jump(people: Array, reopening: bool) -> bool:
+	var goal := _goal
+	# During pursuit memory, round the bend toward the same target on this floor.
+	if is_instance_valid(target_player) and target_player in people and absf(target_player.global_position.y - global_position.y) < 1.3:
+		goal = target_player.global_position
+	var pose := global_transform
+	var spent := 0.0
+	var partial := false
+	var blocked := false
+	var revealed := false
+	var killed := false
+	var route := _route(goal)
+	for index in route.size():
+		var point := route[index]
+		var heading := (point - pose.origin).normalized()
+		# Cross a nearby elbow before revealing, so the player first sees the
+		# statue facing down the new hallway instead of turning in place.
+		var bend := index + 1 < route.size() and heading.dot(point.direction_to(route[index + 1])) < 0.8
+		pose.basis = Basis(Vector3.UP, atan2(heading.x, heading.z))
+		while spent < _budget - 0.00001 and pose.origin.distance_to(point) > 0.00001:
+			var motion := (point - pose.origin).limit_length(minf(0.075, _budget - spent))
+			if test_move(pose, motion) or not _supported(pose.origin + motion):
+				blocked = true
+				break
+			pose.origin += motion
+			spent += motion.length()
+			if _touch(people, pose):
+				killed = true
+				break
+			if reopening: continue
+			for viewer in people:
+				var count := _visible_samples(viewer, pose, REVEAL_SAMPLES)
+				if count > 0: partial = true
+				if count >= REVEAL_SAMPLES and not (bend and pose.origin.distance_to(point) < rush_speed * JUMP_INTERVAL):
+					revealed = true
+			if revealed: break
+		if blocked or revealed or killed or spent >= _budget - 0.00001: break
+	# Wait behind the corner until the torso can clear it. Bound the wait for
+	# narrow openings where a majority of the silhouette can never be visible.
+	if not killed and not reopening and _budget + 0.00001 < rush_speed * JUMP_INTERVAL: return false
+	if not killed and partial and not revealed and not blocked and spent >= _budget - 0.00001 and _budget < 2 * rush_speed * JUMP_INTERVAL:
+		return false
+	_budget = 0.0
+	if spent <= 0.00001: return false
+	global_transform = pose
+	reset_physics_interpolation()
+	_travel += spent
+	rushed = true
+	_stop_pose = transform
+	if Coop.hosting(): jump_stamp = Coop.session.bodies.clock
+	if not killed and people.any(watched):
+		_end_rush()
+	elif Coop.hosting():
+		Coop.session.state.touch(self)
+	return killed
+
+func _touch(people: Array, pose: Transform3D = global_transform) -> bool:
 	var killed := false
 	for player: CharacterBody3D in people:
-		if player.is_player_dead or player.global_position.distance_squared_to(global_position) > 3.0: continue
+		if player.is_player_dead or player.global_position.distance_squared_to(pose.origin) > 3.0: continue
 		var shape: CollisionShape3D = player.get_node("CollisionShape3D")
 		var capsule := shape.shape as CapsuleShape3D
 		var center := shape.global_position
 		var half := capsule.height * 0.5 - capsule.radius
-		var palm := to_global(PALM)
+		var palm := pose * PALM
 		# The eye and hood extend above the rounded end of a standing capsule.
 		var eye: Vector3 = player.camera.global_position
-		if palm.distance_to(eye) < 0.125 and _clear(to_global(CHEST), eye, player) and _clear(palm, eye, player):
+		if palm.distance_to(eye) < 0.125 and _clear(pose * CHEST, eye, player) and _clear(palm, eye, player):
 			player.turn_to_copper()
 			killed = killed or player.is_player_dead
 			continue
-		for point: Vector3 in [palm, to_global(CHEST), to_global(Vector3(0, 0.56, 0))]:
+		for point: Vector3 in [palm, pose * CHEST, pose * Vector3(0, 0.56, 0)]:
 			var axis := center + Vector3.UP * clampf(point.y - center.y, -half, half)
 			var reach := 0.13 if point == palm else 0.29
 			if point.distance_to(axis) > capsule.radius + reach: continue
-			if _clear(to_global(CHEST), axis, player) and _clear(point, axis, player):
+			if _clear(pose * CHEST, axis, player) and _clear(point, axis, player):
 				player.turn_to_copper()
 				killed = killed or player.is_player_dead
 				break
 	return killed
 
 func _end_rush() -> void:
+	if rushed:
+		_piano = _unseen + 0.00001 >= 0.3 and _travel >= 1.0 and _cooldown <= 0.0
+		if _piano: _cooldown = PIANO_COOLDOWN
+	_unseen = 0.0
+	_travel = 0.0
+	if not rushed: return
 	rushed = false
 	stops += 1
 	_stop_pose = transform
@@ -153,10 +238,13 @@ func _end_rush() -> void:
 func disengage() -> void:
 	target_player = null
 	_memory = 0.0
+	_budget = 0.0
+	_travel = 0.0
+	_unseen = 0.0
 	rushed = false
 
 func play_stop() -> void:
-	$Stop.play()
+	if _piano: $Stop.play()
 	if _swing: _swing.kill()
 	_swing = create_tween()
 	_swing.tween_method(_swing_at, 0.0, 1.0, 0.93)
@@ -167,31 +255,22 @@ func _swing_at(t: float) -> void:
 func become_replica() -> void:
 	_replica = true
 	set_physics_process(false)
-	set_process(true)
-
-# A guest can reopen their eyes before that pose reaches the host. Hold the
-# rendered figure still while the last fast movement samples arrive.
-func _process(_delta: float) -> void:
-	var hold := false
-	if rushed:
-		var local := Players.local(self)
-		hold = local != null and not local.is_player_dead and WorldEntities.same_world(self, local) and watched(local)
-	if hold == _holding_visual: return
-	_holding_visual = hold
-	$Model.top_level = hold
-	if not hold: $Model.transform = Transform3D.IDENTITY
 
 func net_state() -> Dictionary:
-	return {"stops": stops, "rush": rushed, "halt": _stop_pose}
+	return {"stops": stops, "rush": rushed, "halt": _stop_pose, "stamp": jump_stamp, "piano": _piano}
 
 func apply_net_state(state: Dictionary) -> void:
 	rushed = state.get("rush", rushed)
-	if state.has("halt"): _stop_pose = state.halt
+	_piano = state.get("piano", _piano)
+	jump_stamp = state.get("stamp", jump_stamp)
+	if state.has("halt"):
+		_stop_pose = state.halt
+		if _synced:
+			transform = _stop_pose
+			reset_physics_interpolation()
 	if not _synced:
 		_synced = true
 		stops = state.get("stops", 0)
 	elif state.get("stops", stops) > stops:
 		stops = state.stops
-		transform = _stop_pose
-		$Model.global_transform = global_transform
 		play_stop()
